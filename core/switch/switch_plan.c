@@ -23,6 +23,7 @@
 
 #include "switch_internal.h"
 #include "switch_maintenance.h"
+#include "switch_policy_operation.h"
 #include "switch_tx.h"
 
 /****************************** 模块常量 ******************************/
@@ -906,6 +907,12 @@ int linkg_switch_plan_remove(uint8_t peer_node_id)
     {
         pthread_mutex_unlock(&g_switch.lock);
         return -ENOENT;
+    }
+
+    // STA Peer销毁前先释放Operation持有的验证资源。
+    if (g_switch.role == LINKG_DEVICE_ROLE_STA)
+    {
+        linkg_switch_policy_operation_reset_locked(peer->peer_node_id, peer->generation);
     }
 
     memset(peer, 0, sizeof(*peer));
