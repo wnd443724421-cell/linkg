@@ -164,6 +164,7 @@ add_linkg_logic_test(test_config_transfer
     "${LINKG_ROOT}/infra/config/linkg_config.c"
     "${LINKG_ROOT}/infra/config/config_codec.c"
     "${LINKG_ROOT}/service/web/handlers/web_handler_config.c"
+    "${LINKG_ROOT}/service/web/handlers/web_handler_switch_policy.c"
     "${LINKG_ROOT}/service/web/web_response.c"
     "${LINKG_ROOT}/infra/base/linkg_file.c"
     "${LINKG_ROOT}/infra/base/linkg_json.c"

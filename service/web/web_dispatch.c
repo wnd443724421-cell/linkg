@@ -34,6 +34,8 @@ static const linkg_web_command_entry_t g_web_commands[] =
     {LINKG_WEB_CMD_HEADER_GET,            _linkg_web_handler_header_get},
     {LINKG_WEB_CMD_OVERVIEW_GET,          _linkg_web_handler_overview_get},
     {LINKG_WEB_CMD_SWITCH_STATUS_GET,     _linkg_web_handler_switch_status_get},
+    {LINKG_WEB_CMD_SWITCH_POLICY_GET,     _linkg_web_handler_switch_policy_get},
+    {LINKG_WEB_CMD_SWITCH_POLICY_SET,     _linkg_web_handler_switch_policy_set},
     {LINKG_WEB_CMD_WIFI_CONFIG_GET,       _linkg_web_handler_wifi_config_get},
     {LINKG_WEB_CMD_WIFI_CONFIG_SET,       _linkg_web_handler_wifi_config_set},
     {LINKG_WEB_CMD_WIFI_STATUS_GET,       _linkg_web_handler_wifi_status_get},
@@ -195,6 +197,7 @@ int _linkg_web_dispatch_request(const char *request, size_t request_length, char
     // 退出已经开始时拒绝新配置和新任务；诊断取消仍允许执行。
     if ((linkg_lifecycle_is_exit_requested() || linkg_config_import_pending()) &&
         (cmd == LINKG_WEB_CMD_WIFI_CONFIG_SET || cmd == LINKG_WEB_CMD_CELLULAR_CONFIG_SET ||
+         cmd == LINKG_WEB_CMD_SWITCH_POLICY_SET ||
          cmd == LINKG_WEB_CMD_TRAFFIC_CONFIG_SET || cmd == LINKG_WEB_CMD_UART_CONFIG_SET ||
          cmd == LINKG_WEB_CMD_NETWORK_BASIC_SET || cmd == LINKG_WEB_CMD_NETWORK_BASIC_RESTART ||
          cmd == LINKG_WEB_CMD_DEVICE_ROLE_SET || cmd == LINKG_WEB_CMD_DEVICE_RESTART ||
@@ -215,6 +218,7 @@ int _linkg_web_dispatch_request(const char *request, size_t request_length, char
     // 独占扫描和恢复期间冻结新配置及其他诊断，状态读取和取消继续开放。
     if ((linkg_network_scan_active() || linkg_rf_test_active()) &&
         (cmd == LINKG_WEB_CMD_WIFI_CONFIG_SET || cmd == LINKG_WEB_CMD_CELLULAR_CONFIG_SET ||
+         cmd == LINKG_WEB_CMD_SWITCH_POLICY_SET ||
          cmd == LINKG_WEB_CMD_TRAFFIC_CONFIG_SET || cmd == LINKG_WEB_CMD_UART_CONFIG_SET ||
          cmd == LINKG_WEB_CMD_NETWORK_BASIC_SET || cmd == LINKG_WEB_CMD_NETWORK_BASIC_RESTART ||
          cmd == LINKG_WEB_CMD_DEVICE_ROLE_SET || cmd == LINKG_WEB_CMD_DEVICE_RESTART ||
@@ -234,6 +238,7 @@ int _linkg_web_dispatch_request(const char *request, size_t request_length, char
 
     // UART后台事务与其他Web写请求互斥；状态读取无需等待重载完成。
     if (cmd == LINKG_WEB_CMD_WIFI_CONFIG_SET || cmd == LINKG_WEB_CMD_CELLULAR_CONFIG_SET ||
+        cmd == LINKG_WEB_CMD_SWITCH_POLICY_SET ||
         cmd == LINKG_WEB_CMD_TRAFFIC_CONFIG_SET || cmd == LINKG_WEB_CMD_NETWORK_BASIC_SET ||
         cmd == LINKG_WEB_CMD_NETWORK_BASIC_RESTART ||
         cmd == LINKG_WEB_CMD_DEVICE_ROLE_SET || cmd == LINKG_WEB_CMD_DEVICE_RESTART ||

@@ -21,6 +21,7 @@
 #include "linkg_file.h"
 #include "linkg_json.h"
 #include "linkg_lifecycle.h"
+#include "linkg_node.h"
 #include "web_internal.h"
 #include "uart_internal.h"
 #include <pthread.h>
@@ -36,6 +37,12 @@ static char g_test_instance[64] = "transfer-test-instance"; // 测试服务代�
 static int  g_test_restart_failures;
 static uint64_t g_test_now = 1U;
 static int  g_test_restarts = 0;     // 替身生命周期接收到的重载次数
+static linkg_node_info_t g_test_local; // Web策略接口使用的实际运行角色
+
+const linkg_node_info_t *linkg_node_get_local(void)
+{
+    return &g_test_local;
+}
 
 int __real_linkg_file_write_all_atomic(const char *path, const void *data, size_t length, mode_t mode);
 int __real_linkg_file_read_all(const char *path, size_t max_length, char **data, size_t *length);
@@ -325,6 +332,123 @@ static void test_roundtrip(void)
     TEST_CHECK_EQ(decoded.switch_policy.realtime_protection.rtt_threshold_ms, 50U);
     cJSON_Delete(response);
     linkg_json_string_free(text);
+}
+
+/**
+ * @brief 验证策略GET/SET的角色限制、参数校验及原子保存回滚。
+ */
+static void test_switch_policy_web(void)
+{
+    const char *invalid[] = {"{}", "{\"realtime_protection\":{\"enabled\":true}}",
+                             "{\"realtime_protection\":{\"enabled\":1,\"rtt_threshold_ms\":50}}",
+                             "{\"realtime_protection\":{\"enabled\":true,\"rtt_threshold_ms\":19}}",
+                             "{\"realtime_protection\":{\"enabled\":true,\"rtt_threshold_ms\":501}}",
+                             "{\"realtime_protection\":{\"enabled\":true,\"rtt_threshold_ms\":50.5}}"};
+    linkg_config_t old;
+    linkg_config_t current;
+    cJSON         *param;
+    cJSON         *root;
+    cJSON         *data;
+    cJSON         *protection;
+    char          *response;
+    size_t         index;
+    int            fail;
+
+    linkg_config_deinit();
+    fixture(&old);
+    old.device.role = LINKG_DEVICE_ROLE_STA;
+    g_test_local.role = LINKG_DEVICE_ROLE_STA;
+    TEST_CHECK_EQ(linkg_config_replace(&old), 0);
+    TEST_CHECK_EQ(linkg_config_save(&old), 0);
+
+    TEST_CHECK_EQ(_linkg_web_handler_switch_policy_get(NULL, &response), 0);
+    root = cJSON_Parse(response);
+    TEST_CHECK(root != NULL);
+    data = cJSON_GetObjectItemCaseSensitive(root, "data");
+    protection = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(data, "switch_policy"), "realtime_protection");
+    TEST_CHECK(cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(protection, "enabled")));
+    TEST_CHECK_EQ(cJSON_GetObjectItemCaseSensitive(protection, "rtt_threshold_ms")->valueint, 50);
+    cJSON_Delete(root);
+    linkg_json_string_free(response);
+
+    for (index = 0U; index < sizeof(invalid) / sizeof(invalid[0]); index++)
+    {
+        param = cJSON_Parse(invalid[index]);
+        TEST_CHECK_EQ(_linkg_web_handler_switch_policy_set(param, &response), 0);
+        TEST_CHECK(strstr(response, "\"error\"") != NULL);
+        linkg_json_string_free(response);
+        cJSON_Delete(param);
+    }
+
+    param = cJSON_Parse("{\"realtime_protection\":{\"enabled\":true,\"rtt_threshold_ms\":80}}");
+
+    g_test_local.role = LINKG_DEVICE_ROLE_AP;
+    TEST_CHECK_EQ(_linkg_web_handler_switch_policy_get(NULL, &response), 0);
+    TEST_CHECK(strstr(response, "\"error\"") != NULL);
+    linkg_json_string_free(response);
+    TEST_CHECK_EQ(_linkg_web_handler_switch_policy_set(param, &response), 0);
+    TEST_CHECK(strstr(response, "\"error\"") != NULL);
+    linkg_json_string_free(response);
+    g_test_local.role = LINKG_DEVICE_ROLE_STA;
+
+    for (fail = 1; fail <= 2; fail++)
+    {
+        TEST_CHECK_EQ(linkg_config_transaction_begin(), 0);
+        g_test_write_fail = fail;
+        TEST_CHECK_EQ(_linkg_web_handler_switch_policy_set(param, &response), 0);
+        TEST_CHECK(strstr(response, "\"error\"") != NULL);
+        linkg_json_string_free(response);
+        linkg_config_transaction_end();
+        TEST_CHECK_EQ(linkg_config_create_snapshot(&current), 0);
+        TEST_CHECK(!current.switch_policy.realtime_protection.enabled);
+        TEST_CHECK_EQ(current.switch_policy.realtime_protection.rtt_threshold_ms, 50U);
+        TEST_CHECK_EQ(linkg_config_load(), 0);
+        TEST_CHECK_EQ(linkg_config_create_snapshot(&current), 0);
+        TEST_CHECK(!current.switch_policy.realtime_protection.enabled);
+        TEST_CHECK_EQ(current.switch_policy.realtime_protection.rtt_threshold_ms, 50U);
+    }
+
+    TEST_CHECK_EQ(linkg_config_transaction_begin(), 0);
+    TEST_CHECK_EQ(_linkg_web_handler_switch_policy_set(param, &response), 0);
+    TEST_CHECK(strstr(response, "\"code\":\"ok\"") != NULL);
+    linkg_json_string_free(response);
+    linkg_config_transaction_end();
+    cJSON_Delete(param);
+
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), 0);
+    TEST_CHECK(current.switch_policy.realtime_protection.enabled);
+    TEST_CHECK_EQ(current.switch_policy.realtime_protection.rtt_threshold_ms, 80U);
+    TEST_CHECK_EQ(current.network.node_id, old.network.node_id);
+    TEST_CHECK(linkg_uart_config_equal(&old.uart, &current.uart));
+    TEST_CHECK_EQ(linkg_config_load(), 0);
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), 0);
+    TEST_CHECK(current.switch_policy.realtime_protection.enabled);
+    TEST_CHECK_EQ(current.switch_policy.realtime_protection.rtt_threshold_ms, 80U);
+    TEST_CHECK_EQ(g_test_restarts, 0);
+
+    // 关闭保护仍保留用户阈值，并且不触发任何重载。
+    param = cJSON_Parse("{\"realtime_protection\":{\"enabled\":false,\"rtt_threshold_ms\":80}}");
+    TEST_CHECK_EQ(linkg_config_transaction_begin(), 0);
+    TEST_CHECK_EQ(_linkg_web_handler_switch_policy_set(param, &response), 0);
+    TEST_CHECK(strstr(response, "\"code\":\"ok\"") != NULL);
+    linkg_json_string_free(response);
+    linkg_config_transaction_end();
+    cJSON_Delete(param);
+    TEST_CHECK_EQ(linkg_config_load(), 0);
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), 0);
+    TEST_CHECK(!current.switch_policy.realtime_protection.enabled);
+    TEST_CHECK_EQ(current.switch_policy.realtime_protection.rtt_threshold_ms, 80U);
+    TEST_CHECK_EQ(g_test_restarts, 0);
+
+    // 保存角色变为AP但尚未重启时不允许修改策略。
+    current.device.role = LINKG_DEVICE_ROLE_AP;
+    TEST_CHECK_EQ(linkg_config_replace(&current), 0);
+    param = cJSON_Parse("{\"realtime_protection\":{\"enabled\":false,\"rtt_threshold_ms\":50}}");
+    TEST_CHECK_EQ(_linkg_web_handler_switch_policy_set(param, &response), 0);
+    TEST_CHECK(strstr(response, "\"error\"") != NULL);
+    linkg_json_string_free(response);
+    cJSON_Delete(param);
+    linkg_config_deinit();
 }
 
 /**
@@ -644,6 +768,7 @@ int main(int argc, char **argv)
     }
     TEST_RUN(test_load_recovery);
     TEST_RUN(test_roundtrip);
+    TEST_RUN(test_switch_policy_web);
     TEST_RUN(test_invalid_import);
     TEST_RUN(test_commit_and_reload);
     TEST_RUN(test_reload_retry);
