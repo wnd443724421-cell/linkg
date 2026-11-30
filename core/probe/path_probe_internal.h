@@ -41,7 +41,12 @@
 #define LINKG_PATH_PROBE_DIAGNOSTIC_PENDING_END       256U                // 主动诊断保留区右端点
 #define LINKG_PATH_PROBE_ASYNC_PENDING_BEGIN          256U                // 异步单包专用区起点
 #define LINKG_PATH_PROBE_ASYNC_PENDING_MAX            3U                  // REALTIME/VIDEO/DATA各1个
-#define LINKG_PATH_PROBE_PENDING_MAX                  259U                // 所有在途记录总量
+#define LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN       259U                // 实时保护专用区起点
+#define LINKG_PATH_PROBE_REALTIME_PENDING_MAX         8U                  // 实时保护独立在途容量
+#define LINKG_PATH_PROBE_REALTIME_RESULT_MAX          32U                 // 按发送顺序保存的实时探测样本容量
+#define LINKG_PATH_PROBE_REALTIME_INTERVAL_US         50000ULL            // 实时保护固定发送周期
+#define LINKG_PATH_PROBE_REALTIME_TIMEOUT_US          250000ULL           // 单包固定响应期限
+#define LINKG_PATH_PROBE_PENDING_MAX                  267U                // 所有在途记录总量
 #define LINKG_PATH_PROBE_PEER_MAX                     LINKG_NODE_PEER_MAX // 最大直接Peer数量
 #define LINKG_PATH_PROBE_SEQUENCE_INVALID             0U                  // 无效Wire序列号
 #define LINKG_PATH_PROBE_DIAGNOSTIC_INDEX_INVALID     UINT32_MAX          // 非诊断记录的样本索引
@@ -64,7 +69,9 @@ typedef struct
 
 _Static_assert(sizeof(linkg_path_probe_wire_t) == LINKG_PATH_PROBE_WIRE_SIZE, "invalid path probe wire size");
 _Static_assert(LINKG_PATH_PROBE_PERIODIC_PENDING_MAX + LINKG_PATH_PROBE_DIAGNOSTIC_PACKET_MAX == LINKG_PATH_PROBE_DIAGNOSTIC_PENDING_END, "invalid diagnostic partition");
-_Static_assert(LINKG_PATH_PROBE_ASYNC_PENDING_BEGIN + LINKG_PATH_PROBE_ASYNC_PENDING_MAX == LINKG_PATH_PROBE_PENDING_MAX, "invalid async partition");
+_Static_assert(LINKG_PATH_PROBE_ASYNC_PENDING_BEGIN + LINKG_PATH_PROBE_ASYNC_PENDING_MAX == LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN, "invalid async partition");
+_Static_assert(LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN + LINKG_PATH_PROBE_REALTIME_PENDING_MAX == LINKG_PATH_PROBE_PENDING_MAX, "invalid realtime partition");
+_Static_assert(LINKG_PATH_PROBE_REALTIME_RESULT_MAX >= LINKG_PATH_PROBE_REALTIME_PENDING_MAX + LINKG_PATH_PROBE_REALTIME_BATCH_SIZE, "insufficient realtime result slots");
 _Static_assert(LINKG_PATH_PROBE_ASYNC_PENDING_MAX == LINKG_TRANSPORT_CLASS_COUNT, "one async slot per traffic class required");
 _Static_assert(LINKG_NODE_PATH_MAX == 2U && LINKG_TRANSPORT_CLASS_COUNT == 3U, "unsupported probe path or class count");
 _Static_assert(LINKG_PATH_PROBE_PERIODIC_PENDING_MAX >= LINKG_PATH_PROBE_PEER_MAX * LINKG_NODE_PATH_MAX * LINKG_TRANSPORT_CLASS_COUNT, "insufficient periodic probe slots");
@@ -109,7 +116,8 @@ typedef enum
     LINKG_PATH_PROBE_PENDING_TYPE_INVALID = 0, // 无效类型
     LINKG_PATH_PROBE_PENDING_TYPE_PERIODIC,    // 周期请求
     LINKG_PATH_PROBE_PENDING_TYPE_DIAGNOSTIC,  // 主动诊断请求
-    LINKG_PATH_PROBE_PENDING_TYPE_ASYNC        // 切换策略非阻塞单包请求
+    LINKG_PATH_PROBE_PENDING_TYPE_ASYNC,       // 切换策略非阻塞单包请求
+    LINKG_PATH_PROBE_PENDING_TYPE_REALTIME     // 实时保护连续请求
 } linkg_path_probe_pending_type_t;
 
 typedef enum
@@ -131,6 +139,7 @@ typedef struct
     uint32_t                         sequence;         // Wire序列号
     uint32_t                         link_id;          // 实际指定的本地Link
     uint32_t                         diagnostic_index; // 诊断样本索引，周期请求为INVALID
+    uint32_t                         realtime_index;   // 实时保护结果环形队列索引
     uint8_t                          peer_node_id;     // 目标直接Peer
     linkg_transport_class_t          traffic_class;    // 目标业务类别
     linkg_path_probe_pending_type_t  type;             // 记录所属任务类型
@@ -193,6 +202,21 @@ typedef struct
     bool                            dispatched;          // 已经交给Probe Worker，禁止重复分配
 } linkg_path_probe_async_runtime_t;
 
+/****************************** 实时保护运行状态 ******************************/
+
+typedef struct
+{
+    linkg_path_probe_async_result_t samples[LINKG_PATH_PROBE_REALTIME_RESULT_MAX]; // 按发送顺序保留，完成后等待消费
+    uint64_t                        path_generation;                              // 固定Wi-Fi Path观察代际
+    uint64_t                        next_send_us;                                 // 下一次发送截止时间
+    uint32_t                        wifi_link_id;                                 // 固定Wi-Fi Link实例
+    uint32_t                        head;                                         // 最早未消费样本索引
+    uint32_t                        count;                                        // 已占用样本数，含在途和终态
+    uint8_t                         peer_node_id;                                 // 固定直接Peer
+    bool                            active;                                       // 连续探测任务运行中
+    bool                            overflow;                                     // 结果积压导致历史窗口失效
+} linkg_path_probe_realtime_runtime_t;
+
 /****************************** 发送任务 ******************************/
 
 typedef struct
@@ -220,6 +244,7 @@ typedef struct
     linkg_path_probe_pending_t             pending[LINKG_PATH_PROBE_PENDING_MAX]; // 在途固定槽位，不持有Packet或Path引用
     linkg_path_probe_diagnostic_runtime_t  diagnostic;                            // STA唯一同步主动诊断任务
     linkg_path_probe_async_runtime_t       async[LINKG_TRANSPORT_CLASS_COUNT];    // 各业务独立单包槽位
+    linkg_path_probe_realtime_runtime_t    realtime;                              // STA唯一实时保护连续任务
     uint64_t                               next_path_generation;                  // Path观察代际分配器，重启模块不回退
     uint64_t                               next_diagnostic_id;                    // 诊断编号分配器，重启模块不回退
     uint64_t                               next_async_handle;                     // 异步请求编号，重启模块不回退
@@ -252,6 +277,7 @@ void                             linkg_path_probe_runtime_reset_locked(void);
 void                             linkg_path_probe_cancel_diagnostic_locked(int status, uint64_t now_us);
 void                             linkg_path_probe_cancel_all_locked(int status, uint64_t now_us);
 void                             linkg_path_probe_async_cancel_pending_locked(uint64_t handle);
+void                             linkg_path_probe_realtime_reset_locked(void);
 void                             linkg_path_probe_async_cancel_path_locked(uint8_t peer_node_id, uint32_t link_id, uint64_t generation, uint64_t now_us);
 int                              linkg_path_probe_mark_sending_locked(const linkg_path_probe_tx_task_t *task, uint64_t now_us);
 void                             linkg_path_probe_finish_send_locked(const linkg_path_probe_tx_task_t *task, int status, uint64_t now_us);

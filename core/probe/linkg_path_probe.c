@@ -824,3 +824,200 @@ int linkg_path_probe_async_cancel(uint64_t handle)
     pthread_mutex_unlock(&g_path_probe.lock);
     return ret;
 }
+
+/****************************** 实时保护连续探测 ******************************/
+
+/**
+ * @brief 启动指定Wi-Fi Path的连续REALTIME探测，同一身份重复启动不清空结果。
+ */
+int linkg_path_probe_realtime_start(uint8_t peer_node_id, uint32_t wifi_link_id)
+{
+    linkg_path_probe_realtime_runtime_t *realtime;
+    linkg_path_probe_peer_runtime_t     *peer;
+    uint32_t                             index;
+    int                                  ret;
+
+    if (peer_node_id == 0U || peer_node_id == UINT8_MAX || wifi_link_id == LINKG_LINK_ID_INVALID)
+    {
+        return -EINVAL;
+    }
+
+    ret = pthread_mutex_trylock(&g_path_probe_lifecycle_lock);
+    if (ret != 0)
+    {
+        return -ret;
+    }
+
+    pthread_mutex_lock(&g_path_probe.lock);
+
+    if (!g_path_probe.initialized || !g_path_probe.running)
+    {
+        ret = g_path_probe.initialized ? -ESHUTDOWN : -ENODEV;
+        goto out;
+    }
+
+    if (g_path_probe.role != LINKG_DEVICE_ROLE_STA)
+    {
+        ret = -EPERM;
+        goto out;
+    }
+
+    peer = NULL;
+    for (index = 0U; index < LINKG_PATH_PROBE_PEER_MAX; index++)
+    {
+        if (g_path_probe.peers[index].used && g_path_probe.peers[index].peer_node_id == peer_node_id)
+        {
+            peer = &g_path_probe.peers[index];
+            break;
+        }
+    }
+
+    if (peer == NULL || !peer->wifi.active || peer->wifi.link_id != wifi_link_id)
+    {
+        ret = -ENETDOWN;
+        goto out;
+    }
+
+    realtime = &g_path_probe.realtime;
+    if (realtime->active && realtime->peer_node_id == peer_node_id &&
+        realtime->wifi_link_id == wifi_link_id && realtime->path_generation == peer->wifi.generation)
+    {
+        ret = 0;
+        goto out;
+    }
+
+    linkg_path_probe_realtime_reset_locked();
+    realtime->active          = true;
+    realtime->peer_node_id    = peer_node_id;
+    realtime->wifi_link_id    = wifi_link_id;
+    realtime->path_generation = peer->wifi.generation;
+    realtime->next_send_us    = linkg_time_monotonic_us();
+
+    pthread_mutex_unlock(&g_path_probe.lock);
+    ret = linkg_thread_wakeup(&g_path_probe.thread);
+    if (ret != 0)
+    {
+        pthread_mutex_lock(&g_path_probe.lock);
+        linkg_path_probe_realtime_reset_locked();
+        pthread_mutex_unlock(&g_path_probe.lock);
+    }
+
+    pthread_mutex_unlock(&g_path_probe_lifecycle_lock);
+    return ret;
+
+out:
+    pthread_mutex_unlock(&g_path_probe.lock);
+    pthread_mutex_unlock(&g_path_probe_lifecycle_lock);
+    return ret;
+}
+
+/**
+ * @brief 停止连续探测，撤销在途请求并清空历史窗口。
+ */
+void linkg_path_probe_realtime_stop(void)
+{
+    pthread_mutex_lock(&g_path_probe.lock);
+    linkg_path_probe_realtime_reset_locked();
+    pthread_mutex_unlock(&g_path_probe.lock);
+}
+
+/**
+ * @brief 按发送顺序原子消费5个网络终态，不足5个返回-EAGAIN。
+ * 本地失败不计入样本，积压丢弃旧窗口后返回一次-EOVERFLOW。
+ */
+int linkg_path_probe_realtime_consume(uint8_t peer_node_id, uint32_t wifi_link_id, linkg_path_probe_realtime_batch_t *batch)
+{
+    linkg_path_probe_realtime_runtime_t *realtime;
+    linkg_path_probe_async_result_t     *sample;
+    linkg_path_probe_realtime_batch_t    result;
+    uint32_t                             offset;
+    uint32_t                             index;
+    uint32_t                             valid_count;
+    int                                  ret;
+
+    if (batch == NULL)
+    {
+        return -EINVAL;
+    }
+
+    memset(batch, 0, sizeof(*batch));
+    memset(&result, 0, sizeof(result));
+
+    pthread_mutex_lock(&g_path_probe.lock);
+    realtime = &g_path_probe.realtime;
+
+    if (!g_path_probe.initialized || !g_path_probe.running)
+    {
+        ret = g_path_probe.initialized ? -ESHUTDOWN : -ENODEV;
+        goto out;
+    }
+
+    if (!realtime->active || realtime->peer_node_id != peer_node_id || realtime->wifi_link_id != wifi_link_id)
+    {
+        ret = -ESTALE;
+        goto out;
+    }
+
+    if (realtime->overflow)
+    {
+        realtime->overflow = false;
+        ret = -EOVERFLOW;
+        goto out;
+    }
+
+    // 先回收队首本地失败；不足5个时保留全部有效样本。
+    while (realtime->count != 0U)
+    {
+        sample = &realtime->samples[realtime->head];
+        if (sample->state != LINKG_PATH_PROBE_ASYNC_SEND_FAILED &&
+            sample->state != LINKG_PATH_PROBE_ASYNC_CANCELED)
+        {
+            break;
+        }
+
+        memset(sample, 0, sizeof(*sample));
+        realtime->head = (realtime->head + 1U) % LINKG_PATH_PROBE_REALTIME_RESULT_MAX;
+        realtime->count--;
+    }
+
+    valid_count = 0U;
+    for (offset = 0U; offset < realtime->count; offset++)
+    {
+        index  = (realtime->head + offset) % LINKG_PATH_PROBE_REALTIME_RESULT_MAX;
+        sample = &realtime->samples[index];
+
+        // 前序尚在途时不得越过它消费后序低RTT样本。
+        if (sample->state == LINKG_PATH_PROBE_ASYNC_PENDING)
+        {
+            break;
+        }
+
+        if (sample->state != LINKG_PATH_PROBE_ASYNC_ACK &&
+            sample->state != LINKG_PATH_PROBE_ASYNC_TIMEOUT)
+        {
+            continue;
+        }
+
+        result.samples[valid_count++] = *sample;
+        if (valid_count == LINKG_PATH_PROBE_REALTIME_BATCH_SIZE)
+        {
+            // 至此才提交本批消费，不能重复消费任何终态。
+            for (index = 0U; index <= offset; index++)
+            {
+                memset(&realtime->samples[realtime->head], 0, sizeof(realtime->samples[0]));
+                realtime->head = (realtime->head + 1U) % LINKG_PATH_PROBE_REALTIME_RESULT_MAX;
+                realtime->count--;
+            }
+
+            *batch = result;
+            ret = 0;
+            goto out;
+        }
+    }
+
+    ret = -EAGAIN;
+
+out:
+    pthread_mutex_unlock(&g_path_probe.lock);
+    return ret;
+}

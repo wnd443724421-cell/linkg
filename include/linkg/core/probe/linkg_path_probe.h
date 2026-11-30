@@ -23,6 +23,7 @@ extern "C"
 /****************************** 模块常量 ******************************/
 
 #define LINKG_PATH_PROBE_DIAGNOSTIC_PACKET_MAX 128U // 单次主动诊断最大Probe数量
+#define LINKG_PATH_PROBE_REALTIME_BATCH_SIZE    5U   // 单次实时保护消费样本数
 
 /****************************** 前置声明 ******************************/
 
@@ -150,6 +151,17 @@ int linkg_path_probe_async_poll(uint64_t handle, linkg_path_probe_async_result_t
  * 对已完成但尚未poll的请求同样有效；不会等待发送或ACK。
  */
 int linkg_path_probe_async_cancel(uint64_t handle);
+
+/****************************** 实时保护连续探测 ******************************/
+
+typedef struct
+{
+    linkg_path_probe_async_result_t samples[LINKG_PATH_PROBE_REALTIME_BATCH_SIZE]; // 按发送顺序排列的ACK或TIMEOUT终态
+} linkg_path_probe_realtime_batch_t;
+
+int  linkg_path_probe_realtime_start(uint8_t peer_node_id, uint32_t wifi_link_id);
+void linkg_path_probe_realtime_stop(void);
+int  linkg_path_probe_realtime_consume(uint8_t peer_node_id, uint32_t wifi_link_id, linkg_path_probe_realtime_batch_t *batch);
 
 
 #ifdef __cplusplus

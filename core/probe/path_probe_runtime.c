@@ -357,7 +357,7 @@ void linkg_path_probe_async_cancel_pending_locked(uint64_t handle)
     linkg_path_probe_pending_t *pending;
     uint32_t                    index;
 
-    for (index = LINKG_PATH_PROBE_ASYNC_PENDING_BEGIN; index < LINKG_PATH_PROBE_PENDING_MAX; index++)
+    for (index = LINKG_PATH_PROBE_ASYNC_PENDING_BEGIN; index < LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN; index++)
     {
         pending = &g_path_probe.pending[index];
         if (pending->state != LINKG_PATH_PROBE_PENDING_FREE &&
@@ -395,11 +395,27 @@ void linkg_path_probe_async_cancel_path_locked(uint8_t peer_node_id, uint32_t li
 }
 
 /**
+ * @brief 停止连续探测并释放专用Pending及未消费样本，调用方持有Probe锁。
+ */
+void linkg_path_probe_realtime_reset_locked(void)
+{
+    uint32_t index;
+
+    for (index = LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN; index < LINKG_PATH_PROBE_PENDING_MAX; index++)
+    {
+        memset(&g_path_probe.pending[index], 0, sizeof(g_path_probe.pending[index]));
+    }
+
+    memset(&g_path_probe.realtime, 0, sizeof(g_path_probe.realtime));
+}
+
+/**
  * @brief 停止全部在途请求并唤醒同步诊断调用者。
  */
 void linkg_path_probe_cancel_all_locked(int status, uint64_t now_us)
 {
     linkg_path_probe_cancel_diagnostic_locked(status, now_us);
+    linkg_path_probe_realtime_reset_locked();
     memset(g_path_probe.async, 0, sizeof(g_path_probe.async));
     memset(g_path_probe.pending, 0, sizeof(g_path_probe.pending));
     pthread_cond_broadcast(&g_path_probe.diagnostic_condition);
@@ -414,6 +430,7 @@ void linkg_path_probe_runtime_reset_locked(void)
     memset(g_path_probe.pending, 0, sizeof(g_path_probe.pending));
     memset(&g_path_probe.diagnostic, 0, sizeof(g_path_probe.diagnostic));
     memset(g_path_probe.async, 0, sizeof(g_path_probe.async));
+    memset(&g_path_probe.realtime, 0, sizeof(g_path_probe.realtime));
 
     g_path_probe.peer_count       = 0U;
     g_path_probe.next_topology_us = 0U;
@@ -495,6 +512,28 @@ static void _linkg_path_probe_complete_pending_locked(linkg_path_probe_pending_t
         }
     }
 
+    else if (pending->type == LINKG_PATH_PROBE_PENDING_TYPE_REALTIME)
+    {
+        linkg_path_probe_realtime_runtime_t *realtime = &g_path_probe.realtime;
+
+        if (realtime->active && realtime->path_generation == pending->path_generation &&
+            realtime->peer_node_id == pending->peer_node_id && realtime->wifi_link_id == pending->link_id &&
+            pending->realtime_index < LINKG_PATH_PROBE_REALTIME_RESULT_MAX)
+        {
+            linkg_path_probe_async_result_t *sample = &realtime->samples[pending->realtime_index];
+
+            if (sample->state == LINKG_PATH_PROBE_ASYNC_PENDING && sample->sequence == pending->sequence)
+            {
+                sample->sent_us      = pending->state == LINKG_PATH_PROBE_PENDING_RESERVED ? 0U : pending->sent_us;
+                sample->completed_us = now_us;
+                sample->rtt_us       = state == LINKG_PATH_PROBE_SAMPLE_RECEIVED ? rtt_us : 0U;
+                sample->state        = state == LINKG_PATH_PROBE_SAMPLE_RECEIVED ? LINKG_PATH_PROBE_ASYNC_ACK :
+                                       state == LINKG_PATH_PROBE_SAMPLE_TIMEOUT ? LINKG_PATH_PROBE_ASYNC_TIMEOUT :
+                                       LINKG_PATH_PROBE_ASYNC_SEND_FAILED;
+            }
+        }
+    }
+
     memset(pending, 0, sizeof(*pending));
     _linkg_path_probe_try_finish_diagnostic_locked(now_us);
 }
@@ -568,6 +607,11 @@ int linkg_path_probe_mark_sending_locked(const linkg_path_probe_tx_task_t *task,
         }
 
         timeout_us = (uint64_t)async_slot->response_timeout_ms * 1000U;
+    }
+
+    else if (pending->type == LINKG_PATH_PROBE_PENDING_TYPE_REALTIME)
+    {
+        timeout_us = LINKG_PATH_PROBE_REALTIME_TIMEOUT_US;
     }
 
     pending->sent_us     = now_us;
@@ -720,6 +764,12 @@ static void _linkg_path_probe_remove_path_locked(uint8_t peer_node_id, linkg_pat
     }
 
     linkg_path_probe_async_cancel_path_locked(peer_node_id, path->link_id, path->generation, now_us);
+
+    if (g_path_probe.realtime.active && g_path_probe.realtime.peer_node_id == peer_node_id &&
+        g_path_probe.realtime.wifi_link_id == path->link_id && g_path_probe.realtime.path_generation == path->generation)
+    {
+        linkg_path_probe_realtime_reset_locked();
+    }
 
     for (index = 0U; index < LINKG_PATH_PROBE_PENDING_MAX; index++)
     {
@@ -1253,6 +1303,91 @@ static int _linkg_path_probe_reserve_async_locked(linkg_path_probe_async_runtime
 }
 
 /**
+ * @brief 为到期实时探测预留独立Pending及发送顺序样本槽位。
+ * 调用方持有Probe锁；不追赶补发历史时隙。
+ */
+static int _linkg_path_probe_reserve_realtime_locked(uint64_t now_us, linkg_path_probe_tx_task_t *task)
+{
+    linkg_path_probe_realtime_runtime_t *realtime;
+    linkg_path_probe_path_runtime_t     *path;
+    linkg_path_probe_pending_t          *pending;
+    linkg_path_probe_async_result_t     *sample;
+    uint32_t                             index;
+    uint32_t                             sample_index;
+
+    realtime = &g_path_probe.realtime;
+    path = linkg_path_probe_find_path_locked(realtime->peer_node_id, realtime->wifi_link_id);
+    if (path == NULL || path->generation != realtime->path_generation)
+    {
+        linkg_path_probe_realtime_reset_locked();
+        return -ESTALE;
+    }
+
+    realtime->next_send_us = now_us + LINKG_PATH_PROBE_REALTIME_INTERVAL_US;
+
+    // 消费者长期未运行时隔离全部旧窗口，不积压陈旧质量证据。
+    if (realtime->count == LINKG_PATH_PROBE_REALTIME_RESULT_MAX)
+    {
+        for (index = LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN; index < LINKG_PATH_PROBE_PENDING_MAX; index++)
+        {
+            memset(&g_path_probe.pending[index], 0, sizeof(g_path_probe.pending[index]));
+        }
+
+        memset(realtime->samples, 0, sizeof(realtime->samples));
+        realtime->head     = 0U;
+        realtime->count    = 0U;
+        realtime->overflow = true;
+    }
+
+    for (index = LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN; index < LINKG_PATH_PROBE_PENDING_MAX; index++)
+    {
+        if (g_path_probe.pending[index].state == LINKG_PATH_PROBE_PENDING_FREE)
+        {
+            break;
+        }
+    }
+
+    if (index == LINKG_PATH_PROBE_PENDING_MAX)
+    {
+        // 本地资源不足不作为网络超时，不补发。
+        return -ENOSPC;
+    }
+
+    sample_index = (realtime->head + realtime->count) % LINKG_PATH_PROBE_REALTIME_RESULT_MAX;
+    pending      = &g_path_probe.pending[index];
+    sample       = &realtime->samples[sample_index];
+
+    memset(pending, 0, sizeof(*pending));
+    memset(sample, 0, sizeof(*sample));
+
+    pending->state            = LINKG_PATH_PROBE_PENDING_RESERVED;
+    pending->type             = LINKG_PATH_PROBE_PENDING_TYPE_REALTIME;
+    pending->peer_node_id     = realtime->peer_node_id;
+    pending->link_id          = realtime->wifi_link_id;
+    pending->traffic_class    = LINKG_TRANSPORT_CLASS_REALTIME;
+    pending->path_generation  = realtime->path_generation;
+    pending->sequence         = _linkg_path_probe_allocate_sequence_locked();
+    pending->sent_us          = now_us;
+    pending->diagnostic_index = LINKG_PATH_PROBE_DIAGNOSTIC_INDEX_INVALID;
+    pending->realtime_index   = sample_index;
+
+    sample->state         = LINKG_PATH_PROBE_ASYNC_PENDING;
+    sample->sequence      = pending->sequence;
+    sample->traffic_class = LINKG_TRANSPORT_CLASS_REALTIME;
+    realtime->count++;
+
+    task->pending_index   = index;
+    task->sequence        = pending->sequence;
+    task->path_generation = path->generation;
+    task->peer_node_id    = realtime->peer_node_id;
+    task->link_id         = realtime->wifi_link_id;
+    task->traffic_class   = LINKG_TRANSPORT_CLASS_REALTIME;
+    task->endpoint        = path->endpoint;
+
+    return 0;
+}
+
+/**
  * @brief 选择一个到期任务，返回1可发送，2为处理了失约样本，0为暂无任务。
  */
 static int _linkg_path_probe_pick_task_locked(uint64_t now_us, linkg_path_probe_tx_task_t *task)
@@ -1272,6 +1407,11 @@ static int _linkg_path_probe_pick_task_locked(uint64_t now_us, linkg_path_probe_
     uint32_t                               async_index;
     uint8_t                                best_peer;
     int                                    ret;
+
+    if (g_path_probe.realtime.active && now_us >= g_path_probe.realtime.next_send_us)
+    {
+        return _linkg_path_probe_reserve_realtime_locked(now_us, task) == 0 ? 1 : 2;
+    }
 
     best_path  = NULL;
     best_due   = UINT64_MAX;
@@ -1420,6 +1560,11 @@ static int _linkg_path_probe_poll_timeout_locked(uint64_t now_us)
     uint32_t                         index;
 
     deadline_us = g_path_probe.next_topology_us;
+
+    if (g_path_probe.realtime.active && g_path_probe.realtime.next_send_us < deadline_us)
+    {
+        deadline_us = g_path_probe.realtime.next_send_us;
+    }
 
     if (g_path_probe.role == LINKG_DEVICE_ROLE_STA && g_path_probe.next_policy_us < deadline_us)
     {
