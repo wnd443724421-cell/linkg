@@ -69,6 +69,26 @@ static uint32_t _linkg_switch_verify_recovery_rtt_limit_us(uint32_t class_index)
 }
 
 /**
+ * @brief 判断是否为仅REALTIME参与的LOSS原因恢复。
+ */
+static bool _linkg_switch_verify_is_realtime_loss_recovery(const linkg_switch_policy_verify_runtime_t *runtime)
+{
+    return runtime->reason == LINKG_SWITCH_POLICY_REASON_RECOVERY &&
+           runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOSS &&
+           runtime->class_mask == LINKG_SWITCH_POLICY_CLASS_BIT(LINKG_TRANSPORT_CLASS_REALTIME);
+}
+
+/**
+ * @brief LOAD恢复和REALTIME LOSS补充验证共用异步Probe生命周期。
+ */
+static bool _linkg_switch_verify_uses_recovery_probe(const linkg_switch_policy_verify_runtime_t *runtime)
+{
+    return (runtime->reason == LINKG_SWITCH_POLICY_REASON_RECOVERY &&
+            runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD) ||
+           _linkg_switch_verify_is_realtime_loss_recovery(runtime);
+}
+
+/**
  * @brief 验证时长的唯一公共策略入口，Operation和Verify使用同一结果。
  *
  * LOSS迁出为3秒，RECOVERY+LOSS和RECOVERY+LOAD均为5秒。
@@ -168,8 +188,7 @@ static void _linkg_switch_verify_finish(linkg_switch_policy_verify_runtime_t *ru
 
     /****************************** 四、释放未完成的异步探测 ******************************/
 
-    if (runtime->reason == LINKG_SWITCH_POLICY_REASON_RECOVERY &&
-        runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD)
+    if (_linkg_switch_verify_uses_recovery_probe(runtime))
     {
         uint32_t class_index;
 
@@ -211,8 +230,7 @@ void linkg_switch_policy_verify_reset(linkg_switch_policy_verify_runtime_t *runt
 
     // Operation撤销或结束时取消所有未完成请求，防止旧请求占用Probe业务槽位。
     if (runtime->active &&
-        runtime->reason == LINKG_SWITCH_POLICY_REASON_RECOVERY &&
-        runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD)
+        _linkg_switch_verify_uses_recovery_probe(runtime))
     {
         uint32_t class_index;
 
@@ -402,10 +420,9 @@ int linkg_switch_policy_verify_begin(linkg_switch_policy_verify_runtime_t *runti
     // 所有会话信息初始化完成后才允许process消费。
     runtime->active = true;
 
-    // ACK进入LOAD恢复时先提交每类首个Probe；无需等待Probe Worker实际发包或ACK。
+    // ACK进入LOAD恢复或REALTIME LOSS补充验证时先提交首个Probe。
     // 暂时提交失败不会直接误判网络丢包，后续process继续尝试；最终样本不足则留在Cellular。
-    if (runtime->reason == LINKG_SWITCH_POLICY_REASON_RECOVERY &&
-        runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD)
+    if (_linkg_switch_verify_uses_recovery_probe(runtime))
     {
         for (class_index = 0U; class_index < LINKG_TRANSPORT_CLASS_COUNT; class_index++)
         {
@@ -609,9 +626,20 @@ static void _linkg_switch_verify_collect_wifi_hcc(linkg_switch_policy_verify_run
     }
     else if (hcc->flowctrl_off_count >= window->last_off_count)
     {
+        if (_linkg_switch_verify_is_realtime_loss_recovery(runtime))
+        {
+            runtime->realtime_loss_hcc_diff_mask |= 1U << direction;
+        }
+
         window->off_delta_this_round = hcc->flowctrl_off_count - window->last_off_count;
         window->off_events = _linkg_switch_verify_add_u64(
             window->off_events, window->off_delta_this_round);
+    }
+
+    else if (_linkg_switch_verify_is_realtime_loss_recovery(runtime))
+    {
+        // 计数重建后必须重新取得有效增量窗口。
+        runtime->realtime_loss_hcc_diff_mask &= ~(1U << direction);
     }
 
     // 计数回退说明驱动统计曾重建；仅更新基线，不产生伪新增事件。
@@ -670,6 +698,12 @@ static int _linkg_switch_verify_wifi_score_direction(linkg_switch_policy_verify_
     {
         window->primed = true;
         return 0;
+    }
+
+    // 补充判决不能掩盖已确认的Wire丢包，包括未达到评分阈值的窗口。
+    if (_linkg_switch_verify_is_realtime_loss_recovery(runtime) && sample->lost_packets != 0U)
+    {
+        runtime->realtime_loss_wire_lost_seen = true;
     }
 
     if (!score_enabled)
@@ -1022,6 +1056,11 @@ static void _linkg_switch_verify_collect_loss_common(linkg_switch_policy_verify_
         else if (score_delta < 0 && runtime->wifi_loss_score > 0U)
         {
             runtime->wifi_loss_score--;
+
+            if (_linkg_switch_verify_is_realtime_loss_recovery(runtime))
+            {
+                runtime->realtime_loss_good_rounds++;
+            }
         }
     }
 
@@ -1190,11 +1229,13 @@ static void _linkg_switch_verify_process_recovery_load_probe(linkg_switch_policy
     bool                            class_active;
     bool                            probe_ack;
     bool                            probe_bad;
+    bool                            realtime_loss;
     int                             ret;
 
     /****************************** 一、本轮HCC质量条件 ******************************/
 
     // 仅允许截止前的新Observation参与HCC质量评分。
+    realtime_loss = _linkg_switch_verify_is_realtime_loss_recovery(runtime);
     hcc_good = allow_quality_score && observation_advanced && runtime->wifi_pressure_known_this_round;
     pressure = allow_quality_score && observation_advanced && runtime->wifi_pressure_this_round;
 
@@ -1303,9 +1344,31 @@ static void _linkg_switch_verify_process_recovery_load_probe(linkg_switch_policy
                         break;
                     }
                 }
+
+                // 补充通道只接受连续的合格ACK，任何其他终态均中断连续性。
+                if (realtime_loss)
+                {
+                    if (probe_ack)
+                    {
+                        if (runtime->realtime_loss_probe_streak < UINT32_MAX)
+                        {
+                            runtime->realtime_loss_probe_streak++;
+                        }
+                    }
+                    else
+                    {
+                        runtime->realtime_loss_probe_streak = 0U;
+                        runtime->wifi_load_probe_last_ack_us[class_index] = 0U;
+                    }
+                }
             }
             else if (ret != 0)
             {
+                if (realtime_loss)
+                {
+                    runtime->realtime_loss_probe_streak = 0U;
+                }
+
                 // Probe句柄失效，禁止继续使用该类别的历史质量证据。
                 runtime->wifi_load_probe_invalid_mask |= bit;
                 runtime->wifi_load_probe_handle[class_index] = 0U;
@@ -1322,13 +1385,14 @@ static void _linkg_switch_verify_process_recovery_load_probe(linkg_switch_policy
             runtime->wifi_load_probe_last_ack_us[class_index] = 0U;
         }
 
+        // REALTIME LOSS补充Probe不改变原有Wire积分，也不更新LOAD积分。
         // 网络BAD优先；同轮HCC压力和Probe异常最多加1分。
         // 截止前已形成的Probe BAD不受当前HCC采样窗口限制。
-        if (probe_bad || pressure)
+        if (!realtime_loss && (probe_bad || pressure))
         {
             runtime->wifi_load_score[class_index] = _linkg_switch_verify_add_score(runtime->wifi_load_score[class_index], 1U);
         }
-        else if (allow_quality_score)
+        else if (!realtime_loss && allow_quality_score)
         {
             // 判断本业务是否存在真实USER_DATA活动。
             class_active = (params->active_class_mask & bit) != 0U;
@@ -1553,6 +1617,71 @@ static bool _linkg_switch_verify_realtime_loss_ready(const linkg_switch_policy_v
     // 使用同一验证窗口的平均RTT及最近一次成功RTT完成判决。
     return average_rtt_us < rtt_limit_us &&
            runtime->wifi_last_rtt_us[LINKG_TRANSPORT_CLASS_REALTIME] < rtt_limit_us;
+}
+
+/**
+ * @brief REALTIME LOSS样本不足时使用独立主动Probe补充恢复证据。
+ *
+ * 仅补足未形成GOOD轮次的证据，不覆盖已确认Wire丢包或HCC/OVF压力。
+ * 所有质量证据均来自同一验证窗口，保留原有绝对及相对RTT要求。
+ */
+static bool _linkg_switch_verify_realtime_loss_supplement_ready(const linkg_switch_policy_verify_runtime_t *runtime, const linkg_switch_policy_verify_process_params_t *params)
+{
+    uint64_t wifi_rtt_us;
+    uint64_t cellular_rtt_us;
+    uint64_t last_ack_us;
+    uint64_t load_updated_us;
+    uint32_t direction;
+    uint32_t class_index;
+
+    class_index = LINKG_TRANSPORT_CLASS_REALTIME;
+    last_ack_us = runtime->wifi_load_probe_last_ack_us[class_index];
+
+    if (!_linkg_switch_verify_is_realtime_loss_recovery(runtime) ||
+        runtime->realtime_loss_good_rounds >= LINKG_SWITCH_POLICY_VERIFY_ENTER_SCORE ||
+        runtime->wifi_loss_score != LINKG_SWITCH_POLICY_VERIFY_ENTER_SCORE - runtime->realtime_loss_good_rounds ||
+        runtime->realtime_loss_wire_lost_seen ||
+        runtime->path_interrupted ||
+        _linkg_switch_verify_recovery_load_overflow(runtime) ||
+        runtime->wifi_load_probe_invalid_mask != 0U ||
+        runtime->wifi_load_probe_handle[class_index] != 0U ||
+        runtime->realtime_loss_probe_streak < LINKG_SWITCH_POLICY_VERIFY_LOAD_MIN_SAMPLES ||
+        last_ack_us == 0U || last_ack_us > params->now_us ||
+        params->now_us - last_ack_us > LINKG_SWITCH_POLICY_VERIFY_LOAD_ACK_MAX_AGE_US ||
+        !runtime->class_activity_valid || !params->activity_valid)
+    {
+        return false;
+    }
+
+    // 双向HCC必须具有有效增量基线，且验证期没有流控、TX阻塞或确认丢包。
+    for (direction = 0U; direction < LINKG_SWITCH_POLICY_VERIFY_DIRECTION_COUNT; direction++)
+    {
+        // 取已建立有效Load窗口的最新源时刻，截止时不依赖上一轮valid标记。
+        load_updated_us = runtime->wifi_global_load[direction].observed ?
+                          runtime->wifi_global_load[direction].last_updated_us : 0U;
+        if (runtime->wifi.load_observed[class_index][direction] &&
+            runtime->wifi.last_load_us[class_index][direction] > load_updated_us)
+        {
+            load_updated_us = runtime->wifi.last_load_us[class_index][direction];
+        }
+
+        if ((runtime->realtime_loss_hcc_diff_mask & (1U << direction)) == 0U ||
+            !_linkg_switch_verify_hcc_recent(&runtime->wifi_hcc[direction], params->now_us) ||
+            load_updated_us == 0U || load_updated_us > params->now_us ||
+            params->now_us - load_updated_us > LINKG_SWITCH_POLICY_VERIFY_OBSERVATION_MAX_AGE_US ||
+            runtime->wifi_hcc[direction].off_events != 0U ||
+            runtime->wifi_hcc[direction].tx_blocked_seen ||
+            runtime->wifi.lost_packets[class_index][direction] != 0U)
+        {
+            return false;
+        }
+    }
+
+    // 保留窗口内Wi-Fi平均/最近RTT及双链路相对RTT约束。
+    return _linkg_switch_verify_realtime_loss_ready(runtime, params->now_us) &&
+           _linkg_switch_verify_probe_average(runtime, class_index, true, params->now_us, &wifi_rtt_us) &&
+           _linkg_switch_verify_probe_average(runtime, class_index, false, params->now_us, &cellular_rtt_us) &&
+           wifi_rtt_us < cellular_rtt_us;
 }
 
 /**
@@ -1972,12 +2101,13 @@ int linkg_switch_policy_verify_process(linkg_switch_policy_verify_runtime_t *run
 
     // Probe的最终结果消费独立于质量快照窗口。
     // 截止后的当前链路有效时，仍最后poll一次；不再评分、提交新包。
-    if (paths_usable && runtime->reason == LINKG_SWITCH_POLICY_REASON_RECOVERY && runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD)
+    if (paths_usable && _linkg_switch_verify_uses_recovery_probe(runtime))
     {
         _linkg_switch_verify_process_recovery_load_probe(runtime, params, load_observation_advanced, observation_sample_eligible && params->now_us < runtime->deadline_us);
 
         // 提前退出只用于截止前的LOAD恢复，截止时保留原有判决条件。
-        if (params->now_us < runtime->deadline_us)
+        if (runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD &&
+            params->now_us < runtime->deadline_us)
         {
             early_result = _linkg_switch_verify_recovery_load_early(runtime, params);
             if (early_result != LINKG_SWITCH_POLICY_VERIFY_NONE)
@@ -2011,10 +2141,13 @@ int linkg_switch_policy_verify_process(linkg_switch_policy_verify_runtime_t *run
     }
     else if (runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOSS)
     {
-        // 恢复验证截止时无线异常积分必须归零。
+        // 原Wire积分归零路径不变；仅REALTIME允许样本不足时使用补充证据。
         if (runtime->wifi_loss_score >= LINKG_SWITCH_POLICY_VERIFY_RECOVERY_LOSS_SCORE_LIMIT)
         {
-            _linkg_switch_verify_finish(runtime, LINKG_SWITCH_POLICY_VERIFY_CELLULAR, params->now_us, output);
+            _linkg_switch_verify_finish(runtime,
+                _linkg_switch_verify_realtime_loss_supplement_ready(runtime, params) ?
+                    LINKG_SWITCH_POLICY_VERIFY_WIFI : LINKG_SWITCH_POLICY_VERIFY_CELLULAR,
+                params->now_us, output);
             return 0;
         }
 

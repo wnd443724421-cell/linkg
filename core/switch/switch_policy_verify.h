@@ -194,6 +194,10 @@ typedef struct
     linkg_switch_policy_verify_load_window_t  wifi_global_load[LINKG_SWITCH_POLICY_VERIFY_DIRECTION_COUNT]; // Wi-Fi全局Load方向压力窗口
 
     uint8_t                                wifi_loss_score;                                          // LOSS及RECOVERY + LOSS异常积分，初始5，不设置策略上限
+    uint32_t                               realtime_loss_good_rounds;                                // REALTIME LOSS实际减分轮数
+    uint32_t                               realtime_loss_probe_streak;                               // REALTIME LOSS连续合格异步ACK数量
+    uint32_t                               realtime_loss_hcc_diff_mask;                              // REALTIME LOSS已取得HCC增量基线的方向
+    bool                                   realtime_loss_wire_lost_seen;                             // REALTIME LOSS验证期确认过Wire丢包
     uint32_t                               wifi_load_score[LINKG_TRANSPORT_CLASS_COUNT];             // LOAD恢复每类独立积分，最终按class_mask逐类AND
     uint64_t                               wifi_load_probe_handle[LINKG_TRANSPORT_CLASS_COUNT];      // 每类最多一个在途Wi-Fi Probe
     uint64_t                               wifi_load_probe_last_submit_us[LINKG_TRANSPORT_CLASS_COUNT]; // 每类最近成功提交Probe的单调时刻

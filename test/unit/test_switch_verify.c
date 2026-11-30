@@ -21,6 +21,8 @@
 static uint32_t g_probe_submit_calls;
 static uint32_t g_probe_cancel_calls;
 static uint64_t g_next_probe_handle;
+static bool g_probe_result_ready;
+static linkg_path_probe_async_result_t g_probe_result;
 
 int linkg_path_probe_async_submit(uint8_t peer_node_id,
                                   uint32_t wifi_link_id,
@@ -49,6 +51,13 @@ int linkg_path_probe_async_poll(uint64_t handle, linkg_path_probe_async_result_t
 
     memset(result, 0, sizeof(*result));
     result->state = LINKG_PATH_PROBE_ASYNC_PENDING;
+
+    if (g_probe_result_ready)
+    {
+        *result = g_probe_result;
+        g_probe_result_ready = false;
+    }
+
     return 0;
 }
 
@@ -241,7 +250,7 @@ static void test_recovery_load_early_decision(void)
     uint32_t                                    index;
     uint64_t                                    now_us;
 
-    // 分别验证7分继续、8分失败、OVF失败、样本不足、提前成功及截止判决。
+    // 分别验证9分继续、10分失败、OVF失败、样本不足、提前成功及截止判决。
     for (index = 0U; index < 10U; index++)
     {
         now_us      = 40000000ULL + (uint64_t)index * 10000000ULL;
@@ -276,10 +285,10 @@ static void test_recovery_load_early_decision(void)
         switch (index)
         {
             case 0U:
-                runtime.wifi_load_score[LINKG_TRANSPORT_CLASS_VIDEO] = 7U;
+                runtime.wifi_load_score[LINKG_TRANSPORT_CLASS_VIDEO] = 9U;
                 break;
             case 1U:
-                runtime.wifi_load_score[LINKG_TRANSPORT_CLASS_VIDEO] = 8U;
+                runtime.wifi_load_score[LINKG_TRANSPORT_CLASS_VIDEO] = 10U;
                 break;
             case 2U:
                 runtime.wifi.queue_overflow = true;
@@ -449,12 +458,165 @@ static void test_recovery_realtime_loss_probe_window(void)
     }
 }
 
+/**
+ * @brief 验证低PPS补充通道的真实采样、连续ACK及生命周期。
+ */
+static void test_recovery_realtime_loss_low_pps(void)
+{
+    linkg_switch_observation_t                   observation;
+    linkg_switch_policy_verify_begin_params_t    begin;
+    linkg_switch_policy_verify_process_params_t  process;
+    linkg_switch_policy_verify_process_output_t  output;
+    linkg_switch_policy_verify_runtime_t         runtime;
+    uint64_t                                     now_us;
+    uint64_t                                     sample_us;
+    uint32_t                                     scenario;
+    uint32_t                                     round;
+    uint32_t                                     class_index;
+    uint32_t                                     cancel_calls;
+
+    class_index = LINKG_TRANSPORT_CLASS_REALTIME;
+
+    for (scenario = 0U; scenario < 17U; scenario++)
+    {
+        now_us      = 300000000ULL + (uint64_t)scenario * 10000000ULL;
+        observation = usable_observation(6U, now_us - 10U);
+        begin       = loss_params(&observation, now_us);
+        begin.class_mask      = LINKG_SWITCH_POLICY_CLASS_BIT(class_index);
+        begin.reason          = LINKG_SWITCH_POLICY_REASON_RECOVERY;
+        begin.recovery_reason = LINKG_SWITCH_POLICY_MIGRATION_LOSS;
+        begin.operation_ids[LINKG_TRANSPORT_CLASS_VIDEO] = LINKG_SWITCH_POLICY_OPERATION_ID_INVALID;
+        begin.operation_ids[LINKG_TRANSPORT_CLASS_DATA]  = LINKG_SWITCH_POLICY_OPERATION_ID_INVALID;
+
+        if (scenario == 10U)
+        {
+            begin.class_mask = LINKG_SWITCH_POLICY_CLASS_BIT(LINKG_TRANSPORT_CLASS_VIDEO);
+            begin.operation_ids[LINKG_TRANSPORT_CLASS_REALTIME] = LINKG_SWITCH_POLICY_OPERATION_ID_INVALID;
+            begin.operation_ids[LINKG_TRANSPORT_CLASS_VIDEO] = 102U;
+        }
+
+        memset(&runtime, 0, sizeof(runtime));
+        memset(&process, 0, sizeof(process));
+        g_probe_result_ready = false;
+
+        TEST_CHECK_EQ(linkg_switch_policy_verify_begin(&runtime, &begin), 0);
+        if (scenario == 10U)
+        {
+            TEST_CHECK_EQ(runtime.wifi_load_probe_handle[class_index], 0U);
+            TEST_CHECK_EQ(runtime.wifi_load_probe_handle[LINKG_TRANSPORT_CLASS_VIDEO], 0U);
+            linkg_switch_policy_verify_reset(&runtime);
+            continue;
+        }
+
+        TEST_CHECK(runtime.wifi_load_probe_handle[class_index] != 0U);
+        if (scenario == 11U)
+        {
+            cancel_calls = g_probe_cancel_calls;
+            linkg_switch_policy_verify_reset(&runtime);
+            TEST_CHECK_EQ(g_probe_cancel_calls, cancel_calls + 1U);
+            TEST_CHECK(!runtime.active);
+            continue;
+        }
+
+        process.observation       = &observation;
+        process.activity_valid    = true;
+        process.active_class_mask = begin.class_mask;
+
+        // 默认每250ms每方向1个Wire样本，另覆盖部分GOOD及原积分归零路径。
+        for (round = 1U; round <= 20U; round++)
+        {
+            sample_us = now_us + (uint64_t)round * 250000ULL;
+            process.now_us           = sample_us;
+            observation.collected_us = sample_us;
+
+            observation.wifi.uplink_hcc.valid = true;
+            observation.wifi.uplink_hcc.updated_us = sample_us;
+            observation.wifi.uplink_hcc.tx_allowed = true;
+            observation.wifi.uplink_hcc.flowctrl_off_count = scenario == 3U && round >= 3U ? 1U : 0U;
+            observation.wifi.downlink_hcc = observation.wifi.uplink_hcc;
+            if (scenario == 5U)
+            {
+                observation.wifi.downlink_hcc.valid = false;
+            }
+
+            observation.wifi.loss.uplink.valid = true;
+            observation.wifi.loss.uplink.updated_us = sample_us;
+            observation.wifi.loss.uplink.sample_packets = scenario == 12U ? 2U :
+                                                         scenario == 13U ? 20U : 1U;
+            observation.wifi.loss.uplink.lost_packets = scenario == 2U && round == 3U ? 1U : 0U;
+            observation.wifi.loss.downlink = observation.wifi.loss.uplink;
+
+            observation.wifi.loss.uplink_load = observation.wifi.loss.uplink;
+            observation.wifi.loss.uplink_load.lost_packets = scenario == 4U && round == 3U ? 1U : 0U;
+            observation.wifi.loss.downlink_load = observation.wifi.loss.uplink_load;
+            if (scenario == 6U)
+            {
+                observation.wifi.loss.downlink_load.valid = false;
+            }
+
+            observation.wifi.probe[class_index].valid = true;
+            observation.wifi.probe[class_index].reachable = scenario != 16U || round != 20U;
+            observation.wifi.probe[class_index].updated_us = sample_us;
+            observation.wifi.probe[class_index].rtt_us = scenario == 7U ? 50000U : 20000U;
+            observation.cellular.probe[class_index] = observation.wifi.probe[class_index];
+            observation.cellular.probe[class_index].reachable = true;
+            observation.cellular.probe[class_index].rtt_us = scenario == 8U ? 10000U : 80000U;
+
+            // 模拟实际在途请求的终态：异常ACK或超时会打断连续成功。
+            memset(&g_probe_result, 0, sizeof(g_probe_result));
+            g_probe_result.state         = LINKG_PATH_PROBE_ASYNC_ACK;
+            g_probe_result.traffic_class = LINKG_TRANSPORT_CLASS_REALTIME;
+            g_probe_result.sent_us       = sample_us - 250000ULL;
+            g_probe_result.completed_us  = sample_us - 230000ULL;
+            g_probe_result.rtt_us        = 20000U;
+
+            if (scenario == 1U && round >= 12U)
+            {
+                g_probe_result.rtt_us = 50000U;
+                g_probe_result.completed_us = g_probe_result.sent_us + 50000ULL;
+            }
+            if ((scenario == 9U || scenario == 13U) && round == 20U)
+            {
+                g_probe_result.state = LINKG_PATH_PROBE_ASYNC_TIMEOUT;
+                g_probe_result.completed_us = sample_us - 50000ULL;
+                g_probe_result.rtt_us = 0U;
+            }
+
+            if (scenario == 14U && round <= 11U)
+            {
+                g_probe_result.state = LINKG_PATH_PROBE_ASYNC_SEND_FAILED;
+                g_probe_result.rtt_us = 0U;
+            }
+
+            g_probe_result_ready = scenario != 15U || round != 20U;
+            TEST_CHECK_EQ(linkg_switch_policy_verify_process(&runtime, &process, &output), 0);
+            TEST_CHECK_EQ(output.event_ready, round == 20U);
+        }
+
+        TEST_CHECK_EQ(runtime.realtime_loss_good_rounds,
+                      scenario == 12U ? 1U : scenario == 13U ? LINKG_SWITCH_POLICY_VERIFY_ENTER_SCORE : 0U);
+        TEST_CHECK_EQ(runtime.wifi_load_probe_handle[class_index], 0U);
+        TEST_CHECK_EQ(output.event.payload.verify_done.result,
+                      scenario == 0U || scenario == 12U || scenario == 13U ?
+                          LINKG_SWITCH_POLICY_VERIFY_WIFI : LINKG_SWITCH_POLICY_VERIFY_CELLULAR);
+
+        if (scenario == 0U)
+        {
+            TEST_CHECK_EQ(runtime.wifi_loss_score, LINKG_SWITCH_POLICY_VERIFY_ENTER_SCORE);
+            TEST_CHECK(runtime.realtime_loss_probe_streak >= LINKG_SWITCH_POLICY_VERIFY_LOAD_MIN_SAMPLES);
+        }
+
+        linkg_switch_policy_verify_reset(&runtime);
+    }
+}
+
 int main(void)
 {
     TEST_RUN(test_duration_and_begin_validation);
     TEST_RUN(test_early_failure_and_stable_result);
     TEST_RUN(test_recovery_load_probe_lifecycle);
     TEST_RUN(test_recovery_realtime_loss_probe_window);
+    TEST_RUN(test_recovery_realtime_loss_low_pps);
     TEST_RUN(test_recovery_load_early_decision);
 
     return linkg_test_finish("switch_verify");
