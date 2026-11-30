@@ -20,27 +20,31 @@
 
 #include "switch_internal.h"
 #include "switch_policy_quality.h"
-#include "switch_policy_realtime_probe.h"
 
 /****************************** 判决参数 ******************************/
 
-#define LINKG_SWITCH_QUALITY_MIN_SAMPLES           20U        // 单方向累计达到20包进行一次Wire质量判决
-#define LINKG_SWITCH_QUALITY_BAD_SCORE             5U         // LOAD/LOSS独立的Wire异常积分门槛
-#define LINKG_SWITCH_QUALITY_WIRE_IDLE_RESET_US    2000000ULL // 连续2秒无合法非零Wire新样本时清除旧积分
-#define LINKG_SWITCH_QUALITY_ACCUMULATE_MAX_US     2000000ULL // 单批Wire低样本累计最长保留2秒
-#define LINKG_SWITCH_QUALITY_HCC_BAD_SCORE         3U         // HCC持续流控压力确认积分
-#define LINKG_SWITCH_QUALITY_HCC_FAST_OFF_COUNT    5U         // 本地单250ms窗口OFF超过5次快速确认
-#define LINKG_SWITCH_QUALITY_HCC_WINDOW_US         250000ULL  // HCC压力积分基础窗口
-#define LINKG_SWITCH_QUALITY_HCC_MAX_AGE_US        1000000ULL // HCC观测最大年龄
-#define LINKG_SWITCH_QUALITY_HCC_CANDIDATE_IDLE_US 2000000ULL // HCC候选积分2秒无新OFF自动老化
-#define LINKG_SWITCH_QUALITY_HCC_RECOVERY_US       3000000ULL // HCC压力确认后的LOSS最短保护时间
-#define LINKG_SWITCH_QUALITY_FAST_TIMEOUT_MS       200U       // 每包实际发送后最多等待200ms
-#define LINKG_SWITCH_QUALITY_FAST_ACTIVE_AGE_MS    1500ULL    // 只探测最近有真实USER_DATA的业务
-#define LINKG_SWITCH_QUALITY_FAST_MAX_OBS_AGE_US   500000ULL  // 快速判决所需Observation最大年龄
-#define LINKG_SWITCH_QUALITY_FAST_MAX_PENDING_US   500000ULL  // 超时未发送/未完成的本地请求取消保护
-#define LINKG_SWITCH_QUALITY_FAST_MASK_AGE_US      300000ULL  // OVF复用快速业务掩码的有效期
-#define LINKG_SWITCH_QUALITY_OVERFLOW_MAX_AGE_US   500000ULL  // OVF源窗口允许延迟消费的最大年龄
-#define LINKG_SWITCH_QUALITY_FAST_EVIDENCE_HCC     0x01U      // 250ms路径产生的新HCC OFF，供250ms LOAD路径消费
+#define LINKG_SWITCH_QUALITY_MIN_SAMPLES               20U        // 单方向累计达到20包进行一次Wire质量判决
+#define LINKG_SWITCH_QUALITY_BAD_SCORE                 5U         // LOAD/LOSS独立的Wire异常积分门槛
+#define LINKG_SWITCH_QUALITY_WIRE_IDLE_RESET_US        2000000ULL // 连续2秒无合法非零Wire新样本时清除旧积分
+#define LINKG_SWITCH_QUALITY_ACCUMULATE_MAX_US         2000000ULL // 单批Wire低样本累计最长保留2秒
+#define LINKG_SWITCH_QUALITY_HCC_BAD_SCORE             3U         // HCC持续流控压力确认积分
+#define LINKG_SWITCH_QUALITY_HCC_FAST_OFF_COUNT        5U         // 本地单250ms窗口OFF超过5次快速确认
+#define LINKG_SWITCH_QUALITY_HCC_WINDOW_US             250000ULL  // HCC压力积分基础窗口
+#define LINKG_SWITCH_QUALITY_HCC_MAX_AGE_US            1000000ULL // HCC观测最大年龄
+#define LINKG_SWITCH_QUALITY_HCC_CANDIDATE_IDLE_US     2000000ULL // HCC候选积分2秒无新OFF自动老化
+#define LINKG_SWITCH_QUALITY_HCC_RECOVERY_US           3000000ULL // HCC压力确认后的LOSS最短保护时间
+#define LINKG_SWITCH_QUALITY_FAST_TIMEOUT_MS           200U       // 每包实际发送后最多等待200ms
+#define LINKG_SWITCH_QUALITY_FAST_ACTIVE_AGE_MS        1500ULL    // 只探测最近有真实USER_DATA的业务
+#define LINKG_SWITCH_QUALITY_FAST_MAX_OBS_AGE_US       500000ULL  // 快速判决所需Observation最大年龄
+#define LINKG_SWITCH_QUALITY_FAST_MAX_PENDING_US       500000ULL  // 超时未发送/未完成的本地请求取消保护
+#define LINKG_SWITCH_QUALITY_FAST_MASK_AGE_US          300000ULL  // OVF复用快速业务掩码的有效期
+#define LINKG_SWITCH_QUALITY_OVERFLOW_MAX_AGE_US       500000ULL  // OVF源窗口允许延迟消费的最大年龄
+#define LINKG_SWITCH_QUALITY_FAST_EVIDENCE_HCC         0x01U      // 250ms路径产生的新HCC OFF，供250ms LOAD路径消费
+#define LINKG_SWITCH_QUALITY_REALTIME_BAD_LOW_PERCENT  40U        // 轻度实时退化比例
+#define LINKG_SWITCH_QUALITY_REALTIME_BAD_MID_PERCENT  60U        // 明显实时退化比例
+#define LINKG_SWITCH_QUALITY_REALTIME_BAD_HIGH_PERCENT 80U        // 严重实时退化比例
+#define LINKG_SWITCH_QUALITY_REALTIME_BAD_LOW_SCORE    2U         // 轻度实时退化积分
+#define LINKG_SWITCH_QUALITY_REALTIME_BAD_MID_SCORE    3U         // 明显实时退化积分
 
 /****************************** 检测器生命周期 ******************************/
 
@@ -68,7 +72,6 @@ static bool _linkg_switch_quality_plan_equal(const linkg_send_plan_t *left, cons
 
 typedef struct
 {
-    linkg_switch_realtime_probe_t realtime_probe; // 附加实时探测，区别于原最低优先级Probe
     linkg_send_plan_t plan;                                         // 已绑定的完整发送计划
     uint64_t          handle;                                       // 当前唯一在途异步Probe
     uint64_t          submit_us;                                    // 当前Probe提交时间，仅用于尚未发送时的本地排队保护
@@ -87,10 +90,10 @@ typedef struct
     uint32_t selected_class;                                        // 本次选中的业务类别
     bool     valid;                                                 // 已成功读取Transport业务统计
     bool     long_timeout;                                          // 当前Probe已确认真实200ms TIMEOUT
-    uint32_t ack_rtt_us;                                            // 原业务有效ACK的RTT
+    uint32_t realtime_score;                                        // 本轮实时保护异常积分
     bool     realtime_required;                                     // 本轮需要实时保护证据
-    bool     realtime_good;                                         // 本轮取得合格REALTIME ACK
-    bool     realtime_bad;                                          // 本轮REALTIME RTT超限或网络超时
+    bool     realtime_good;                                         // 本批实时探测全部合格
+    bool     realtime_bad;                                          // 本批实时探测达到异常加分比例
     bool     ack_good;                                              // 200ms截止内收到有效ACK
     bool     broken;                                                // 发送失败/取消/API异常，不作为网络超时
 } linkg_switch_quality_fast_result_t;
@@ -99,7 +102,7 @@ typedef struct
 static linkg_switch_quality_fast_probe_runtime_t g_quality_fast_probe;
 
 /**
- * @brief 取消快速探测，释放唯一在途Probe槽位。
+ * @brief 取消快速单包及实时连续探测，释放在途请求和历史样本。
  * 不允许持有g_switch.lock调用，避免Probe与Switch锁反向嵌套。
  */
 void linkg_switch_policy_quality_fast_reset(void)
@@ -109,7 +112,7 @@ void linkg_switch_policy_quality_fast_reset(void)
         (void)linkg_path_probe_async_cancel(g_quality_fast_probe.handle);
     }
 
-    linkg_switch_realtime_probe_reset(&g_quality_fast_probe.realtime_probe);
+    linkg_path_probe_realtime_stop();
     memset(&g_quality_fast_probe, 0, sizeof(g_quality_fast_probe));
     g_quality_fast_probe.selected_class = LINKG_TRANSPORT_CLASS_COUNT;
 }
@@ -147,6 +150,75 @@ static bool _linkg_switch_quality_fast_eligible(const linkg_switch_policy_input_
     }
 
     return false;
+}
+
+/**
+ * @brief 消费一批独立REALTIME探测结果，按不合格比例输出LOAD异常积分。
+ *
+ * Probe负责固定节拍发送及超时；不足完整批次时不产生实时加减分证据。
+ * 调用方不得持有Switch锁。
+ */
+static void _linkg_switch_quality_realtime_process(const linkg_switch_policy_input_t *input, linkg_switch_quality_fast_result_t *output)
+{
+    linkg_path_probe_realtime_batch_t     batch;
+    const linkg_path_probe_async_result_t *sample;
+    uint32_t                               bad_count;
+    uint32_t                               index;
+    uint64_t                               bad_scaled;
+    int                                    ret;
+
+    if (!output->realtime_required || output->selected_class >= LINKG_TRANSPORT_CLASS_COUNT)
+    {
+        linkg_path_probe_realtime_stop();
+        return;
+    }
+
+    ret = linkg_path_probe_realtime_start(input->peer_node_id, input->observation.wifi.link_id);
+    if (ret != 0)
+    {
+        return;
+    }
+
+    ret = linkg_path_probe_realtime_consume(input->peer_node_id, input->observation.wifi.link_id, &batch);
+    if (ret != 0)
+    {
+        return;
+    }
+
+    bad_count = 0U;
+    for (index = 0U; index < LINKG_PATH_PROBE_REALTIME_BATCH_SIZE; index++)
+    {
+        sample = &batch.samples[index];
+
+        if (sample->state == LINKG_PATH_PROBE_ASYNC_TIMEOUT ||
+            (sample->state == LINKG_PATH_PROBE_ASYNC_ACK && sample->rtt_us >= input->realtime_threshold_us))
+        {
+            bad_count++;
+        }
+        else if (sample->state != LINKG_PATH_PROBE_ASYNC_ACK)
+        {
+            // 本地失败或取消不能作为有效网络质量证据。
+            return;
+        }
+    }
+
+    bad_scaled = (uint64_t)bad_count * 100ULL;
+
+    if (bad_scaled >= LINKG_PATH_PROBE_REALTIME_BATCH_SIZE * LINKG_SWITCH_QUALITY_REALTIME_BAD_HIGH_PERCENT)
+    {
+        output->realtime_score = LINKG_SWITCH_QUALITY_BAD_SCORE;
+    }
+    else if (bad_scaled >= LINKG_PATH_PROBE_REALTIME_BATCH_SIZE * LINKG_SWITCH_QUALITY_REALTIME_BAD_MID_PERCENT)
+    {
+        output->realtime_score = LINKG_SWITCH_QUALITY_REALTIME_BAD_MID_SCORE;
+    }
+    else if (bad_scaled >= LINKG_PATH_PROBE_REALTIME_BATCH_SIZE * LINKG_SWITCH_QUALITY_REALTIME_BAD_LOW_PERCENT)
+    {
+        output->realtime_score = LINKG_SWITCH_QUALITY_REALTIME_BAD_LOW_SCORE;
+    }
+
+    output->realtime_good = bad_count == 0U;
+    output->realtime_bad  = output->realtime_score != 0U;
 }
 
 /**
@@ -196,7 +268,7 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
     {
         // 统计获取失败不等于业务不活跃；禁止复用旧掩码参与OVF和LOAD评分。
         g_quality_fast_probe.active_checked_us = 0U;
-        linkg_switch_realtime_probe_reset(&g_quality_fast_probe.realtime_probe);
+        linkg_path_probe_realtime_stop();
         return;
     }
 
@@ -246,12 +318,7 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
     g_quality_fast_probe.active_mask       = output->active_mask;
     g_quality_fast_probe.active_checked_us = now_us;
 
-    // 原探测已经选择REALTIME时，必须先释放额外句柄，再复用原探测结果。
-    if (!output->realtime_required || selected == LINKG_TRANSPORT_CLASS_REALTIME ||
-        selected == LINKG_TRANSPORT_CLASS_COUNT)
-    {
-        linkg_switch_realtime_probe_reset(&g_quality_fast_probe.realtime_probe);
-    }
+    _linkg_switch_quality_realtime_process(input, output);
 
     if (selected != g_quality_fast_probe.selected_class)
     {
@@ -296,8 +363,7 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
                      result.rtt_us <= result.completed_us - result.sent_us &&
                      result.rtt_us <= (uint32_t)LINKG_SWITCH_QUALITY_FAST_TIMEOUT_MS * 1000U)
             {
-                output->ack_good   = true;
-                output->ack_rtt_us = result.rtt_us;
+                output->ack_good = true;
             }
             else
             {
@@ -332,26 +398,6 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
                 g_quality_fast_probe.submit_us = 0U;
                 output->broken                 = true;
             }
-        }
-    }
-
-    if (output->realtime_required)
-    {
-        if (selected == LINKG_TRANSPORT_CLASS_REALTIME)
-        {
-            output->realtime_bad = output->long_timeout ||
-                                   (output->ack_good && output->ack_rtt_us >= input->realtime_threshold_us);
-            output->realtime_good = output->ack_good && !output->realtime_bad;
-        }
-        else
-        {
-            linkg_switch_realtime_probe_result_t evidence;
-
-            evidence = linkg_switch_realtime_probe_process(&g_quality_fast_probe.realtime_probe,
-                input->peer_node_id, input->observation.wifi.link_id, input->realtime_threshold_us,
-                0U, UINT64_MAX, now_us);
-            output->realtime_bad  = evidence == LINKG_SWITCH_REALTIME_PROBE_BAD;
-            output->realtime_good = evidence == LINKG_SWITCH_REALTIME_PROBE_GOOD;
         }
     }
 
@@ -1182,8 +1228,8 @@ static bool _linkg_switch_quality_fast_hcc_blocked(const linkg_switch_policy_inp
 /**
  * @brief 合并HCC OFF与Probe积分，正式积分唯一归Peer Quality Runtime所有。
  *
- * 每250ms结算一次；新增HCC OFF或真实200ms TIMEOUT加1分，不叠加。
- * 200ms截止内的有效ACK在无新增OFF且未阻塞时减1分。
+ * 每250ms结算一次；普通负载异常加1分，与实时窗口异常积分取最大值。
+ * 无负载异常且有效ACK时允许减1分；启用实时保护时还须完整批次全部合格。
  * 调用方必须持有g_switch.lock。
  */
 static bool _linkg_switch_quality_fast_score_locked(linkg_switch_quality_policy_runtime_t *detector, const linkg_switch_policy_input_t *input, const linkg_switch_quality_fast_result_t *probe, uint64_t now_us)
@@ -1218,8 +1264,12 @@ static bool _linkg_switch_quality_fast_score_locked(linkg_switch_quality_policy_
     hcc_blocked = _linkg_switch_quality_fast_hcc_blocked(input, now_us);
     detector->fast_window_evidence &= (uint8_t)~LINKG_SWITCH_QUALITY_FAST_EVIDENCE_HCC;
 
-    // 同一判决周期内HCC OFF和Probe超时属于负载异常证据，最多加1分。
-    delta = (new_hcc_off || probe->long_timeout || probe->realtime_bad) ? 1U : 0U;
+    // 普通LOAD与实时窗口异常不重复计分。
+    delta = (new_hcc_off || probe->long_timeout) ? 1U : 0U;
+    if (probe->realtime_score > delta)
+    {
+        delta = probe->realtime_score;
+    }
 
     if (delta != 0U)
     {
@@ -1332,7 +1382,7 @@ int linkg_switch_policy_quality_fast_process(const linkg_switch_policy_input_t *
     if (detector->waiting_sync ||
         (input->realtime_threshold_us != 0U && peer->role.sta.policy.group_mask != 0U))
     {
-        // 活动事务拥有验证Probe槽位，保护开启时Fast不得与Verify争用。
+        // 活动验证事务期间隔离Fast评分，避免干扰现有Verify判决。
         detector->fast_probe_warning_active = false;
         pthread_mutex_unlock(&g_switch.lock);
         linkg_switch_policy_quality_fast_reset();
