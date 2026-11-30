@@ -22,8 +22,10 @@ extern "C"
 
 /****************************** 模块常量 ******************************/
 
-#define LINKG_PATH_PROBE_DIAGNOSTIC_PACKET_MAX 128U // 单次主动诊断最大Probe数量
-#define LINKG_PATH_PROBE_REALTIME_BATCH_SIZE    5U   // 单次实时保护消费样本数
+#define LINKG_PATH_PROBE_DIAGNOSTIC_PACKET_MAX 128U      // 单次主动诊断最大Probe数量
+#define LINKG_PATH_PROBE_REALTIME_INTERVAL_US  50000ULL  // 实时保护发送周期，唯一调节参数
+#define LINKG_PATH_PROBE_REALTIME_WINDOW_US    250000ULL // 实时保护消费窗口
+#define LINKG_PATH_PROBE_REALTIME_BATCH_SIZE   (LINKG_PATH_PROBE_REALTIME_WINDOW_US / LINKG_PATH_PROBE_REALTIME_INTERVAL_US) // 单次实时保护消费样本数
 
 /****************************** 前置声明 ******************************/
 

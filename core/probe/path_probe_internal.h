@@ -41,12 +41,11 @@
 #define LINKG_PATH_PROBE_DIAGNOSTIC_PENDING_END       256U                // 主动诊断保留区右端点
 #define LINKG_PATH_PROBE_ASYNC_PENDING_BEGIN          256U                // 异步单包专用区起点
 #define LINKG_PATH_PROBE_ASYNC_PENDING_MAX            3U                  // REALTIME/VIDEO/DATA各1个
-#define LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN       259U                // 实时保护专用区起点
-#define LINKG_PATH_PROBE_REALTIME_PENDING_MAX         8U                  // 实时保护独立在途容量
-#define LINKG_PATH_PROBE_REALTIME_RESULT_MAX          32U                 // 按发送顺序保存的实时探测样本容量
-#define LINKG_PATH_PROBE_REALTIME_INTERVAL_US         50000ULL            // 实时保护固定发送周期
-#define LINKG_PATH_PROBE_REALTIME_TIMEOUT_US          250000ULL           // 单包固定响应期限
-#define LINKG_PATH_PROBE_PENDING_MAX                  267U                // 所有在途记录总量
+#define LINKG_PATH_PROBE_REALTIME_TIMEOUT_US          250000ULL           // 实时保护单包响应期限
+#define LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN       (LINKG_PATH_PROBE_ASYNC_PENDING_BEGIN + LINKG_PATH_PROBE_ASYNC_PENDING_MAX) // 实时保护专用区起点
+#define LINKG_PATH_PROBE_REALTIME_PENDING_MAX         ((LINKG_PATH_PROBE_REALTIME_TIMEOUT_US + LINKG_PATH_PROBE_REALTIME_INTERVAL_US - 1ULL) / LINKG_PATH_PROBE_REALTIME_INTERVAL_US + 3U) // 实时保护在途容量及调度余量
+#define LINKG_PATH_PROBE_REALTIME_RESULT_MAX          (LINKG_PATH_PROBE_REALTIME_PENDING_MAX * 4U) // 实时探测样本容量
+#define LINKG_PATH_PROBE_PENDING_MAX                  (LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN + LINKG_PATH_PROBE_REALTIME_PENDING_MAX) // 所有在途记录总量
 #define LINKG_PATH_PROBE_PEER_MAX                     LINKG_NODE_PEER_MAX // 最大直接Peer数量
 #define LINKG_PATH_PROBE_SEQUENCE_INVALID             0U                  // 无效Wire序列号
 #define LINKG_PATH_PROBE_DIAGNOSTIC_INDEX_INVALID     UINT32_MAX          // 非诊断记录的样本索引
@@ -71,6 +70,9 @@ _Static_assert(sizeof(linkg_path_probe_wire_t) == LINKG_PATH_PROBE_WIRE_SIZE, "i
 _Static_assert(LINKG_PATH_PROBE_PERIODIC_PENDING_MAX + LINKG_PATH_PROBE_DIAGNOSTIC_PACKET_MAX == LINKG_PATH_PROBE_DIAGNOSTIC_PENDING_END, "invalid diagnostic partition");
 _Static_assert(LINKG_PATH_PROBE_ASYNC_PENDING_BEGIN + LINKG_PATH_PROBE_ASYNC_PENDING_MAX == LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN, "invalid async partition");
 _Static_assert(LINKG_PATH_PROBE_REALTIME_PENDING_BEGIN + LINKG_PATH_PROBE_REALTIME_PENDING_MAX == LINKG_PATH_PROBE_PENDING_MAX, "invalid realtime partition");
+_Static_assert(LINKG_PATH_PROBE_REALTIME_INTERVAL_US > 0ULL && LINKG_PATH_PROBE_REALTIME_INTERVAL_US <= 50000ULL, "invalid realtime probe interval");
+_Static_assert(LINKG_PATH_PROBE_REALTIME_WINDOW_US % LINKG_PATH_PROBE_REALTIME_INTERVAL_US == 0ULL, "invalid realtime probe window");
+_Static_assert(LINKG_PATH_PROBE_REALTIME_BATCH_SIZE >= 5U, "insufficient realtime probe samples");
 _Static_assert(LINKG_PATH_PROBE_REALTIME_RESULT_MAX >= LINKG_PATH_PROBE_REALTIME_PENDING_MAX + LINKG_PATH_PROBE_REALTIME_BATCH_SIZE, "insufficient realtime result slots");
 _Static_assert(LINKG_PATH_PROBE_ASYNC_PENDING_MAX == LINKG_TRANSPORT_CLASS_COUNT, "one async slot per traffic class required");
 _Static_assert(LINKG_NODE_PATH_MAX == 2U && LINKG_TRANSPORT_CLASS_COUNT == 3U, "unsupported probe path or class count");
