@@ -188,6 +188,8 @@ static void _linkg_switch_verify_finish(linkg_switch_policy_verify_runtime_t *ru
 
     /****************************** 四、释放未完成的异步探测 ******************************/
 
+    linkg_switch_realtime_probe_reset(&runtime->realtime_guard_probe);
+
     if (_linkg_switch_verify_uses_recovery_probe(runtime))
     {
         uint32_t class_index;
@@ -229,6 +231,7 @@ void linkg_switch_policy_verify_reset(linkg_switch_policy_verify_runtime_t *runt
     }
 
     // Operation撤销或结束时取消所有未完成请求，防止旧请求占用Probe业务槽位。
+    linkg_switch_realtime_probe_reset(&runtime->realtime_guard_probe);
     if (runtime->active &&
         _linkg_switch_verify_uses_recovery_probe(runtime))
     {
@@ -1208,6 +1211,43 @@ static void _linkg_switch_verify_collect_recovery_load(linkg_switch_policy_verif
 }
 
 /**
+ * @brief 同步低优先级LOAD恢复的动态实时保护配置。
+ *
+ * REALTIME自身恢复、LOSS恢复不改变原验证规则。阈值变化时重新建立
+ * 质量积分基线，禁止使用旧阈值积累的实时保护证据。
+ */
+static void _linkg_switch_verify_update_realtime_guard(linkg_switch_policy_verify_runtime_t *runtime, const linkg_switch_policy_verify_process_params_t *params)
+{
+    uint32_t threshold_us;
+    uint32_t class_index;
+
+    threshold_us = 0U;
+    if (runtime->reason == LINKG_SWITCH_POLICY_REASON_RECOVERY &&
+        runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD &&
+        (runtime->class_mask & LINKG_SWITCH_POLICY_CLASS_BIT(LINKG_TRANSPORT_CLASS_REALTIME)) == 0U)
+    {
+        threshold_us = params->realtime_threshold_us;
+    }
+
+    if (threshold_us == runtime->realtime_guard_threshold_us)
+    {
+        return;
+    }
+
+    linkg_switch_realtime_probe_reset(&runtime->realtime_guard_probe);
+    runtime->realtime_guard_threshold_us = threshold_us;
+    runtime->realtime_guard_started_us   = params->now_us;
+
+    for (class_index = 0U; class_index < LINKG_TRANSPORT_CLASS_COUNT; class_index++)
+    {
+        if ((runtime->class_mask & LINKG_SWITCH_POLICY_CLASS_BIT(class_index)) != 0U)
+        {
+            runtime->wifi_load_score[class_index] = LINKG_SWITCH_POLICY_VERIFY_ENTER_SCORE;
+        }
+    }
+}
+
+/**
  * @brief 非阻塞处理LOAD恢复阶段各业务的单包Probe。
  *
  * 每轮依次完成：
@@ -1230,6 +1270,9 @@ static void _linkg_switch_verify_process_recovery_load_probe(linkg_switch_policy
     bool                            probe_ack;
     bool                            probe_bad;
     bool                            realtime_loss;
+    bool                            realtime_required;
+    bool                            realtime_bad;
+    bool                            realtime_good;
     int                             ret;
 
     /****************************** 一、本轮HCC质量条件 ******************************/
@@ -1238,6 +1281,21 @@ static void _linkg_switch_verify_process_recovery_load_probe(linkg_switch_policy
     realtime_loss = _linkg_switch_verify_is_realtime_loss_recovery(runtime);
     hcc_good = allow_quality_score && observation_advanced && runtime->wifi_pressure_known_this_round;
     pressure = allow_quality_score && observation_advanced && runtime->wifi_pressure_this_round;
+
+    realtime_required = runtime->realtime_guard_threshold_us != 0U;
+    realtime_bad      = false;
+    realtime_good     = false;
+
+    if (realtime_required)
+    {
+        linkg_switch_realtime_probe_result_t evidence;
+
+        evidence = linkg_switch_realtime_probe_process(&runtime->realtime_guard_probe,
+            runtime->peer_node_id, runtime->wifi_link_id, runtime->realtime_guard_threshold_us,
+            runtime->realtime_guard_started_us, runtime->deadline_us, params->now_us);
+        realtime_bad  = evidence == LINKG_SWITCH_REALTIME_PROBE_BAD;
+        realtime_good = evidence == LINKG_SWITCH_REALTIME_PROBE_GOOD;
+    }
 
     /****************************** 二、逐业务处理异步Probe ******************************/
 
@@ -1388,7 +1446,7 @@ static void _linkg_switch_verify_process_recovery_load_probe(linkg_switch_policy
         // REALTIME LOSS补充Probe不改变原有Wire积分，也不更新LOAD积分。
         // 网络BAD优先；同轮HCC压力和Probe异常最多加1分。
         // 截止前已形成的Probe BAD不受当前HCC采样窗口限制。
-        if (!realtime_loss && (probe_bad || pressure))
+        if (!realtime_loss && (probe_bad || pressure || realtime_bad))
         {
             runtime->wifi_load_score[class_index] = _linkg_switch_verify_add_score(runtime->wifi_load_score[class_index], 1U);
         }
@@ -1407,6 +1465,7 @@ static void _linkg_switch_verify_process_recovery_load_probe(linkg_switch_policy
             // ACK合格、HCC正常且业务条件满足才允许减1分。
             // 没有USER_DATA的随迁业务仍可凭Probe通过验证。
             if (probe_ack && hcc_good && params->activity_valid &&
+                (!realtime_required || realtime_good) &&
                 (!class_active || traffic_active) &&
                 runtime->wifi_load_score[class_index] > 0U)
             {
@@ -1470,6 +1529,16 @@ static linkg_switch_policy_verify_result_t _linkg_switch_verify_decide_recovery_
     uint32_t bit;
 
     now_us = params->now_us;
+
+    // 保护开启且REALTIME活跃时，成功必须具有本验证期的新鲜合格实时ACK。
+    if (runtime->realtime_guard_threshold_us != 0U &&
+        (runtime->realtime_guard_probe.last_good_us == 0U ||
+         runtime->realtime_guard_probe.last_good_us < runtime->realtime_guard_started_us ||
+         runtime->realtime_guard_probe.last_good_us > now_us ||
+         now_us - runtime->realtime_guard_probe.last_good_us > LINKG_SWITCH_REALTIME_PROBE_ACK_AGE_US))
+    {
+        return LINKG_SWITCH_POLICY_VERIFY_CELLULAR;
+    }
 
     /****************************** 一、硬故障及观测条件 ******************************/
 
@@ -2069,6 +2138,8 @@ int linkg_switch_policy_verify_process(linkg_switch_policy_verify_runtime_t *run
 
     /****************************** 三、验证数据采集 ******************************/
 
+    _linkg_switch_verify_update_realtime_guard(runtime, params);
+
     load_observation_advanced = paths_usable && observation_sample_eligible &&
                                 observation->collected_us > runtime->last_processed_observation_us;
 
@@ -2103,7 +2174,13 @@ int linkg_switch_policy_verify_process(linkg_switch_policy_verify_runtime_t *run
     // 截止后的当前链路有效时，仍最后poll一次；不再评分、提交新包。
     if (paths_usable && _linkg_switch_verify_uses_recovery_probe(runtime))
     {
-        _linkg_switch_verify_process_recovery_load_probe(runtime, params, load_observation_advanced, observation_sample_eligible && params->now_us < runtime->deadline_us);
+        // 保护开启时以250ms Observation为共同评分窗口，避免同一窗口分别
+        // 消费本业务及REALTIME终态而重复加分。截止时最后poll一次。
+        if (runtime->realtime_guard_threshold_us == 0U || load_observation_advanced ||
+            params->now_us >= runtime->deadline_us)
+        {
+            _linkg_switch_verify_process_recovery_load_probe(runtime, params, load_observation_advanced, observation_sample_eligible && params->now_us < runtime->deadline_us);
+        }
 
         // 提前退出只用于截止前的LOAD恢复，截止时保留原有判决条件。
         if (runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD &&

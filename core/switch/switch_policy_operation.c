@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "linkg_config.h"
 #include "linkg_link.h"
 #include "linkg_log.h"
 #include "linkg_time.h"
@@ -2016,6 +2017,8 @@ static int _linkg_switch_operation_process_redundant_timeout(uint64_t now_us)
  */
 int linkg_switch_policy_operation_process(uint64_t now_us)
 {
+    linkg_switch_policy_config_t               switch_config;
+    uint32_t                                   realtime_threshold_us;
     linkg_switch_policy_verify_process_params_t verify_params;
     linkg_switch_policy_verify_process_output_t verify_output;
     linkg_transport_peer_stats_t               stats;
@@ -2039,6 +2042,13 @@ int linkg_switch_policy_operation_process(uint64_t now_us)
     if (now_us == 0U)
     {
         return -EINVAL;
+    }
+
+    // 动态配置仅在Switch锁外读取。
+    realtime_threshold_us = 0U;
+    if (linkg_config_get_switch_policy(&switch_config) == 0 && switch_config.realtime_protection.enabled)
+    {
+        realtime_threshold_us = switch_config.realtime_protection.rtt_threshold_ms * 1000U;
     }
 
     /****************************** 冗余超时保护 ******************************/
@@ -2199,6 +2209,16 @@ int linkg_switch_policy_operation_process(uint64_t now_us)
                                                   peer->peer_node_id == sampled_node_id &&
                                                   peer->generation == sampled_generation;
                 verify_params.active_class_mask = verify_params.activity_valid ? active_class_mask : 0U;
+
+                // 仅保护已由Wi-Fi单发承载的REALTIME；未知活跃性不能作为解除保护的依据。
+                if (realtime_threshold_us != 0U &&
+                    peer->plan.classes[LINKG_TRANSPORT_CLASS_REALTIME].mode == LINKG_SEND_MODE_SINGLE &&
+                    peer->plan.classes[LINKG_TRANSPORT_CLASS_REALTIME].primary_link_id == peer->role.sta.observation.wifi.link_id &&
+                    (!verify_params.activity_valid ||
+                     (verify_params.active_class_mask & LINKG_SWITCH_POLICY_CLASS_BIT(LINKG_TRANSPORT_CLASS_REALTIME)) != 0U))
+                {
+                    verify_params.realtime_threshold_us = realtime_threshold_us;
+                }
 
                 ret = linkg_switch_policy_verify_process(&peer->role.sta.verify, &verify_params, &verify_output);
 

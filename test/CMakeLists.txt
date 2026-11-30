@@ -126,6 +126,7 @@ add_linkg_logic_test(test_switch_wire
 add_linkg_logic_test(test_switch_verify
     unit/test_switch_verify.c
     "${LINKG_ROOT}/core/switch/switch_policy_verify.c"
+    "${LINKG_ROOT}/core/switch/switch_policy_realtime_probe.c"
 )
 
 add_linkg_logic_test(test_config

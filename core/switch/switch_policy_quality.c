@@ -20,6 +20,7 @@
 
 #include "switch_internal.h"
 #include "switch_policy_quality.h"
+#include "switch_policy_realtime_probe.h"
 
 /****************************** 判决参数 ******************************/
 
@@ -67,6 +68,7 @@ static bool _linkg_switch_quality_plan_equal(const linkg_send_plan_t *left, cons
 
 typedef struct
 {
+    linkg_switch_realtime_probe_t realtime_probe; // 附加实时探测，区别于原最低优先级Probe
     linkg_send_plan_t plan;                                         // 已绑定的完整发送计划
     uint64_t          handle;                                       // 当前唯一在途异步Probe
     uint64_t          submit_us;                                    // 当前Probe提交时间，仅用于尚未发送时的本地排队保护
@@ -85,6 +87,10 @@ typedef struct
     uint32_t selected_class;                                        // 本次选中的业务类别
     bool     valid;                                                 // 已成功读取Transport业务统计
     bool     long_timeout;                                          // 当前Probe已确认真实200ms TIMEOUT
+    uint32_t ack_rtt_us;                                            // 原业务有效ACK的RTT
+    bool     realtime_required;                                     // 本轮需要实时保护证据
+    bool     realtime_good;                                         // 本轮取得合格REALTIME ACK
+    bool     realtime_bad;                                          // 本轮REALTIME RTT超限或网络超时
     bool     ack_good;                                              // 200ms截止内收到有效ACK
     bool     broken;                                                // 发送失败/取消/API异常，不作为网络超时
 } linkg_switch_quality_fast_result_t;
@@ -96,13 +102,14 @@ static linkg_switch_quality_fast_probe_runtime_t g_quality_fast_probe;
  * @brief 取消快速探测，释放唯一在途Probe槽位。
  * 不允许持有g_switch.lock调用，避免Probe与Switch锁反向嵌套。
  */
-static void _linkg_switch_quality_fast_reset(void)
+void linkg_switch_policy_quality_fast_reset(void)
 {
     if (g_quality_fast_probe.handle != 0U)
     {
         (void)linkg_path_probe_async_cancel(g_quality_fast_probe.handle);
     }
 
+    linkg_switch_realtime_probe_reset(&g_quality_fast_probe.realtime_probe);
     memset(&g_quality_fast_probe, 0, sizeof(g_quality_fast_probe));
     g_quality_fast_probe.selected_class = LINKG_TRANSPORT_CLASS_COUNT;
 }
@@ -166,7 +173,7 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
 
     if (!_linkg_switch_quality_fast_eligible(input, now_us))
     {
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
         return;
     }
 
@@ -176,7 +183,7 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
         g_quality_fast_probe.wifi_link_id != input->observation.wifi.link_id ||
         !_linkg_switch_quality_plan_equal(&g_quality_fast_probe.plan, &input->plan))
     {
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
         g_quality_fast_probe.initialized      = true;
         g_quality_fast_probe.peer_node_id     = input->peer_node_id;
         g_quality_fast_probe.peer_generation  = input->peer_generation;
@@ -189,6 +196,7 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
     {
         // 统计获取失败不等于业务不活跃；禁止复用旧掩码参与OVF和LOAD评分。
         g_quality_fast_probe.active_checked_us = 0U;
+        linkg_switch_realtime_probe_reset(&g_quality_fast_probe.realtime_probe);
         return;
     }
 
@@ -210,6 +218,15 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
                   class_stats->last_user_rx_ms <= now_ms &&
                   now_ms - class_stats->last_user_rx_ms <= LINKG_SWITCH_QUALITY_FAST_ACTIVE_AGE_MS);
 
+        // 实时保护关注正在Wi-Fi承载的真实业务，不要求REALTIME本身具备备用链路。
+        if (class_index == LINKG_TRANSPORT_CLASS_REALTIME && active &&
+            item->mode == LINKG_SEND_MODE_SINGLE &&
+            item->primary_link_id == input->observation.wifi.link_id &&
+            input->realtime_threshold_us != 0U)
+        {
+            output->realtime_required = true;
+        }
+
         if (!active || item->mode != LINKG_SEND_MODE_SINGLE ||
             item->primary_link_id != input->observation.wifi.link_id ||
             item->secondary_link_id != input->observation.cellular.link_id)
@@ -228,6 +245,13 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
     output->valid          = true;
     g_quality_fast_probe.active_mask       = output->active_mask;
     g_quality_fast_probe.active_checked_us = now_us;
+
+    // 原探测已经选择REALTIME时，必须先释放额外句柄，再复用原探测结果。
+    if (!output->realtime_required || selected == LINKG_TRANSPORT_CLASS_REALTIME ||
+        selected == LINKG_TRANSPORT_CLASS_COUNT)
+    {
+        linkg_switch_realtime_probe_reset(&g_quality_fast_probe.realtime_probe);
+    }
 
     if (selected != g_quality_fast_probe.selected_class)
     {
@@ -272,7 +296,8 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
                      result.rtt_us <= result.completed_us - result.sent_us &&
                      result.rtt_us <= (uint32_t)LINKG_SWITCH_QUALITY_FAST_TIMEOUT_MS * 1000U)
             {
-                output->ack_good = true;
+                output->ack_good   = true;
+                output->ack_rtt_us = result.rtt_us;
             }
             else
             {
@@ -307,6 +332,26 @@ static void _linkg_switch_quality_fast_process(const linkg_switch_policy_input_t
                 g_quality_fast_probe.submit_us = 0U;
                 output->broken                 = true;
             }
+        }
+    }
+
+    if (output->realtime_required)
+    {
+        if (selected == LINKG_TRANSPORT_CLASS_REALTIME)
+        {
+            output->realtime_bad = output->long_timeout ||
+                                   (output->ack_good && output->ack_rtt_us >= input->realtime_threshold_us);
+            output->realtime_good = output->ack_good && !output->realtime_bad;
+        }
+        else
+        {
+            linkg_switch_realtime_probe_result_t evidence;
+
+            evidence = linkg_switch_realtime_probe_process(&g_quality_fast_probe.realtime_probe,
+                input->peer_node_id, input->observation.wifi.link_id, input->realtime_threshold_us,
+                0U, UINT64_MAX, now_us);
+            output->realtime_bad  = evidence == LINKG_SWITCH_REALTIME_PROBE_BAD;
+            output->realtime_good = evidence == LINKG_SWITCH_REALTIME_PROBE_GOOD;
         }
     }
 
@@ -1174,7 +1219,7 @@ static bool _linkg_switch_quality_fast_score_locked(linkg_switch_quality_policy_
     detector->fast_window_evidence &= (uint8_t)~LINKG_SWITCH_QUALITY_FAST_EVIDENCE_HCC;
 
     // 同一判决周期内HCC OFF和Probe超时属于负载异常证据，最多加1分。
-    delta = (new_hcc_off || probe->long_timeout) ? 1U : 0U;
+    delta = (new_hcc_off || probe->long_timeout || probe->realtime_bad) ? 1U : 0U;
 
     if (delta != 0U)
     {
@@ -1183,7 +1228,8 @@ static bool _linkg_switch_quality_fast_score_locked(linkg_switch_quality_policy_
                                          LINKG_SWITCH_QUALITY_BAD_SCORE : next_score);
         detector->last_load_valid_us = now_us;
     }
-    else if (probe->ack_good && !new_hcc_off && !hcc_blocked && detector->load_score > 0U)
+    else if (probe->ack_good && !new_hcc_off && !hcc_blocked && detector->load_score > 0U &&
+             (!probe->realtime_required || probe->realtime_good))
     {
         // 只有有效ACK、无新OFF且当前没有HCC阻塞时才恢复1分。
         detector->load_score--;
@@ -1228,7 +1274,7 @@ int linkg_switch_policy_quality_fast_process(const linkg_switch_policy_input_t *
     if (!g_switch.initialized || !g_switch.running || g_switch.role != LINKG_DEVICE_ROLE_STA)
     {
         pthread_mutex_unlock(&g_switch.lock);
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
         return 0;
     }
 
@@ -1236,7 +1282,7 @@ int linkg_switch_policy_quality_fast_process(const linkg_switch_policy_input_t *
     if (peer == NULL)
     {
         pthread_mutex_unlock(&g_switch.lock);
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
         return 0;
     }
 
@@ -1246,7 +1292,7 @@ int linkg_switch_policy_quality_fast_process(const linkg_switch_policy_input_t *
     {
         detector->fast_probe_warning_active = false;
         pthread_mutex_unlock(&g_switch.lock);
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
         return 0;
     }
 
@@ -1258,7 +1304,7 @@ int linkg_switch_policy_quality_fast_process(const linkg_switch_policy_input_t *
     {
         _linkg_switch_quality_reset_load_locked(detector);
         pthread_mutex_unlock(&g_switch.lock);
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
         return 0;
     }
 
@@ -1269,15 +1315,27 @@ int linkg_switch_policy_quality_fast_process(const linkg_switch_policy_input_t *
         // 初始化旧观测基线，防止将Plan/Link变化前的HCC、Wire、OVF当成新证据。
         _linkg_switch_quality_initialize_locked(detector, input);
         pthread_mutex_unlock(&g_switch.lock);
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
         return 0;
     }
 
-    if (detector->waiting_sync)
+    if (detector->realtime_threshold_us != input->realtime_threshold_us)
     {
+        // 配置改变后禁止继续使用旧阈值下累计的LOAD证据。
+        detector->realtime_threshold_us = input->realtime_threshold_us;
+        _linkg_switch_quality_reset_load_locked(detector);
+        pthread_mutex_unlock(&g_switch.lock);
+        linkg_switch_policy_quality_fast_reset();
+        return 0;
+    }
+
+    if (detector->waiting_sync ||
+        (input->realtime_threshold_us != 0U && peer->role.sta.policy.group_mask != 0U))
+    {
+        // 活动事务拥有验证Probe槽位，保护开启时Fast不得与Verify争用。
         detector->fast_probe_warning_active = false;
         pthread_mutex_unlock(&g_switch.lock);
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
         return 0;
     }
 
@@ -1291,7 +1349,7 @@ int linkg_switch_policy_quality_fast_process(const linkg_switch_policy_input_t *
         peer->role.sta.wifi_quality_policy.wifi_link_id != input->observation.wifi.link_id)
     {
         pthread_mutex_unlock(&g_switch.lock);
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
         return -ESTALE;
     }
 
@@ -1299,7 +1357,9 @@ int linkg_switch_policy_quality_fast_process(const linkg_switch_policy_input_t *
     load_bad = _linkg_switch_quality_fast_score_locked(detector, input, &fast, now_us);
     if (load_bad)
     {
-        *quality_state = LINKG_SWITCH_POLICY_QUALITY_LOAD_BAD;
+        // 仅当前评分轮确有实时异常才允许绕过普通LOAD的RSSI限制。
+        *quality_state = fast.realtime_bad ? LINKG_SWITCH_POLICY_QUALITY_REALTIME_LOAD_BAD :
+                                            LINKG_SWITCH_POLICY_QUALITY_LOAD_BAD;
     }
 
     pthread_mutex_unlock(&g_switch.lock);
@@ -1307,7 +1367,7 @@ int linkg_switch_policy_quality_fast_process(const linkg_switch_policy_input_t *
     if (load_bad)
     {
         // 进入PlanSync前释放Probe槽位，供后续Verify复用。
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
     }
 
     return 0;
@@ -1403,7 +1463,7 @@ int linkg_switch_policy_quality_process(const linkg_switch_policy_input_t *input
         *quality_state = LINKG_SWITCH_POLICY_QUALITY_LOAD_BAD;
 
         pthread_mutex_unlock(&g_switch.lock);
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
         return 0;
     }
 
@@ -1441,7 +1501,7 @@ int linkg_switch_policy_quality_process(const linkg_switch_policy_input_t *input
 
     if (*quality_state != LINKG_SWITCH_POLICY_QUALITY_NONE)
     {
-        _linkg_switch_quality_fast_reset();
+        linkg_switch_policy_quality_fast_reset();
     }
 
     return 0;

@@ -5,8 +5,8 @@
     let sessionSerial = 0;
     let busy = false;
     let saved = null;
-    let minRtt = 20;
-    let maxRtt = 500;
+    let minRtt = 10;
+    let maxRtt = 200;
 
     function field(id)
     {

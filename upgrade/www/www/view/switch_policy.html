@@ -25,17 +25,17 @@
             <div class="switch-policy-row">
                 <div>
                     <label for="switchPolicyThreshold">RTT 保护阈值</label>
-                    <p id="switchPolicyRange">允许范围：20～500 ms。</p>
+                    <p id="switchPolicyRange">允许范围：10～200 ms。</p>
                 </div>
                 <div class="switch-policy-number">
-                    <input id="switchPolicyThreshold" type="number" min="20" max="500" step="1"
+                    <input id="switchPolicyThreshold" type="number" min="10" max="200" step="1"
                         inputmode="numeric" aria-describedby="switchPolicyRange" disabled>
                     <span>ms</span>
                 </div>
             </div>
 
             <p class="switch-policy-note">关闭后不影响原有丢包、负载切换及链路恢复策略。保存无需重启服务。</p>
-            <p class="switch-policy-note" id="switchPolicyStageNote">当前版本仅支持配置保存，主动保护判决尚未接入。</p>
+            <p class="switch-policy-note" id="switchPolicyStageNote">保护开启后，实时延迟参与负载迁移及低优先级LOAD恢复判决。</p>
 
             <div class="switch-policy-footer">
                 <span id="switchPolicyMessage" role="status" aria-live="polite">正在读取配置…</span>

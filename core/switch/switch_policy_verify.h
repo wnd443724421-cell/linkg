@@ -11,6 +11,7 @@
 
 #include "switch_observation.h"
 #include "switch_policy_event.h"
+#include "switch_policy_realtime_probe.h"
 #include "switch_policy_state.h"
 
 #ifdef __cplusplus
@@ -198,6 +199,9 @@ typedef struct
     uint32_t                               realtime_loss_probe_streak;                               // REALTIME LOSS连续合格异步ACK数量
     uint32_t                               realtime_loss_hcc_diff_mask;                              // REALTIME LOSS已取得HCC增量基线的方向
     bool                                   realtime_loss_wire_lost_seen;                             // REALTIME LOSS验证期确认过Wire丢包
+    linkg_switch_realtime_probe_t           realtime_guard_probe;                                    // 低优先级LOAD恢复时附加实时探测
+    uint32_t                               realtime_guard_threshold_us;                             // 本次保护证据对应的阈值
+    uint64_t                               realtime_guard_started_us;                               // 新配置或保护启动后的证据起点
     uint32_t                               wifi_load_score[LINKG_TRANSPORT_CLASS_COUNT];             // LOAD恢复每类独立积分，最终按class_mask逐类AND
     uint64_t                               wifi_load_probe_handle[LINKG_TRANSPORT_CLASS_COUNT];      // 每类最多一个在途Wi-Fi Probe
     uint64_t                               wifi_load_probe_last_submit_us[LINKG_TRANSPORT_CLASS_COUNT]; // 每类最近成功提交Probe的单调时刻
@@ -268,6 +272,7 @@ typedef struct
     uint64_t                          now_us;            // 本轮单调时间
     uint32_t                          active_class_mask; // 近期真实USER_DATA活跃业务集合
     bool                              activity_valid;    // 活跃性信息是否真实可用
+    uint32_t                          realtime_threshold_us; // 0表示本轮无需附加实时保护
 } linkg_switch_policy_verify_process_params_t;
 
 /****************************** 验证处理输出 ******************************/

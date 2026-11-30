@@ -232,8 +232,8 @@ static void test_switch_policy_config(void)
                              "{\"realtime_protection\":{\"enabled\":1}}",
                              "{\"realtime_protection\":{\"rtt_threshold_ms\":\"50\"}}",
                              "{\"realtime_protection\":{\"rtt_threshold_ms\":50.5}}",
-                             "{\"realtime_protection\":{\"rtt_threshold_ms\":19}}",
-                             "{\"realtime_protection\":{\"rtt_threshold_ms\":501}}"};
+                             "{\"realtime_protection\":{\"rtt_threshold_ms\":9}}",
+                             "{\"realtime_protection\":{\"rtt_threshold_ms\":201}}"};
     linkg_switch_policy_config_t config;
     linkg_switch_policy_config_t decoded;
     cJSON                       *root;
@@ -258,13 +258,13 @@ static void test_switch_policy_config(void)
     TEST_CHECK_EQ(decoded.realtime_protection.rtt_threshold_ms, 50U);
     cJSON_Delete(node);
 
-    config.realtime_protection.rtt_threshold_ms = 19U;
+    config.realtime_protection.rtt_threshold_ms = 9U;
     TEST_CHECK_EQ(linkg_switch_policy_config_validate(&config), CONFIG_ERR_VALIDATE);
-    config.realtime_protection.rtt_threshold_ms = 20U;
+    config.realtime_protection.rtt_threshold_ms = 10U;
     TEST_CHECK_EQ(linkg_switch_policy_config_validate(&config), CONFIG_OK);
-    config.realtime_protection.rtt_threshold_ms = 500U;
+    config.realtime_protection.rtt_threshold_ms = 200U;
     TEST_CHECK_EQ(linkg_switch_policy_config_validate(&config), CONFIG_OK);
-    config.realtime_protection.rtt_threshold_ms = 501U;
+    config.realtime_protection.rtt_threshold_ms = 201U;
     TEST_CHECK_EQ(linkg_switch_policy_config_validate(&config), CONFIG_ERR_VALIDATE);
 
     config.realtime_protection.enabled          = true;

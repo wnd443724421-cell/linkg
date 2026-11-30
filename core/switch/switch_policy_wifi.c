@@ -512,6 +512,7 @@ int linkg_switch_policy_wifi_fast_process(const linkg_switch_policy_input_t *inp
         input->observation.peer_node_id != input->peer_node_id ||
         input->observation.wifi.state != LINKG_SWITCH_OBSERVATION_USABLE)
     {
+        linkg_switch_policy_quality_fast_reset();
         return 0;
     }
 
@@ -521,7 +522,8 @@ int linkg_switch_policy_wifi_fast_process(const linkg_switch_policy_input_t *inp
         return ret;
     }
 
-    if (quality_state != LINKG_SWITCH_POLICY_QUALITY_LOAD_BAD)
+    if (quality_state != LINKG_SWITCH_POLICY_QUALITY_LOAD_BAD &&
+        quality_state != LINKG_SWITCH_POLICY_QUALITY_REALTIME_LOAD_BAD)
     {
         return 0;
     }
@@ -533,8 +535,9 @@ int linkg_switch_policy_wifi_fast_process(const linkg_switch_policy_input_t *inp
 
 #if LINKG_SWITCH_POLICY_WIFI_RSSI_GUARD_ENABLED
 
-    if (!input->observation.wifi.radio.statistics_valid ||
-        input->observation.wifi.radio.rssi_dbm >= LINKG_SWITCH_POLICY_WIFI_RSSI_GUARD_DBM)
+    if (quality_state != LINKG_SWITCH_POLICY_QUALITY_REALTIME_LOAD_BAD &&
+        (!input->observation.wifi.radio.statistics_valid ||
+         input->observation.wifi.radio.rssi_dbm >= LINKG_SWITCH_POLICY_WIFI_RSSI_GUARD_DBM))
     {
         return 0;
     }

@@ -610,6 +610,160 @@ static void test_recovery_realtime_loss_low_pps(void)
     }
 }
 
+/**
+ * @brief 附加实时Probe仅消费真实网络终态，边界及取消正确。
+ */
+static void test_realtime_guard_probe(void)
+{
+    linkg_switch_realtime_probe_t probe;
+    uint64_t now_us;
+    uint32_t cancel_calls;
+
+    memset(&probe, 0, sizeof(probe));
+    g_probe_result_ready = false;
+    now_us = 800000000ULL;
+
+    TEST_CHECK_EQ(linkg_switch_realtime_probe_process(&probe, 5U, 10U, 50000U, now_us, UINT64_MAX, now_us), LINKG_SWITCH_REALTIME_PROBE_NONE);
+    TEST_CHECK(probe.handle != 0U);
+
+    memset(&g_probe_result, 0, sizeof(g_probe_result));
+    g_probe_result.state         = LINKG_PATH_PROBE_ASYNC_ACK;
+    g_probe_result.traffic_class = LINKG_TRANSPORT_CLASS_REALTIME;
+    g_probe_result.sent_us       = now_us;
+    g_probe_result.completed_us  = now_us + 50000U;
+    g_probe_result.rtt_us        = 50000U;
+    g_probe_result_ready         = true;
+    now_us += 250000U;
+    TEST_CHECK_EQ(linkg_switch_realtime_probe_process(&probe, 5U, 10U, 50000U, 0U, UINT64_MAX, now_us), LINKG_SWITCH_REALTIME_PROBE_BAD);
+    TEST_CHECK_EQ(probe.last_good_us, 0U);
+
+    g_probe_result.sent_us      = now_us;
+    g_probe_result.completed_us = now_us + 49999U;
+    g_probe_result.rtt_us       = 49999U;
+    g_probe_result_ready        = true;
+    now_us += 250000U;
+    TEST_CHECK_EQ(linkg_switch_realtime_probe_process(&probe, 5U, 10U, 50000U, 0U, UINT64_MAX, now_us), LINKG_SWITCH_REALTIME_PROBE_GOOD);
+    TEST_CHECK_EQ(probe.last_good_us, g_probe_result.completed_us);
+
+    TEST_CHECK_EQ(linkg_switch_realtime_probe_process(&probe, 5U, 10U, 50000U, 0U, UINT64_MAX, now_us + 1000U), LINKG_SWITCH_REALTIME_PROBE_NONE);
+    g_probe_result.state        = LINKG_PATH_PROBE_ASYNC_TIMEOUT;
+    g_probe_result.sent_us      = now_us;
+    g_probe_result.completed_us = now_us + 200000U;
+    g_probe_result.rtt_us       = 0U;
+    g_probe_result_ready        = true;
+    now_us += 250000U;
+    TEST_CHECK_EQ(linkg_switch_realtime_probe_process(&probe, 5U, 10U, 200000U, 0U, UINT64_MAX, now_us), LINKG_SWITCH_REALTIME_PROBE_BAD);
+    TEST_CHECK_EQ(probe.last_good_us, 0U);
+
+    cancel_calls = g_probe_cancel_calls;
+    linkg_switch_realtime_probe_reset(&probe);
+    TEST_CHECK_EQ(g_probe_cancel_calls, cancel_calls + 1U);
+    TEST_CHECK_EQ(probe.handle, 0U);
+}
+
+/**
+ * @brief 低优先级LOAD恢复使用同一积分，连续实时异常达到10分退出。
+ */
+static void test_realtime_guard_recovery(void)
+{
+    linkg_switch_observation_t                   observation;
+    linkg_switch_policy_verify_begin_params_t    begin;
+    linkg_switch_policy_verify_process_params_t  process;
+    linkg_switch_policy_verify_process_output_t  output;
+    linkg_switch_policy_verify_runtime_t         runtime;
+    uint64_t                                     now_us;
+    uint32_t                                     round;
+    uint32_t                                     scenario;
+    uint32_t                                     class_index;
+
+    class_index = LINKG_TRANSPORT_CLASS_VIDEO;
+    for (scenario = 0U; scenario < 3U; scenario++)
+    {
+        now_us      = 900000000ULL + (uint64_t)scenario * 10000000ULL;
+        observation = usable_observation(5U, now_us - 10U);
+        begin       = loss_params(&observation, now_us);
+        begin.class_mask      = LINKG_SWITCH_POLICY_CLASS_BIT(class_index);
+        begin.operation_ids[LINKG_TRANSPORT_CLASS_REALTIME] = LINKG_SWITCH_POLICY_OPERATION_ID_INVALID;
+        begin.operation_ids[LINKG_TRANSPORT_CLASS_DATA]     = LINKG_SWITCH_POLICY_OPERATION_ID_INVALID;
+        begin.reason          = LINKG_SWITCH_POLICY_REASON_RECOVERY;
+        begin.recovery_reason = LINKG_SWITCH_POLICY_MIGRATION_LOAD;
+
+        memset(&runtime, 0, sizeof(runtime));
+        memset(&process, 0, sizeof(process));
+        g_probe_result_ready = false;
+        TEST_CHECK_EQ(linkg_switch_policy_verify_begin(&runtime, &begin), 0);
+
+        process.observation           = &observation;
+        process.activity_valid        = true;
+        process.active_class_mask     = LINKG_SWITCH_POLICY_CLASS_BIT(LINKG_TRANSPORT_CLASS_REALTIME);
+        process.realtime_threshold_us = 50000U;
+        process.now_us                = now_us + 250000U;
+        observation.collected_us      = process.now_us;
+        TEST_CHECK_EQ(linkg_switch_policy_verify_process(&runtime, &process, &output), 0);
+        TEST_CHECK(!output.event_ready);
+        TEST_CHECK(runtime.realtime_guard_probe.handle != 0U);
+
+        if (scenario == 0U)
+        {
+            // 原业务保持PENDING，每轮新实时BAD只加1分；同一观测重复调用不加分。
+            for (round = 1U; round <= 5U; round++)
+            {
+                memset(&g_probe_result, 0, sizeof(g_probe_result));
+                g_probe_result.state         = LINKG_PATH_PROBE_ASYNC_ACK;
+                g_probe_result.traffic_class = LINKG_TRANSPORT_CLASS_REALTIME;
+                g_probe_result.sent_us       = runtime.realtime_guard_probe.last_submit_us;
+                g_probe_result.completed_us  = g_probe_result.sent_us + 80000U;
+                g_probe_result.rtt_us        = 80000U;
+                g_probe_result_ready         = true;
+                process.now_us               += 250000U;
+                observation.collected_us      = process.now_us;
+                TEST_CHECK_EQ(linkg_switch_policy_verify_process(&runtime, &process, &output), 0);
+                TEST_CHECK_EQ(runtime.wifi_load_score[class_index], 5U + round);
+                TEST_CHECK_EQ(output.event_ready, round == 5U);
+                if (!output.event_ready)
+                {
+                    TEST_CHECK_EQ(linkg_switch_policy_verify_process(&runtime, &process, &output), 0);
+                    TEST_CHECK_EQ(runtime.wifi_load_score[class_index], 5U + round);
+                }
+            }
+            TEST_CHECK_EQ(output.event.payload.verify_done.result, LINKG_SWITCH_POLICY_VERIFY_CELLULAR);
+            TEST_CHECK_EQ(runtime.realtime_guard_probe.handle, 0U);
+        }
+        else
+        {
+            // 关闭保护必须释放附加句柄；缺少新鲜实时证据不得以旧业务积分宣称恢复。
+            if (scenario == 1U)
+            {
+                process.realtime_threshold_us = 0U;
+                process.now_us += 250000U;
+                observation.collected_us = process.now_us;
+                TEST_CHECK_EQ(linkg_switch_policy_verify_process(&runtime, &process, &output), 0);
+                TEST_CHECK_EQ(runtime.realtime_guard_probe.handle, 0U);
+                TEST_CHECK_EQ(runtime.realtime_guard_threshold_us, 0U);
+            }
+            else
+            {
+                process.now_us = runtime.deadline_us;
+                observation.collected_us = process.now_us;
+                runtime.class_activity_valid = true;
+                runtime.wifi_hcc[LINKG_SWITCH_POLICY_VERIFY_UPLINK].initialized     = true;
+                runtime.wifi_hcc[LINKG_SWITCH_POLICY_VERIFY_DOWNLINK].initialized   = true;
+                runtime.wifi_hcc[LINKG_SWITCH_POLICY_VERIFY_UPLINK].last_updated_us = process.now_us;
+                runtime.wifi_hcc[LINKG_SWITCH_POLICY_VERIFY_DOWNLINK].last_updated_us = process.now_us;
+                runtime.wifi_load_probe_count[class_index]       = 10U;
+                runtime.wifi_load_probe_ack_count[class_index]   = 10U;
+                runtime.wifi_load_probe_last_ack_us[class_index] = process.now_us;
+                runtime.wifi_load_score[class_index]            = 0U;
+                TEST_CHECK_EQ(linkg_switch_policy_verify_process(&runtime, &process, &output), 0);
+                TEST_CHECK(output.event_ready);
+                TEST_CHECK_EQ(output.event.payload.verify_done.result, LINKG_SWITCH_POLICY_VERIFY_CELLULAR);
+            }
+        }
+
+        linkg_switch_policy_verify_reset(&runtime);
+    }
+}
+
 int main(void)
 {
     TEST_RUN(test_duration_and_begin_validation);
@@ -618,6 +772,8 @@ int main(void)
     TEST_RUN(test_recovery_realtime_loss_probe_window);
     TEST_RUN(test_recovery_realtime_loss_low_pps);
     TEST_RUN(test_recovery_load_early_decision);
+    TEST_RUN(test_realtime_guard_probe);
+    TEST_RUN(test_realtime_guard_recovery);
 
     return linkg_test_finish("switch_verify");
 }

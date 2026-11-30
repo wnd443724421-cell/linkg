@@ -71,6 +71,7 @@ typedef struct
 
     // Wire质量积分与状态隔离
     uint8_t                             loss_score;                        // 无背压证据时的Wire异常积分，范围0～5
+    uint32_t                            realtime_threshold_us;            // LOAD积分使用的实时保护阈值
     uint8_t                             load_score;                        // Probe终态与HCC OFF共享的正式积分，范围0～5
     bool                                fast_probe_warning_active;         // 兼容保留，生命周期重置时清零
     uint64_t                            fast_window_started_us;            // 当前活跃业务集合的快速检测起始时刻

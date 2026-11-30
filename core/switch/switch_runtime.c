@@ -23,6 +23,7 @@
 #include "switch_observation.h"
 #include "switch_plan.h"
 #include "switch_policy.h"
+#include "switch_policy_internal.h"
 #include "switch_policy_operation.h"
 #include "switch_report.h"
 #include "switch_plan_reconcile.h"
@@ -715,6 +716,9 @@ void linkg_switch_worker(linkg_thread_t *thread, void *user_data)
             }
         }
     }
+
+    // Worker退出前释放其私有快速Probe句柄。
+    linkg_switch_policy_quality_fast_reset();
 
     pthread_mutex_lock(&g_switch.lock);
 

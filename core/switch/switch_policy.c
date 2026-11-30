@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "linkg_config.h"
 #include "linkg_link.h"
 
 #include "switch_internal.h"
@@ -254,8 +255,9 @@ int linkg_switch_policy_process(uint64_t now_us)
  */
 int linkg_switch_policy_fast_process(uint64_t now_us)
 {
-    linkg_switch_policy_input_t input;
-    int                         ret;
+    linkg_switch_policy_input_t  input;
+    linkg_switch_policy_config_t config;
+    int                          ret;
 
     if (now_us == 0U)
     {
@@ -263,14 +265,16 @@ int linkg_switch_policy_fast_process(uint64_t now_us)
     }
 
     ret = _linkg_switch_policy_get_input(&input);
-    if (ret != 0)
+    if (ret != 0 || !_linkg_switch_policy_input_valid(&input))
     {
+        linkg_switch_policy_quality_fast_reset();
         return ret;
     }
 
-    if (!_linkg_switch_policy_input_valid(&input))
+    // 已释放Switch锁，只读取配置副本，不嵌套配置锁。
+    if (linkg_config_get_switch_policy(&config) == 0 && config.realtime_protection.enabled)
     {
-        return 0;
+        input.realtime_threshold_us = config.realtime_protection.rtt_threshold_ms * 1000U;
     }
 
     return linkg_switch_policy_wifi_fast_process(&input, now_us);

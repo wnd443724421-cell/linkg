@@ -341,8 +341,8 @@ static void test_switch_policy_web(void)
 {
     const char *invalid[] = {"{}", "{\"realtime_protection\":{\"enabled\":true}}",
                              "{\"realtime_protection\":{\"enabled\":1,\"rtt_threshold_ms\":50}}",
-                             "{\"realtime_protection\":{\"enabled\":true,\"rtt_threshold_ms\":19}}",
-                             "{\"realtime_protection\":{\"enabled\":true,\"rtt_threshold_ms\":501}}",
+                             "{\"realtime_protection\":{\"enabled\":true,\"rtt_threshold_ms\":9}}",
+                             "{\"realtime_protection\":{\"enabled\":true,\"rtt_threshold_ms\":201}}",
                              "{\"realtime_protection\":{\"enabled\":true,\"rtt_threshold_ms\":50.5}}"};
     linkg_config_t old;
     linkg_config_t current;
