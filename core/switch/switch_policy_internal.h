@@ -21,7 +21,6 @@ typedef enum
 {
     LINKG_SWITCH_POLICY_QUALITY_NONE = 0, // 未达到质量异常触发条件
     LINKG_SWITCH_POLICY_QUALITY_LOAD_BAD, // 负载导致业务损失，需要逐类迁移Wi-Fi业务
-    LINKG_SWITCH_POLICY_QUALITY_REALTIME_LOAD_BAD, // 实时保护参与本轮LOAD迁移
     LINKG_SWITCH_POLICY_QUALITY_LOSS_BAD  // 无线质量异常，需要启动整组冗余验证
 } linkg_switch_policy_quality_state_t;
 

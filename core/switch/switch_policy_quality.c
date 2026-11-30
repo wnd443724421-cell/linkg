@@ -93,7 +93,6 @@ typedef struct
     uint32_t realtime_score;                                        // 本轮实时保护异常积分
     bool     realtime_required;                                     // 本轮需要实时保护证据
     bool     realtime_good;                                         // 本批实时探测全部合格
-    bool     realtime_bad;                                          // 本批实时探测达到异常加分比例
     bool     ack_good;                                              // 200ms截止内收到有效ACK
     bool     broken;                                                // 发送失败/取消/API异常，不作为网络超时
 } linkg_switch_quality_fast_result_t;
@@ -218,7 +217,6 @@ static void _linkg_switch_quality_realtime_process(const linkg_switch_policy_inp
     }
 
     output->realtime_good = bad_count == 0U;
-    output->realtime_bad  = output->realtime_score != 0U;
 }
 
 /**
@@ -1407,9 +1405,8 @@ int linkg_switch_policy_quality_fast_process(const linkg_switch_policy_input_t *
     load_bad = _linkg_switch_quality_fast_score_locked(detector, input, &fast, now_us);
     if (load_bad)
     {
-        // 仅当前评分轮确有实时异常才允许绕过普通LOAD的RSSI限制。
-        *quality_state = fast.realtime_bad ? LINKG_SWITCH_POLICY_QUALITY_REALTIME_LOAD_BAD :
-                                            LINKG_SWITCH_POLICY_QUALITY_LOAD_BAD;
+        // 普通负载与实时保护统一输出LOAD异常，迁移准入由Wi-Fi策略统一检查。
+        *quality_state = LINKG_SWITCH_POLICY_QUALITY_LOAD_BAD;
     }
 
     pthread_mutex_unlock(&g_switch.lock);
