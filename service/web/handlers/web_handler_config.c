@@ -201,7 +201,10 @@ int _linkg_web_handler_config_import(const cJSON *param, char **response)
     }
 
     ret = linkg_config_parse_json(root, &candidate);
-    if (ret != 0 || cJSON_GetArraySize(root) != 5 || !cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(root, "uart")))
+    if (ret != 0 ||
+        cJSON_GetArraySize(root) !=
+            (cJSON_GetObjectItemCaseSensitive(root, "switch_policy") != NULL ? 6 : 5) ||
+        !cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(root, "uart")))
     {
         cJSON_Delete(root);
         return _linkg_web_response_error(LINKG_WEB_CMD_CONFIG_IMPORT, "配置不完整或业务参数非法，未修改当前配置", response);

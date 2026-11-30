@@ -19,6 +19,7 @@
 #include "linkg_links_config.h"
 #include "linkg_network_config.h"
 #include "linkg_paths_config.h"
+#include "linkg_switch_policy_config.h"
 #include "linkg_uart_config.h"
 #include "linkg_wifi_config.h"
 
@@ -222,12 +223,80 @@ static void test_uart_config(void)
     TEST_CHECK_EQ(linkg_uart_config_validate(&uart), CONFIG_ERR_VALIDATE);
 }
 
+/**
+ * @brief 验证切换策略默认值、边界及JSON往返转换。
+ */
+static void test_switch_policy_config(void)
+{
+    const char *invalid[] = {"[]", "{\"realtime_protection\":null}",
+                             "{\"realtime_protection\":{\"enabled\":1}}",
+                             "{\"realtime_protection\":{\"rtt_threshold_ms\":\"50\"}}",
+                             "{\"realtime_protection\":{\"rtt_threshold_ms\":50.5}}",
+                             "{\"realtime_protection\":{\"rtt_threshold_ms\":19}}",
+                             "{\"realtime_protection\":{\"rtt_threshold_ms\":501}}"};
+    linkg_switch_policy_config_t config;
+    linkg_switch_policy_config_t decoded;
+    cJSON                       *root;
+    cJSON                       *node;
+    size_t                       index;
+
+    linkg_switch_policy_config_set_default(&config);
+
+    TEST_CHECK(!config.realtime_protection.enabled);
+    TEST_CHECK_EQ(config.realtime_protection.rtt_threshold_ms, 50U);
+    TEST_CHECK_EQ(linkg_switch_policy_config_validate(&config), CONFIG_OK);
+
+    node = cJSON_CreateObject();
+    TEST_CHECK_EQ(linkg_switch_policy_config_parse(node, &decoded), CONFIG_OK);
+    TEST_CHECK(!decoded.realtime_protection.enabled);
+    TEST_CHECK_EQ(decoded.realtime_protection.rtt_threshold_ms, 50U);
+    cJSON_Delete(node);
+
+    node = cJSON_Parse("{\"realtime_protection\":{\"enabled\":true}}");
+    TEST_CHECK_EQ(linkg_switch_policy_config_parse(node, &decoded), CONFIG_OK);
+    TEST_CHECK(decoded.realtime_protection.enabled);
+    TEST_CHECK_EQ(decoded.realtime_protection.rtt_threshold_ms, 50U);
+    cJSON_Delete(node);
+
+    config.realtime_protection.rtt_threshold_ms = 19U;
+    TEST_CHECK_EQ(linkg_switch_policy_config_validate(&config), CONFIG_ERR_VALIDATE);
+    config.realtime_protection.rtt_threshold_ms = 20U;
+    TEST_CHECK_EQ(linkg_switch_policy_config_validate(&config), CONFIG_OK);
+    config.realtime_protection.rtt_threshold_ms = 500U;
+    TEST_CHECK_EQ(linkg_switch_policy_config_validate(&config), CONFIG_OK);
+    config.realtime_protection.rtt_threshold_ms = 501U;
+    TEST_CHECK_EQ(linkg_switch_policy_config_validate(&config), CONFIG_ERR_VALIDATE);
+
+    config.realtime_protection.enabled          = true;
+    config.realtime_protection.rtt_threshold_ms = 80U;
+
+    root = cJSON_CreateObject();
+    TEST_CHECK_EQ(linkg_switch_policy_config_to_json(root, "switch_policy", &config), CONFIG_OK);
+    node = cJSON_GetObjectItemCaseSensitive(root, "switch_policy");
+    TEST_CHECK_EQ(linkg_switch_policy_config_parse(node, &decoded), CONFIG_OK);
+    TEST_CHECK(decoded.realtime_protection.enabled);
+    TEST_CHECK_EQ(decoded.realtime_protection.rtt_threshold_ms, 80U);
+    cJSON_Delete(root);
+
+    // 非法字段不得修改上一次成功解析的配置。
+    for (index = 0U; index < sizeof(invalid) / sizeof(invalid[0]); index++)
+    {
+        node = cJSON_Parse(invalid[index]);
+        TEST_CHECK(node != NULL);
+        TEST_CHECK(linkg_switch_policy_config_parse(node, &decoded) != CONFIG_OK);
+        TEST_CHECK(decoded.realtime_protection.enabled);
+        TEST_CHECK_EQ(decoded.realtime_protection.rtt_threshold_ms, 80U);
+        cJSON_Delete(node);
+    }
+}
+
 int main(void)
 {
     TEST_RUN(test_common_and_device);
     TEST_RUN(test_network_addresses_and_rules);
     TEST_RUN(test_link_path_and_radio_config);
     TEST_RUN(test_uart_config);
+    TEST_RUN(test_switch_policy_config);
 
     return linkg_test_finish("config");
 }

@@ -615,6 +615,31 @@ int linkg_config_get_cellular(linkg_cellular_config_t *out)
     return CONFIG_OK;
 }
 
+/**
+ * @brief 获取链路切换策略配置。
+ */
+int linkg_config_get_switch_policy(linkg_switch_policy_config_t *out)
+{
+    if (out == NULL)
+    {
+        return CONFIG_ERR_PARAM;
+    }
+
+    pthread_rwlock_rdlock(&g_config.lock);
+
+    if (!g_config.initialized)
+    {
+        pthread_rwlock_unlock(&g_config.lock);
+        return CONFIG_ERR_VALIDATE;
+    }
+
+    *out = g_config.current.switch_policy;
+
+    pthread_rwlock_unlock(&g_config.lock);
+
+    return CONFIG_OK;
+}
+
 /****************************** 配置更新 ******************************/
 
 /**
@@ -736,8 +761,10 @@ int linkg_config_import(const cJSON *root)
     linkg_config_t config;
     int            ret;
 
-    // 备份文件必须包含五个完整配置域，拒绝局部配置或其他产品文件。
-    if (!cJSON_IsObject(root) || cJSON_GetArraySize(root) != 5 ||
+    // 兼容旧版五个配置域及包含switch_policy的新版配置。
+    if (!cJSON_IsObject(root) ||
+        cJSON_GetArraySize(root) !=
+            (cJSON_GetObjectItemCaseSensitive(root, "switch_policy") != NULL ? 6 : 5) ||
         !cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(root, "uart")))
     {
         return CONFIG_ERR_VALIDATE;

@@ -303,6 +303,8 @@ static void test_roundtrip(void)
     char          *text;
 
     fixture(&config);
+    config.switch_policy.realtime_protection.enabled          = true;
+    config.switch_policy.realtime_protection.rtt_threshold_ms = 80U;
     TEST_CHECK_EQ(config_validate(&config), 0);
     TEST_CHECK_EQ(linkg_config_replace(&config), 0);
     TEST_CHECK_EQ(_linkg_web_handler_config_export(NULL, &text), 0);
@@ -313,6 +315,14 @@ static void test_roundtrip(void)
     TEST_CHECK_EQ(linkg_config_parse_json(root, &decoded), 0);
     TEST_CHECK(linkg_uart_config_equal(&config.uart, &decoded.uart));
     TEST_CHECK_EQ(decoded.network.node_id, 20);
+    TEST_CHECK(decoded.switch_policy.realtime_protection.enabled);
+    TEST_CHECK_EQ(decoded.switch_policy.realtime_protection.rtt_threshold_ms, 80U);
+
+    // 旧版备份缺少策略域时使用默认值。
+    cJSON_DeleteItemFromObjectCaseSensitive(root, "switch_policy");
+    TEST_CHECK_EQ(linkg_config_parse_json(root, &decoded), CONFIG_OK);
+    TEST_CHECK(!decoded.switch_policy.realtime_protection.enabled);
+    TEST_CHECK_EQ(decoded.switch_policy.realtime_protection.rtt_threshold_ms, 50U);
     cJSON_Delete(response);
     linkg_json_string_free(text);
 }
@@ -385,6 +395,8 @@ static void test_commit_and_reload(void)
     TEST_CHECK_EQ(linkg_config_save(&old), 0);
     imported = old;
     imported.network.node_id = 21;
+    imported.switch_policy.realtime_protection.enabled          = true;
+    imported.switch_policy.realtime_protection.rtt_threshold_ms = 80U;
     TEST_CHECK_EQ(linkg_config_to_json(&imported, &root), 0);
     TEST_CHECK_EQ(linkg_json_print_formatted(root, &text), 0);
     cJSON_Delete(root);
@@ -421,6 +433,8 @@ static void test_commit_and_reload(void)
     TEST_CHECK_EQ(linkg_config_load(), 0);
     TEST_CHECK_EQ(linkg_config_create_snapshot(&current), 0);
     TEST_CHECK_EQ(current.network.node_id, 21);
+    TEST_CHECK(current.switch_policy.realtime_protection.enabled);
+    TEST_CHECK_EQ(current.switch_policy.realtime_protection.rtt_threshold_ms, 80U);
     TEST_CHECK(linkg_uart_config_equal(&imported.uart, &current.uart));
     TEST_CHECK(!linkg_config_import_pending());
 }
@@ -446,6 +460,8 @@ static void test_reload_retry(void)
     imported = old;
     imported.network.node_id = 22;
     TEST_CHECK_EQ(linkg_config_to_json(&imported, &root), 0);
+    // 使用旧版五域备份验证原导入和重载流程。
+    cJSON_DeleteItemFromObjectCaseSensitive(root, "switch_policy");
     TEST_CHECK_EQ(linkg_json_print_formatted(root, &text), 0);
     cJSON_Delete(root);
     param = request(text);

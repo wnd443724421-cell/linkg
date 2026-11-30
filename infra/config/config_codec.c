@@ -34,6 +34,7 @@ void config_set_default(linkg_config_t *out)
     linkg_links_config_set_default(&out->links);
     linkg_paths_config_set_default(&out->paths);
     linkg_uart_config_set_default(&out->uart);
+    linkg_switch_policy_config_set_default(&out->switch_policy);
 }
 
 /****************************** 配置校验 ******************************/
@@ -75,6 +76,12 @@ int config_validate(const linkg_config_t *config)
     }
 
     ret = linkg_uart_config_validate(&config->uart);
+    if (ret != CONFIG_OK)
+    {
+        return ret;
+    }
+
+    ret = linkg_switch_policy_config_validate(&config->switch_policy);
     if (ret != CONFIG_OK)
     {
         return ret;
@@ -191,6 +198,24 @@ int linkg_config_parse_json(const cJSON *root, linkg_config_t *out)
         }
     }
 
+    child = NULL;
+    found = false;
+
+    ret = linkg_json_try_get_object(root, "switch_policy", &child, &found);
+    if (ret != LINKG_JSON_OK)
+    {
+        return config_json_parse_error(ret);
+    }
+
+    if (found)
+    {
+        ret = linkg_switch_policy_config_parse(child, &temp.switch_policy);
+        if (ret != CONFIG_OK)
+        {
+            return ret;
+        }
+    }
+
     ret = config_validate(&temp);
     if (ret != CONFIG_OK)
     {
@@ -250,6 +275,11 @@ int linkg_config_to_json(const linkg_config_t *config, cJSON **out)
     if (ret == CONFIG_OK)
     {
         ret = linkg_uart_config_to_json(root, "uart", &config->uart);
+    }
+
+    if (ret == CONFIG_OK)
+    {
+        ret = linkg_switch_policy_config_to_json(root, "switch_policy", &config->switch_policy);
     }
 
     if (ret != CONFIG_OK)

@@ -87,7 +87,7 @@
             const parsed = JSON.parse(text);
             if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
                 !parsed.device || !parsed.network || !parsed.links || !parsed.paths || !Array.isArray(parsed.uart) ||
-                Object.keys(parsed).length !== 5)
+                Object.keys(parsed).length !== (Object.prototype.hasOwnProperty.call(parsed, "switch_policy") ? 6 : 5))
             {
                 throw new Error("请选择包含完整配置的 LinkG 备份文件");
             }
