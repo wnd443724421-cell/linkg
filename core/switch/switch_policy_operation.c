@@ -1121,9 +1121,10 @@ static void _linkg_switch_operation_finish_locked(linkg_switch_peer_runtime_t *p
             }
             else
             {
-                // LOAD恢复失败沿用10秒冷却，其他恢复原因保持原有15秒冷却。
+                // REALTIME及LOAD恢复失败使用10秒冷却，其他原因保持原有冷却时间。
                 if (policy->group_reason == LINKG_SWITCH_POLICY_REASON_RECOVERY &&
-                    operation->migration_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD)
+                    (index == LINKG_TRANSPORT_CLASS_REALTIME ||
+                    operation->migration_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD))
                 {
                     operation->recovery.recovery_after_us = _linkg_switch_operation_add_us(now_us, LINKG_SWITCH_OPERATION_RECOVERY_HOLDOFF_US);
                 }
@@ -1449,6 +1450,20 @@ int linkg_switch_policy_operation_on_plan_result(const linkg_switch_plan_sync_re
         {
             // 外部原因发生变化时不允许混合判决，Verify安全失败后回到Cellular。
             recovery_reason = LINKG_SWITCH_POLICY_MIGRATION_UNKNOWN;
+        }
+    }
+
+    /****************************** REALTIME恢复验证分派 ******************************/
+
+    // 非质量迁移的REALTIME复用LOAD验证，不改变原始迁移历史。
+    if (policy->group_reason == LINKG_SWITCH_POLICY_REASON_RECOVERY &&
+        mask == LINKG_SWITCH_POLICY_CLASS_BIT(LINKG_TRANSPORT_CLASS_REALTIME))
+    {
+        if (recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_WIFI_DOWN ||
+            recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_UNKNOWN ||
+            recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_NONE)
+        {
+            recovery_reason = LINKG_SWITCH_POLICY_MIGRATION_LOAD;
         }
     }
 

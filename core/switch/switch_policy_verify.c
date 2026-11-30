@@ -21,10 +21,11 @@
 #include "linkg_link.h"
 #include "linkg_path_probe.h"
 
-/****************************** LOAD恢复HCC参数 ******************************/
+/****************************** 恢复验证参数 ******************************/
 
 #define LINKG_SWITCH_POLICY_VERIFY_HCC_BE_BAD_THRESHOLD 3U      // BE队列严格大于3包视为负载压力
-#define LINKG_SWITCH_POLICY_VERIFY_LOAD_RTT_BAD_US      200000U // LOAD恢复Wi-Fi Probe RTT异常阈值
+#define LINKG_SWITCH_POLICY_VERIFY_LOAD_RTT_BAD_US      200000U // 普通业务LOAD恢复RTT异常阈值
+#define LINKG_SWITCH_POLICY_VERIFY_REALTIME_RTT_BAD_US  50000U  // REALTIME恢复RTT异常阈值
 #define LINKG_SWITCH_POLICY_VERIFY_LOAD_ABORT_SCORE     10U     // LOAD恢复提前失败积分阈值
 
 /**
@@ -52,6 +53,19 @@ static void _linkg_switch_verify_fill_event(const linkg_switch_policy_verify_run
 static uint32_t _linkg_switch_verify_add_score(uint32_t score, uint32_t delta)
 {
     return score > UINT32_MAX - delta ? UINT32_MAX : score + delta;
+}
+
+/**
+ * @brief 获取指定业务的恢复RTT异常阈值。
+ */
+static uint32_t _linkg_switch_verify_recovery_rtt_limit_us(uint32_t class_index)
+{
+    if (class_index == LINKG_TRANSPORT_CLASS_REALTIME)
+    {
+        return LINKG_SWITCH_POLICY_VERIFY_REALTIME_RTT_BAD_US;
+    }
+
+    return LINKG_SWITCH_POLICY_VERIFY_LOAD_RTT_BAD_US;
 }
 
 /**
@@ -1233,9 +1247,9 @@ static void _linkg_switch_verify_process_recovery_load_probe(linkg_switch_policy
                             break;
                         }
 
-                        // ACK计入网络终态样本；RTT达到200ms视为BAD。
+                        // ACK计入网络终态样本，按业务独立判断RTT是否合格。
                         runtime->wifi_load_probe_count[class_index]++;
-                        probe_bad = result.rtt_us >= LINKG_SWITCH_POLICY_VERIFY_LOAD_RTT_BAD_US;
+                        probe_bad = result.rtt_us >= _linkg_switch_verify_recovery_rtt_limit_us(class_index);
                         probe_ack = !probe_bad;
 
                         if (probe_ack)
@@ -1300,6 +1314,12 @@ static void _linkg_switch_verify_process_recovery_load_probe(linkg_switch_policy
         }
 
         /****************************** 2. 更新本业务恢复积分 ******************************/
+
+        // REALTIME最新网络结果异常时，历史合格ACK不能作为最终恢复证据。
+        if (class_index == LINKG_TRANSPORT_CLASS_REALTIME && probe_bad)
+        {
+            runtime->wifi_load_probe_last_ack_us[class_index] = 0U;
+        }
 
         // 网络BAD优先；同轮HCC压力和Probe异常最多加1分。
         // 截止前已形成的Probe BAD不受当前HCC采样窗口限制。
@@ -1508,6 +1528,52 @@ static bool _linkg_switch_verify_probe_average(const linkg_switch_policy_verify_
 
     *average_rtt_us = rtt_sum_us / rtt_count;
     return true;
+}
+
+/**
+ * @brief 检查REALTIME无线质量恢复的绝对RTT条件。
+ *
+ * 验证期平均RTT和最近一次有效Probe均须满足实时恢复阈值。
+ */
+static bool _linkg_switch_verify_realtime_loss_ready(const linkg_switch_policy_verify_runtime_t *runtime, const linkg_switch_policy_verify_process_params_t *params)
+{
+    const linkg_switch_probe_observation_t *probe;
+    uint64_t                                average_rtt_us;
+    uint32_t                                rtt_limit_us;
+
+    rtt_limit_us = _linkg_switch_verify_recovery_rtt_limit_us(LINKG_TRANSPORT_CLASS_REALTIME);
+
+    // 验证期间必须取得有效且新鲜的Wi-Fi平均RTT。
+    if (!_linkg_switch_verify_probe_average(runtime, LINKG_TRANSPORT_CLASS_REALTIME, true, params->now_us, &average_rtt_us))
+    {
+        return false;
+    }
+
+    if (average_rtt_us >= rtt_limit_us)
+    {
+        return false;
+    }
+
+    // 最近一次Probe也必须满足实时RTT要求，防止历史平均值掩盖当前异常。
+    probe = &params->observation->wifi.probe[LINKG_TRANSPORT_CLASS_REALTIME];
+
+    if (!probe->valid || !probe->reachable ||
+        probe->updated_us <= runtime->started_us ||
+        probe->updated_us > runtime->deadline_us ||
+        probe->updated_us > params->observation->collected_us ||
+        probe->updated_us > params->now_us ||
+        probe->updated_us != runtime->wifi_last_probe_us[LINKG_TRANSPORT_CLASS_REALTIME])
+    {
+        return false;
+    }
+
+    if (params->now_us - probe->updated_us >
+        LINKG_SWITCH_POLICY_VERIFY_PROBE_MAX_AGE_US)
+    {
+        return false;
+    }
+
+    return probe->rtt_us < rtt_limit_us;
 }
 
 /**
@@ -1966,14 +2032,22 @@ int linkg_switch_policy_verify_process(linkg_switch_policy_verify_runtime_t *run
     }
     else if (runtime->recovery_reason == LINKG_SWITCH_POLICY_MIGRATION_LOSS)
     {
-        // 恢复验证截止时积分必须归零，否则继续保持Cellular。
+        // 恢复验证截止时无线异常积分必须归零。
         if (runtime->wifi_loss_score >= LINKG_SWITCH_POLICY_VERIFY_RECOVERY_LOSS_SCORE_LIMIT)
         {
             _linkg_switch_verify_finish(runtime, LINKG_SWITCH_POLICY_VERIFY_CELLULAR, params->now_us, output);
             return 0;
         }
 
-        // 积分归零后仍需执行原有逐业务双链路质量判决。
+        // REALTIME恢复还必须满足专用的绝对RTT质量条件。
+        if (runtime->class_mask == LINKG_SWITCH_POLICY_CLASS_BIT(LINKG_TRANSPORT_CLASS_REALTIME) &&
+            !_linkg_switch_verify_realtime_loss_ready(runtime, params))
+        {
+            _linkg_switch_verify_finish(runtime, LINKG_SWITCH_POLICY_VERIFY_CELLULAR, params->now_us, output);
+            return 0;
+        }
+
+        // 保留原有逐业务双链路质量判决。
         _linkg_switch_verify_finish(runtime, _linkg_switch_verify_decide_loss_classes(runtime, params->now_us), params->now_us, output);
         return 0;
     }
