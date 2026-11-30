@@ -876,6 +876,7 @@ static void _linkg_switch_verify_collect_wifi_probe(linkg_switch_policy_verify_r
         if (probe->reachable)
         {
             runtime->wifi_last_good_probe_us[class_index] = probe->updated_us;
+            runtime->wifi_last_rtt_us[class_index]        = probe->rtt_us;
             runtime->wifi_probe_reachable_mask            |= bit;
             runtime->wifi_rtt_sum_us[class_index] = _linkg_switch_verify_add_u64(runtime->wifi_rtt_sum_us[class_index], probe->rtt_us);
 
@@ -1533,47 +1534,25 @@ static bool _linkg_switch_verify_probe_average(const linkg_switch_policy_verify_
 /**
  * @brief 检查REALTIME无线质量恢复的绝对RTT条件。
  *
- * 验证期平均RTT和最近一次有效Probe均须满足实时恢复阈值。
+ * 平均RTT及最后一次成功RTT均使用验证窗口内已接受的Probe。
+ * 当前Observation仅由外层用于检查Link连续性及可用性。
  */
-static bool _linkg_switch_verify_realtime_loss_ready(const linkg_switch_policy_verify_runtime_t *runtime, const linkg_switch_policy_verify_process_params_t *params)
+static bool _linkg_switch_verify_realtime_loss_ready(const linkg_switch_policy_verify_runtime_t *runtime, uint64_t now_us)
 {
-    const linkg_switch_probe_observation_t *probe;
-    uint64_t                                average_rtt_us;
-    uint32_t                                rtt_limit_us;
+    uint64_t average_rtt_us;
+    uint32_t rtt_limit_us;
 
     rtt_limit_us = _linkg_switch_verify_recovery_rtt_limit_us(LINKG_TRANSPORT_CLASS_REALTIME);
 
-    // 验证期间必须取得有效且新鲜的Wi-Fi平均RTT。
-    if (!_linkg_switch_verify_probe_average(runtime, LINKG_TRANSPORT_CLASS_REALTIME, true, params->now_us, &average_rtt_us))
+    // 最新窗口内Probe必须成功且未过期，历史成功不能覆盖最新失败。
+    if (!_linkg_switch_verify_probe_average(runtime, LINKG_TRANSPORT_CLASS_REALTIME, true, now_us, &average_rtt_us))
     {
         return false;
     }
 
-    if (average_rtt_us >= rtt_limit_us)
-    {
-        return false;
-    }
-
-    // 最近一次Probe也必须满足实时RTT要求，防止历史平均值掩盖当前异常。
-    probe = &params->observation->wifi.probe[LINKG_TRANSPORT_CLASS_REALTIME];
-
-    if (!probe->valid || !probe->reachable ||
-        probe->updated_us <= runtime->started_us ||
-        probe->updated_us > runtime->deadline_us ||
-        probe->updated_us > params->observation->collected_us ||
-        probe->updated_us > params->now_us ||
-        probe->updated_us != runtime->wifi_last_probe_us[LINKG_TRANSPORT_CLASS_REALTIME])
-    {
-        return false;
-    }
-
-    if (params->now_us - probe->updated_us >
-        LINKG_SWITCH_POLICY_VERIFY_PROBE_MAX_AGE_US)
-    {
-        return false;
-    }
-
-    return probe->rtt_us < rtt_limit_us;
+    // 使用同一验证窗口的平均RTT及最近一次成功RTT完成判决。
+    return average_rtt_us < rtt_limit_us &&
+           runtime->wifi_last_rtt_us[LINKG_TRANSPORT_CLASS_REALTIME] < rtt_limit_us;
 }
 
 /**
@@ -2041,7 +2020,7 @@ int linkg_switch_policy_verify_process(linkg_switch_policy_verify_runtime_t *run
 
         // REALTIME恢复还必须满足专用的绝对RTT质量条件。
         if (runtime->class_mask == LINKG_SWITCH_POLICY_CLASS_BIT(LINKG_TRANSPORT_CLASS_REALTIME) &&
-            !_linkg_switch_verify_realtime_loss_ready(runtime, params))
+            !_linkg_switch_verify_realtime_loss_ready(runtime, params->now_us))
         {
             _linkg_switch_verify_finish(runtime, LINKG_SWITCH_POLICY_VERIFY_CELLULAR, params->now_us, output);
             return 0;

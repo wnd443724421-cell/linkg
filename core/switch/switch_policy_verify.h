@@ -183,6 +183,7 @@ typedef struct
     uint64_t                               wifi_last_good_probe_us[LINKG_TRANSPORT_CLASS_COUNT];     // 各业务最近成功的Wi-Fi Probe时间
     uint64_t                               wifi_rtt_sum_us[LINKG_TRANSPORT_CLASS_COUNT];             // 各业务Wi-Fi成功Probe RTT累计和
     uint32_t                               wifi_rtt_count[LINKG_TRANSPORT_CLASS_COUNT];              // 各业务Wi-Fi成功Probe样本数
+    uint32_t                               wifi_last_rtt_us[LINKG_TRANSPORT_CLASS_COUNT];            // 各业务验证期最近一次成功Wi-Fi Probe RTT
     uint32_t                               wifi_probe_seen_mask;                                     // 验证期间已获得有效Wi-Fi Probe的业务集合
     uint32_t                               wifi_probe_reachable_mask;                                // 每业务最新Wi-Fi Probe确认可达的集合
 

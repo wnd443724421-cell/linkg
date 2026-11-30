@@ -325,11 +325,136 @@ static void test_recovery_load_early_decision(void)
     }
 }
 
+/**
+ * @brief 验证REALTIME LOSS恢复使用截止窗口内的RTT证据。
+ *
+ * 直接构造已归零的无线积分，独立检查Probe采样及截止判决。
+ */
+static void test_recovery_realtime_loss_probe_window(void)
+{
+    linkg_switch_observation_t                   observation;
+    linkg_switch_policy_verify_begin_params_t    begin;
+    linkg_switch_policy_verify_process_params_t  process;
+    linkg_switch_policy_verify_process_output_t  output;
+    linkg_switch_policy_verify_runtime_t         runtime;
+    linkg_switch_probe_observation_t            *wifi_probe;
+    linkg_switch_probe_observation_t            *cellular_probe;
+    uint32_t                                     index;
+    uint64_t                                     now_us;
+    uint64_t                                     last_probe_us;
+
+    // 分别验证截止后新快照、最新RTT超限、平均RTT超限、不可达、缺失、过期及Link变化。
+    for (index = 0U; index < 9U; index++)
+    {
+        now_us      = 150000000ULL + (uint64_t)index * 10000000ULL;
+        observation = usable_observation(6U, now_us - 10U);
+        begin       = loss_params(&observation, now_us);
+
+        begin.class_mask      = LINKG_SWITCH_POLICY_CLASS_BIT(LINKG_TRANSPORT_CLASS_REALTIME);
+        begin.reason          = LINKG_SWITCH_POLICY_REASON_RECOVERY;
+        begin.recovery_reason = LINKG_SWITCH_POLICY_MIGRATION_LOSS;
+        begin.operation_ids[LINKG_TRANSPORT_CLASS_VIDEO] = LINKG_SWITCH_POLICY_OPERATION_ID_INVALID;
+        begin.operation_ids[LINKG_TRANSPORT_CLASS_DATA]  = LINKG_SWITCH_POLICY_OPERATION_ID_INVALID;
+
+        memset(&runtime, 0, sizeof(runtime));
+        memset(&process, 0, sizeof(process));
+
+        TEST_CHECK_EQ(linkg_switch_policy_verify_begin(&runtime, &begin), 0);
+
+        process.observation       = &observation;
+        process.activity_valid    = true;
+        process.active_class_mask = begin.class_mask;
+
+        wifi_probe     = &observation.wifi.probe[LINKG_TRANSPORT_CLASS_REALTIME];
+        cellular_probe = &observation.cellular.probe[LINKG_TRANSPORT_CLASS_REALTIME];
+
+        // 第一份窗内样本用于累计平均RTT。
+        process.now_us           = runtime.deadline_us - 2000000ULL;
+        observation.collected_us = process.now_us;
+
+        wifi_probe->valid      = index != 4U;
+        wifi_probe->reachable  = true;
+        wifi_probe->rtt_us     = index == 2U ? 80000U : 20000U;
+        wifi_probe->updated_us = process.now_us;
+
+        cellular_probe->valid      = true;
+        cellular_probe->reachable  = true;
+        cellular_probe->rtt_us     = 80000U;
+        cellular_probe->updated_us = process.now_us;
+
+        TEST_CHECK_EQ(linkg_switch_policy_verify_process(&runtime, &process, &output), 0);
+        TEST_CHECK(!output.event_ready);
+
+        // 第二份窗内样本确定最新RTT；过期场景不刷新Wi-Fi样本。
+        process.now_us           = runtime.deadline_us - 250000ULL;
+        observation.collected_us = process.now_us;
+        cellular_probe->updated_us = process.now_us;
+
+        if (index != 5U)
+        {
+            wifi_probe->updated_us = process.now_us;
+            wifi_probe->rtt_us     = index == 1U ? 50000U : 20000U;
+            wifi_probe->reachable  = index != 3U;
+        }
+
+        TEST_CHECK_EQ(linkg_switch_policy_verify_process(&runtime, &process, &output), 0);
+        TEST_CHECK(!output.event_ready);
+
+        // 无线积分在本用例中直接置零，避免Wire评分掩盖截止边界问题。
+        runtime.wifi_loss_score = 0U;
+        last_probe_us = runtime.wifi_last_probe_us[LINKG_TRANSPORT_CLASS_REALTIME];
+
+        if (index == 0U || index == 7U)
+        {
+            TEST_CHECK_EQ(runtime.wifi_last_rtt_us[LINKG_TRANSPORT_CLASS_REALTIME], 20000U);
+        }
+
+        process.now_us           = runtime.deadline_us + 1000ULL;
+        observation.collected_us = process.now_us;
+
+        // 最新快照可能覆盖旧Probe，但截止后的结果不得污染本轮质量证据。
+        if (index != 7U)
+        {
+            wifi_probe->valid      = true;
+            wifi_probe->reachable  = true;
+            wifi_probe->rtt_us     = index == 8U ? 100000U : 15000U;
+            wifi_probe->updated_us = process.now_us;
+        }
+
+        if (index == 6U)
+        {
+            observation.wifi.link_id++;
+        }
+
+        TEST_CHECK_EQ(linkg_switch_policy_verify_process(&runtime, &process, &output), 0);
+        TEST_CHECK(output.event_ready);
+        TEST_CHECK_EQ(runtime.wifi_last_probe_us[LINKG_TRANSPORT_CLASS_REALTIME], last_probe_us);
+
+        if (index == 0U || index == 7U || index == 8U)
+        {
+            TEST_CHECK_EQ(output.event.payload.verify_done.result, LINKG_SWITCH_POLICY_VERIFY_WIFI);
+            TEST_CHECK_EQ(output.event.payload.verify_done.wifi_target_mask, begin.class_mask);
+        }
+        else if (index == 6U)
+        {
+            TEST_CHECK_EQ(output.event.payload.verify_done.result, LINKG_SWITCH_POLICY_VERIFY_INCONCLUSIVE);
+        }
+        else
+        {
+            TEST_CHECK_EQ(output.event.payload.verify_done.result, LINKG_SWITCH_POLICY_VERIFY_CELLULAR);
+            TEST_CHECK_EQ(output.event.payload.verify_done.cellular_target_mask, begin.class_mask);
+        }
+
+        linkg_switch_policy_verify_reset(&runtime);
+    }
+}
+
 int main(void)
 {
     TEST_RUN(test_duration_and_begin_validation);
     TEST_RUN(test_early_failure_and_stable_result);
     TEST_RUN(test_recovery_load_probe_lifecycle);
+    TEST_RUN(test_recovery_realtime_loss_probe_window);
     TEST_RUN(test_recovery_load_early_decision);
 
     return linkg_test_finish("switch_verify");
