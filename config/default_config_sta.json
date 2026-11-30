@@ -67,6 +67,12 @@
             "pin": ""
         }
     },
+    "switch_policy": {
+        "realtime_protection": {
+            "enabled": false,
+            "rtt_threshold_ms": 50
+        }
+    },
     "paths": {
         "wifi": {
             "enabled": true,
