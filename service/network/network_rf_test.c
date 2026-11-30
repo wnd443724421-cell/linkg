@@ -33,6 +33,7 @@
 #define LINKG_RF_TICK_MS        100U                   // 强发取消检查周期
 #define LINKG_RF_MODE_TRIES     5U                     // 模式切换后最多查询次数
 #define LINKG_RF_MODE_POLL_MS   200U                   // 模式切换后查询间隔
+#define LINKG_RF_REENTER_MS     3000U                  // RTOS退出FTM后再次进入的最小间隔
 #define LINKG_RF_MARKER_DIR     "/app"                 // 应用持久状态目录
 #define LINKG_RF_MARKER         LINKG_RF_MARKER_DIR "/.linkg-rf-pending" // 设备重启后仍保留
 #define LINKG_RF_LEGACY_MARKER  "/tmp/linkg-rf-pending" // 兼容旧版本的遗留任务
@@ -64,7 +65,6 @@ static pthread_mutex_t   g_rf_lock = PTHREAD_MUTEX_INITIALIZER; // 状态快照�
 static linkg_rf_status_t  g_rf_status;                           // 最近一次诊断任务
 static bool               g_rf_requires_online;                 // 需要验证Online后才能恢复原Owner
 static at_channel_t     *g_rf_unreleased_channel;              // 持有尚未成功停止的AT通道
-static uint32_t           g_rf_last_rat;                         // 上一次尝试FTM的制式，仅任务线程访问
 
 /****************************** 参数校验 ******************************/
 
@@ -81,7 +81,7 @@ const linkg_rf_band_t *linkg_rf_test_bands(size_t *count)
 }
 
 /**
- * @brief 根据文档FTM编码返回带宽，单位kHz。
+ * @brief 根据LinkG内部带宽编码返回带宽，单位kHz。
  */
 uint32_t linkg_rf_test_bandwidth_khz(uint32_t code)
 {
@@ -550,35 +550,27 @@ static int _rf_run(linkg_thread_t *thread, void *context, bool *released)
         ret = -ECANCELED;
         goto done;
     }
-    if (g_rf_last_rat != 0U && g_rf_last_rat != status.params.rat)
+    // 每次进入前保守等待完整间隔，也覆盖应用重启后的首次测试。
+    deadline = linkg_time_elapsed_ms() + LINKG_RF_REENTER_MS;
+    while (linkg_thread_is_running(thread) && linkg_time_elapsed_ms() < deadline)
     {
-        ret = _rf_mark();
-        if (ret != 0)
-        {
-            *released = false;
-            goto done;
-        }
-        marked = true;
-        ret = _rf_restart(&channel);
-        if (ret != 0 || !linkg_thread_is_running(thread))
-        {
-            ret = ret != 0 ? ret : -ECANCELED;
-            goto done;
-        }
+        (void)linkg_time_sleep_ms(LINKG_RF_TICK_MS);
     }
-    else
+    if (!linkg_thread_is_running(thread))
     {
-        ret = _rf_mark();
-        if (ret != 0)
-        {
-            *released = _rf_pending() == 0;
-            g_rf_requires_online = !*released;
-            goto done;
-        }
-        marked = true;
+        ret = -ECANCELED;
+        goto done;
     }
+
+    ret = _rf_mark();
+    if (ret != 0)
+    {
+        *released = _rf_pending() == 0;
+        g_rf_requires_online = !*released;
+        goto done;
+    }
+    marked = true;
     g_rf_requires_online = true;
-    g_rf_last_rat = status.params.rat;
     failure_phase = LINKG_RF_ENTERING;
     _rf_state(failure_phase);
     ret = rg255_rf_set_mode(channel, true);

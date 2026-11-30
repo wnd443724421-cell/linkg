@@ -20,6 +20,7 @@
 
 #include "at_channel.h"
 #include "rg255_cmd.h"
+#include "rg255_rf.h"
 
 typedef struct
 {
@@ -43,6 +44,8 @@ static char g_test_legacy_marker[128];
 static uint64_t g_test_now_ms;
 static bool g_test_running;
 static bool g_test_cancel_on_wait;
+static bool g_test_cancel_on_entry_wait;
+static uint64_t g_test_mode_zero_ms;
 static unsigned int g_test_close_failures;
 static unsigned int g_test_restarts;
 static linkg_network_cellular_task_run_t g_test_run;
@@ -156,7 +159,28 @@ int at_channel_exec(at_channel_t *channel, const char *command, const at_command
     assert(g_test_reply_index < g_test_reply_count);
     reply = &g_test_replies[g_test_reply_index++];
     assert(strcmp(command, reply->command) == 0);
-    if (strstr(command, "\"tx\"") != NULL || strcmp(command, "AT+QRFTEST=\"mode\",1") == 0)
+    if (strcmp(command, "AT+QRFTESTMODE?") == 0)
+    {
+        assert(config->timeout_ms >= 10000 && strcmp(config->expect_prefix, "+QRFTESTMODE:") == 0);
+        if (reply->result == 0 && strcmp(reply->response, "+QRFTESTMODE: 0") == 0)
+        {
+            g_test_mode_zero_ms = g_test_now_ms;
+        }
+    }
+    if (strcmp(command, "AT+QRFTESTMODE=1") == 0)
+    {
+        assert(config->timeout_ms >= 10000);
+        assert(g_test_now_ms - g_test_mode_zero_ms >= 3000U);
+    }
+    if (strcmp(command, "AT+QRFTESTMODE=0") == 0)
+    {
+        assert(config->timeout_ms >= 10000);
+    }
+    if (strncmp(command, "AT+QRFTEST=", 11) == 0)
+    {
+        assert(config->timeout_ms >= 300);
+    }
+    if (strncmp(command, "AT+QRFTEST=", 11) == 0 || strcmp(command, "AT+QRFTESTMODE=1") == 0)
     {
         assert(__real_access(g_test_marker, F_OK) == 0);
     }
@@ -198,7 +222,9 @@ uint64_t linkg_time_elapsed_ms(void)
 int linkg_time_sleep_ms(uint32_t milliseconds)
 {
     g_test_now_ms += milliseconds;
-    if (g_test_cancel_on_wait && milliseconds == 100U)
+    if (milliseconds == 100U && (g_test_cancel_on_entry_wait ||
+        (g_test_cancel_on_wait && g_test_reply_index != 0U &&
+         strstr(g_test_replies[g_test_reply_index - 1U].command, ",\"on\",") != NULL)))
     {
         g_test_running = false;
     }
@@ -283,43 +309,58 @@ int main(void)
 {
     static const rf_test_reply_t success[] =
     {
-        {"AT+QRFTEST=\"mode\"", 0, "+QRFTEST: 0"},
-        {"AT+QRFTEST=\"mode\",1", 0, ""},
-        {"AT+QRFTEST=\"mode\"", 0, "+QRFTEST: 0"},
-        {"AT+QRFTEST=\"mode\"", 0, "+QRFTEST: 1"},
-        {"AT+QRFTEST=\"tx\",2,41,3,518601,1,23", 0, ""},
-        {"AT+QRFTEST=\"tx\",2,41,3,518601,0,23", 0, ""},
-        {"AT+QRFTEST=\"mode\",0", 0, ""},
-        {"AT+QRFTEST=\"mode\"", 0, "+QRFTEST: 0"}
+        {"AT+QRFTESTMODE?", 0, "+QRFTESTMODE: 0"},
+        {"AT+QRFTESTMODE=1", 0, ""},
+        {"AT+QRFTESTMODE?", 0, "+QRFTESTMODE: 0"},
+        {"AT+QRFTESTMODE?", 0, "+QRFTESTMODE: 1"},
+        {"AT+QRFTEST=\"NR5G n41\",518601,\"on\",200,1", 0, ""},
+        {"AT+QRFTEST=\"NR5G n41\",518601,\"off\",200,1", 0, ""},
+        {"AT+QRFTESTMODE=0", 0, ""},
+        {"AT+QRFTESTMODE?", 0, "+QRFTESTMODE: 0"}
     };
     static const rf_test_reply_t timeout[] =
     {
-        {"AT+QRFTEST=\"mode\"", 0, "+QRFTEST: 0"},
-        {"AT+QRFTEST=\"mode\",1", 0, ""},
-        {"AT+QRFTEST=\"mode\"", 0, "+QRFTEST: 1"},
-        {"AT+QRFTEST=\"tx\",2,41,3,518601,1,23", -ETIMEDOUT, ""},
-        {"AT+QRFTEST=\"tx\",2,41,3,518601,0,23", -EAGAIN, ""},
-        {"AT+QRFTEST=\"tx\",2,41,3,518601,0,23", -EREMOTEIO, "+CME ERROR: 3"},
-        {"AT+QRFTEST=\"mode\",0", 0, ""},
-        {"AT+QRFTEST=\"mode\"", 0, "+QRFTEST: 0"}
+        {"AT+QRFTESTMODE?", 0, "+QRFTESTMODE: 0"},
+        {"AT+QRFTESTMODE=1", 0, ""},
+        {"AT+QRFTESTMODE?", 0, "+QRFTESTMODE: 1"},
+        {"AT+QRFTEST=\"NR5G n41\",518601,\"on\",200,1", -ETIMEDOUT, ""},
+        {"AT+QRFTEST=\"NR5G n41\",518601,\"off\",200,1", -EAGAIN, ""},
+        {"AT+QRFTEST=\"NR5G n41\",518601,\"off\",200,1", -EREMOTEIO, "+CME ERROR: 3"},
+        {"AT+QRFTESTMODE=0", 0, ""},
+        {"AT+QRFTESTMODE?", 0, "+QRFTESTMODE: 0"}
     };
     static const rf_test_reply_t failed_mode[] =
     {
-        {"AT+QRFTEST=\"mode\"", -EREMOTEIO, "ERROR"}
+        {"AT+QRFTESTMODE?", -EREMOTEIO, "ERROR"}
     };
     static const rf_test_reply_t failed_exit[] =
     {
-        {"AT+QRFTEST=\"mode\"", 0, "+QRFTEST: 0"},
-        {"AT+QRFTEST=\"mode\",1", -EREMOTEIO, "ERROR"},
-        {"AT+QRFTEST=\"mode\",0", -EREMOTEIO, "ERROR"},
-        {"AT+QRFTEST=\"mode\"", -EPROTO, ""}
+        {"AT+QRFTESTMODE?", 0, "+QRFTESTMODE: 0"},
+        {"AT+QRFTESTMODE=1", -EREMOTEIO, "ERROR"},
+        {"AT+QRFTESTMODE=0", -EREMOTEIO, "ERROR"},
+        {"AT+QRFTESTMODE?", -EPROTO, ""}
     };
     static const rf_test_reply_t recover[] =
     {
-        {"AT+QRFTEST=\"mode\",0", 0, ""},
-        {"AT+QRFTEST=\"mode\"", 0, "+QRFTEST: 0"}
+        {"AT+QRFTESTMODE=0", 0, ""},
+        {"AT+QRFTESTMODE?", 0, "+QRFTESTMODE: 0"}
+    };
+    static const rf_test_reply_t cancelled_before_enter[] =
+    {
+        {"AT+QRFTESTMODE?", 0, "+QRFTESTMODE: 0"}
+    };
+    static const rf_test_reply_t bandwidths[] =
+    {
+        {"AT+QRFTEST=\"LTE BAND1\",18300,\"off\",200,5", 0, ""},
+        {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,0", 0, ""},
+        {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,2", 0, ""},
+        {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,3", 0, ""},
+        {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,6", 0, ""},
+        {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,10", 0, ""},
+        {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,12", 0, ""}
     };
     linkg_rf_params_t invalid = {2, 41, 10, 2496000, 10};
+    int fd;
     uint32_t channel;
     uint32_t khz;
 
@@ -328,6 +369,31 @@ int main(void)
     snprintf(g_test_legacy_marker, sizeof(g_test_legacy_marker), "%s/legacy", g_test_dir);
     assert(linkg_rf_test_resolve(&invalid, &channel, &khz) == -EINVAL);
 
+    // 使用隔离测试标记验证平台层LTE/NR5G编码，不启动射频。
+    fd = __real_open(g_test_marker, O_CREAT | O_WRONLY, 0600);
+    assert(fd >= 0 && close(fd) == 0);
+    g_test_channel.started = true;
+    _test_replies(bandwidths, sizeof(bandwidths) / sizeof(bandwidths[0]));
+    assert(rg255_rf_set_tx(&g_test_channel, 1U, 1U, 5U, 18300U, false) == 0);
+    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 2U, 633333U, false) == 0);
+    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 4U, 633333U, false) == 0);
+    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 5U, 633333U, false) == 0);
+    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 6U, 633333U, false) == 0);
+    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 8U, 633333U, false) == 0);
+    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 10U, 633333U, false) == 0);
+    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 0U, 633333U, false) == -EINVAL);
+    assert(rg255_rf_set_tx(&g_test_channel, 1U, 1U, 6U, 18300U, false) == -EINVAL);
+    assert(rg255_rf_set_tx(&g_test_channel, 3U, 1U, 5U, 18300U, false) == -EINVAL);
+    assert(g_test_reply_index == g_test_reply_count);
+    g_test_channel.started = false;
+    assert(__real_unlink(g_test_marker) == 0);
+
+    g_test_running = true;
+    g_test_cancel_on_entry_wait = true;
+    _test_replies(cancelled_before_enter, sizeof(cancelled_before_enter) / sizeof(cancelled_before_enter[0]));
+    _test_run(-ECANCELED, 0, true, false, 0U);
+    assert(__real_access(g_test_marker, F_OK) != 0);
+    g_test_cancel_on_entry_wait = false;
     g_test_running = true;
     _test_replies(success, sizeof(success) / sizeof(success[0]));
     _test_run(0, 0, true, true, 10000U);

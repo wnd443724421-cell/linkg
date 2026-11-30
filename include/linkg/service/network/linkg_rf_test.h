@@ -22,7 +22,7 @@ typedef struct
     uint32_t last_channel;    // 文档强发信道终点
     uint32_t channel_step;    // 信道栅格编号步进
     uint32_t step_khz;        // 全局信道编号频率步进
-    uint32_t bandwidth_mask;  // 候选FTM带宽编码位图
+    uint32_t bandwidth_mask;  // LinkG内部带宽编码位图
     uint32_t default_khz;     // 推荐中心频率
 } linkg_rf_band_t;
 
@@ -30,7 +30,7 @@ typedef struct
 {
     uint32_t rat;             // 网络制式
     uint32_t band;            // 频段编号
-    uint32_t bandwidth_code;  // FTM带宽编码
+    uint32_t bandwidth_code;  // LinkG内部带宽编码
     uint32_t frequency_khz;   // 请求中心频率
     uint32_t duration_sec;    // 强发最长时长
 } linkg_rf_params_t;

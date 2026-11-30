@@ -14,7 +14,7 @@
                 <label>中心频率（MHz）<input id="rfFreq" type="number" step="0.001"><small id="rfFreqRange">--</small></label>
                 <label>测试信道<input id="rfChannel" readonly></label>
                 <label>实际配置中心频率（MHz）<input id="rfActual" readonly></label>
-                <label>发射增益（固定）<input value="23 dBm" readonly></label>
+                <label>目标发射功率（固定）<input value="20 dBm" readonly></label>
                 <label>测试时长<select id="rfDuration"><option value="10">10 秒</option><option value="30" selected>30 秒</option><option value="60">60 秒</option><option value="120">120 秒</option></select></label>
             </div>
             <p id="rfValidation" class="rf-message" role="status"></p>
@@ -33,7 +33,7 @@
             </div>
             <progress id="rfProgress" max="1" value="0" aria-label="强发进度"></progress>
             <p id="rfMessage" class="rf-message" role="status" aria-live="polite"></p>
-            <p class="rf-notice">23 dBm 是移远文档推荐的发射增益设置值，不是实测功率。AT 返回 OK 仅表示控制命令成功，需通过频谱仪测量实际输出，并依据厂家确认的验收范围判定。宽带信号使用 Channel Power，外部线损只补偿一次。频段与带宽组合须经实际型号验证。</p>
+            <p class="rf-notice">20 dBm（AT 增益参数 200）是移远 RTOS 文档推荐的设置值，不是实测功率。AT 返回 OK 仅表示控制命令成功，需通过频谱仪测量实际输出，并依据厂家确认的验收范围判定。宽带信号使用 Channel Power，外部线损只补偿一次。频段与带宽组合须经实际型号验证。</p>
         </div>
     </section>
 </div>

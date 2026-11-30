@@ -246,7 +246,7 @@ int _linkg_web_handler_rf_test_get(const cJSON *param, char **response)
         cJSON_AddNumberToObject(data, "channel", status.channel) == NULL ||
         cJSON_AddNumberToObject(data, "duration_sec", status.params.duration_sec) == NULL ||
         cJSON_AddNumberToObject(data, "elapsed_ms", (double)status.elapsed_ms) == NULL ||
-        cJSON_AddNumberToObject(data, "gain_dbm", 23) == NULL ||
+        cJSON_AddNumberToObject(data, "gain_dbm", 20) == NULL ||
         cJSON_AddNumberToObject(data, "test_error", status.test_error) == NULL ||
         cJSON_AddStringToObject(data, "test_failed_at", _rf_web_state(status.test_failed_at)) == NULL ||
         cJSON_AddStringToObject(data, "cleanup_failed_at", _rf_web_state(status.cleanup_failed_at)) == NULL ||
