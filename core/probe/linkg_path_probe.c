@@ -646,8 +646,13 @@ int linkg_path_probe_async_submit(uint8_t peer_node_id, uint32_t wifi_link_id, l
 
     *handle = 0U;
 
-    // 与start/stop/deinit串行化；Probe锁只保护任务状态。
-    pthread_mutex_lock(&g_path_probe_lifecycle_lock);
+    // 异步提交不得阻塞等待生命周期锁，避免与Probe停机构成循环等待。
+    ret = pthread_mutex_trylock(&g_path_probe_lifecycle_lock);
+    if (ret != 0)
+    {
+        return -ret;
+    }
+
     pthread_mutex_lock(&g_path_probe.lock);
 
     if (!g_path_probe.initialized || !g_path_probe.running)
