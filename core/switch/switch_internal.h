@@ -73,6 +73,7 @@ typedef struct
 
     // Plan同步状态
     linkg_switch_plan_sync_runtime_t     plan_sync;                                                    // STA向AP同步完整三类发送计划的事务
+    uint64_t                             redundant_since_us[LINKG_TRANSPORT_CLASS_COUNT];              // 各业务连续冗余的起始时间
 
     // Wi-Fi质量异常检测
     linkg_switch_quality_policy_runtime_t wifi_quality_policy;

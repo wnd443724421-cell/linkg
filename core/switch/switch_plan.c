@@ -794,6 +794,40 @@ static void _linkg_switch_plan_send_committed(uint8_t peer_node_id, uint32_t pee
     }
 }
 
+/**
+ * @brief 更新本地发送计划及各业务连续冗余时间。
+ *
+ * 调用方必须持有Switch锁。
+ * 连续处于REDUNDANT时保留首次进入时间，避免Plan覆盖重置超时。
+ */
+static void _linkg_switch_plan_store_locked(linkg_switch_peer_runtime_t *peer, const linkg_send_plan_t *plan)
+{
+    uint64_t now_us;
+    uint32_t index;
+
+    if (g_switch.role == LINKG_DEVICE_ROLE_STA)
+    {
+        now_us = linkg_time_monotonic_us();
+
+        for (index = 0U; index < LINKG_TRANSPORT_CLASS_COUNT; index++)
+        {
+            if (plan->classes[index].mode != LINKG_SEND_MODE_REDUNDANT)
+            {
+                peer->role.sta.redundant_since_us[index] = 0U;
+                continue;
+            }
+
+            if (peer->plan.classes[index].mode != LINKG_SEND_MODE_REDUNDANT ||
+                peer->role.sta.redundant_since_us[index] == 0U)
+            {
+                peer->role.sta.redundant_since_us[index] = now_us;
+            }
+        }
+    }
+
+    peer->plan = *plan;
+}
+
 /****************************** Discovery Peer计划管理 ******************************/
 
 /**
@@ -839,7 +873,7 @@ int linkg_switch_plan_set(uint8_t peer_node_id, const linkg_send_plan_t *plan)
         _linkg_switch_plan_cancel_sync_locked(peer, linkg_time_monotonic_us());
     }
 
-    peer->plan = *plan;
+    _linkg_switch_plan_store_locked(peer, plan);
 
     pthread_mutex_unlock(&g_switch.lock);
 
@@ -991,7 +1025,7 @@ static int _linkg_switch_plan_apply_local(uint8_t peer_node_id, uint32_t peer_ge
         _linkg_switch_plan_cancel_sync_locked(peer, linkg_time_monotonic_us());
     }
 
-    peer->plan = *plan;
+    _linkg_switch_plan_store_locked(peer, plan);
 
     pthread_mutex_unlock(&g_switch.lock);
 
@@ -1088,7 +1122,7 @@ static int _linkg_switch_plan_commit_local(uint8_t peer_node_id, uint32_t peer_g
 
     // 当前的任何旧同步都被新提交取代，绝不允许后续旧ACK推进新事务。
     _linkg_switch_plan_cancel_sync_locked(peer, now_us);
-    peer->plan = *plan;
+    _linkg_switch_plan_store_locked(peer, plan);
 
     _linkg_switch_plan_start_sync_locked(peer, &wire_plan, now_us);
     sync       = &peer->role.sta.plan_sync;

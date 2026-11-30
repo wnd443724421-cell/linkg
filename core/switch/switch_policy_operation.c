@@ -31,6 +31,7 @@
 #define LINKG_SWITCH_OPERATION_REPAIR_INTERVAL_US      10000000ULL  // 重试耗尽后每10秒修复完整Plan
 #define LINKG_SWITCH_OPERATION_LOAD_ACTIVE_MAX_AGE_MS      1500ULL  // LOAD仅迁移最近1.5秒有真实用户数据的业务
 #define LINKG_SWITCH_OPERATION_OVERDUE_RETRY_US           50000ULL  // 已到期但尚未完成的事务，最短50ms后重试
+#define LINKG_SWITCH_OPERATION_REDUNDANT_TIMEOUT_US 10000000ULL     // 连续冗余最大持续时间
 
 /****************************** 基础辅助 ******************************/
 
@@ -1774,6 +1775,238 @@ static void _linkg_switch_operation_track_external_locked(linkg_switch_peer_runt
 
 
 /**
+ * @brief 检查各业务连续冗余超时并退化为单发。
+ *
+ * 不依赖活动Operation，优先保留当前可用Primary。
+ * 使用完整PlanSync退出冗余，并复用后台同步修复机制。
+ * 调用方不得持有g_switch.lock。
+ */
+static int _linkg_switch_operation_process_redundant_timeout(uint64_t now_us)
+{
+    linkg_switch_peer_runtime_t     *peer;
+    linkg_switch_policy_runtime_t   *policy;
+    linkg_switch_policy_operation_t *operation;
+    linkg_class_send_plan_t         *current;
+    linkg_send_plan_t                previous;
+    linkg_send_plan_t                next;
+    uint64_t                         started_us;
+    uint64_t                         recovery_after_us;
+    uint32_t                         generation;
+    uint32_t                         wifi_link_id;
+    uint32_t                         cellular_link_id;
+    uint32_t                         expired_mask;
+    uint32_t                         sync_id;
+    uint32_t                         index;
+    uint8_t                          node_id;
+    bool                             primary_usable;
+    bool                             secondary_usable;
+    int                              ret;
+
+    expired_mask = 0U;
+    sync_id      = 0U;
+
+    /****************************** 检查Peer及链路 ******************************/
+
+    pthread_mutex_lock(&g_switch.lock);
+
+    if (!g_switch.initialized || !g_switch.running ||
+        g_switch.role != LINKG_DEVICE_ROLE_STA)
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        return 0;
+    }
+
+    peer = NULL;
+
+    for (index = 0U; index < LINKG_SWITCH_PEER_MAX; index++)
+    {
+        if (g_switch.peers[index].used)
+        {
+            peer = &g_switch.peers[index];
+            break;
+        }
+    }
+
+    if (peer == NULL)
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        return 0;
+    }
+
+    // 不使用过期或无效的链路观测构造回退计划。
+    if (!peer->role.sta.observation.valid ||
+        peer->role.sta.observation.peer_node_id != peer->peer_node_id ||
+        peer->role.sta.observation.collected_us == 0U ||
+        peer->role.sta.observation.collected_us > now_us ||
+        now_us - peer->role.sta.observation.collected_us >
+            LINKG_SWITCH_POLICY_VERIFY_OBSERVATION_MAX_AGE_US)
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        return 0;
+    }
+
+    wifi_link_id = _linkg_switch_operation_wifi_usable_locked(peer) ?
+                   peer->role.sta.observation.wifi.link_id :
+                   LINKG_LINK_ID_INVALID;
+
+    cellular_link_id = _linkg_switch_operation_cellular_usable_locked(peer) ?
+                       peer->role.sta.observation.cellular.link_id :
+                       LINKG_LINK_ID_INVALID;
+
+    node_id    = peer->peer_node_id;
+    generation = peer->generation;
+    previous   = peer->plan;
+    next       = previous;
+
+    /****************************** 构造超时退出计划 ******************************/
+
+    for (index = 0U; index < LINKG_TRANSPORT_CLASS_COUNT; index++)
+    {
+        current    = &next.classes[index];
+        started_us = peer->role.sta.redundant_since_us[index];
+
+        if (current->mode != LINKG_SEND_MODE_REDUNDANT ||
+            started_us == 0U ||
+            now_us < started_us ||
+            now_us - started_us < LINKG_SWITCH_OPERATION_REDUNDANT_TIMEOUT_US)
+        {
+            continue;
+        }
+
+        primary_usable =
+            current->primary_link_id != LINKG_LINK_ID_INVALID &&
+            (current->primary_link_id == wifi_link_id ||
+             current->primary_link_id == cellular_link_id);
+
+        secondary_usable =
+            current->secondary_link_id != LINKG_LINK_ID_INVALID &&
+            (current->secondary_link_id == wifi_link_id ||
+             current->secondary_link_id == cellular_link_id);
+
+        // 两条原发送Path均不可用时，交由Reconcile修复资源。
+        if (!primary_usable && !secondary_usable)
+        {
+            continue;
+        }
+
+        current->mode = LINKG_SEND_MODE_SINGLE;
+
+        if (!primary_usable)
+        {
+            // 原Primary失效时提升仍然可用的Secondary。
+            current->primary_link_id   = current->secondary_link_id;
+            current->secondary_link_id = LINKG_LINK_ID_INVALID;
+        }
+        else if (!secondary_usable)
+        {
+            current->secondary_link_id = LINKG_LINK_ID_INVALID;
+        }
+
+        expired_mask |= LINKG_SWITCH_POLICY_CLASS_BIT(index);
+    }
+
+    pthread_mutex_unlock(&g_switch.lock);
+
+    if (expired_mask == 0U)
+    {
+        return 0;
+    }
+
+    /****************************** 提交完整PlanSync ******************************/
+
+    ret = linkg_switch_plan_submit_if_current(node_id, generation,
+                                             &previous, &next,
+                                             now_us, &sync_id);
+    if (ret != 0)
+    {
+        // 并发Plan变化或Path暂时不可用时，保留原计时并在后续周期重试。
+        if (ret == -EAGAIN || ret == -EBUSY || ret == -ESTALE ||
+            ret == -ENOENT || ret == -ENETDOWN)
+        {
+            return 0;
+        }
+
+        return ret;
+    }
+
+    /****************************** 清理旧事务并关联同步修复 ******************************/
+
+    pthread_mutex_lock(&g_switch.lock);
+
+    peer = linkg_switch_find_peer_generation_locked(node_id, generation);
+
+    // 不允许已被新PlanSync替换的旧超时处理清理新事务。
+    if (peer != NULL && peer->role.sta.plan_sync.sync_id == sync_id)
+    {
+        // 本次完整PlanSync已取代旧事务，释放旧Verify及Probe资源。
+        _linkg_switch_operation_clear_group_locked(peer);
+
+        policy = &peer->role.sta.policy;
+
+        for (index = 0U; index < LINKG_TRANSPORT_CLASS_COUNT; index++)
+        {
+            if ((expired_mask & LINKG_SWITCH_POLICY_CLASS_BIT(index)) == 0U)
+            {
+                continue;
+            }
+
+            current = &peer->plan.classes[index];
+
+            // 只更新仍保持本次回退目标的业务，禁止覆盖外部后续迁移。
+            if (current->mode != LINKG_SEND_MODE_SINGLE ||
+                current->primary_link_id != next.classes[index].primary_link_id)
+            {
+                continue;
+            }
+
+            operation = &policy->operations[index];
+
+            if (cellular_link_id != LINKG_LINK_ID_INVALID &&
+                current->primary_link_id == cellular_link_id)
+            {
+                // 原Wi-Fi Primary失效导致的外部迁移保留UNKNOWN及RSSI基线。
+                if (previous.classes[index].primary_link_id != cellular_link_id &&
+                    operation->migration_reason == LINKG_SWITCH_POLICY_MIGRATION_NONE)
+                {
+                    operation->migration_reason     = LINKG_SWITCH_POLICY_MIGRATION_UNKNOWN;
+                    operation->recovery.migrated_us = now_us;
+                    operation->recovery.rssi_valid  = policy->last_wifi_rssi_valid;
+                    operation->recovery.rssi_dbm    = policy->last_wifi_rssi_dbm;
+                }
+
+                recovery_after_us = _linkg_switch_operation_add_us(
+                    now_us,
+                    index == LINKG_TRANSPORT_CLASS_REALTIME ||
+                    operation->migration_reason == LINKG_SWITCH_POLICY_MIGRATION_LOAD ?
+                    LINKG_SWITCH_OPERATION_RECOVERY_HOLDOFF_US :
+                    LINKG_SWITCH_OPERATION_FAILED_HOLDOFF_US);
+
+                // 不缩短已有恢复冷却。
+                if (operation->recovery.recovery_after_us < recovery_after_us)
+                {
+                    operation->recovery.recovery_after_us = recovery_after_us;
+                }
+            }
+        }
+
+        // 本地已经退出冗余，ACK前禁止新的普通恢复事务。
+        policy->sync_repair_pending  = true;
+        policy->sync_repair_id       = sync_id;
+        policy->sync_repair_after_us =
+            _linkg_switch_operation_add_us(now_us, LINKG_SWITCH_OPERATION_REPAIR_INTERVAL_US);
+    }
+
+    pthread_mutex_unlock(&g_switch.lock);
+
+    LINKG_LOG_WARN("SWITCH-OP: redundant timeout, peer=%u mask=0x%x sync=%u",
+                   (unsigned int)node_id,
+                   (unsigned int)expired_mask,
+                   (unsigned int)sync_id);
+
+    return 1;
+}
+
+/**
  * @brief 在Switch Worker中推进当前Operation切换事务。
  *
  * 处理后台PlanSync修复、冗余质量验证及有限协议重同步。
@@ -1806,6 +2039,14 @@ int linkg_switch_policy_operation_process(uint64_t now_us)
     if (now_us == 0U)
     {
         return -EINVAL;
+    }
+
+    /****************************** 冗余超时保护 ******************************/
+
+    ret = _linkg_switch_operation_process_redundant_timeout(now_us);
+    if (ret != 0)
+    {
+        return ret < 0 ? ret : 0;
     }
 
     /****************************** 后台同步修复 ******************************/
