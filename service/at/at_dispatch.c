@@ -26,10 +26,12 @@ typedef struct
 
 static const linkg_at_command_entry_t g_at_commands[] =
 {
-    {"AT",         LINKG_AT_FORM_EXEC,                                           _linkg_at_handler_basic,   false},
-    {"AT+FACTORY", LINKG_AT_FORM_SET,                                            _linkg_at_handler_factory, false},
-    {"AT+SSH",     LINKG_AT_FORM_SET | LINKG_AT_FORM_QUERY | LINKG_AT_FORM_TEST, _linkg_at_handler_ssh,     true},
-    {NULL,         0U,                                                           NULL,                      false}
+    {"AT",          LINKG_AT_FORM_EXEC,                                           _linkg_at_handler_basic,    false},
+    {"AT+FACTORY",  LINKG_AT_FORM_SET,                                            _linkg_at_handler_factory,  false},
+    {"AT+APN",      LINKG_AT_FORM_SET | LINKG_AT_FORM_QUERY | LINKG_AT_FORM_TEST, _linkg_at_handler_apn,      false},
+    {"AT+CELLULAR", LINKG_AT_FORM_SET | LINKG_AT_FORM_TEST,                       _linkg_at_handler_cellular, false},
+    {"AT+SSH",      LINKG_AT_FORM_SET | LINKG_AT_FORM_QUERY | LINKG_AT_FORM_TEST, _linkg_at_handler_ssh,      true},
+    {NULL,          0U,                                                           NULL,                       false}
 };
 
 /****************************** 内部辅助 ******************************/

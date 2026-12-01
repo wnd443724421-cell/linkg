@@ -241,3 +241,22 @@ target_link_options(test_network_rf PRIVATE -Wl,--wrap=open,--wrap=access,--wrap
 add_linkg_logic_test(test_rg255_at_device unit/test_rg255_at_device.c)
 
 target_include_directories(test_network_task PRIVATE "${LINKG_ROOT}/platform/cellular/rg255")
+
+
+add_linkg_logic_test(test_at_apn
+    unit/test_at_apn.c
+    "${LINKG_ROOT}/service/at/at_dispatch.c"
+    "${LINKG_ROOT}/service/at/at_response.c"
+    "${LINKG_ROOT}/service/at/handlers/at_handler_basic.c"
+    "${LINKG_ROOT}/service/at/handlers/at_handler_factory.c"
+    "${LINKG_ROOT}/service/at/handlers/at_handler_apn.c"
+    "${LINKG_ROOT}/service/at/handlers/at_handler_cellular.c"
+    "${LINKG_ROOT}/infra/base/linkg_json.c"
+    "${LINKG_ROOT}/infra/config/linkg_cellular_config.c"
+    "${LINKG_ROOT}/third_party/cjson/cJSON.c"
+)
+target_include_directories(test_at_apn PRIVATE
+    "${LINKG_ROOT}/service/at"
+    "${LINKG_ROOT}/include/linkg/service/network"
+    "${LINKG_ROOT}/infra/config"
+)
