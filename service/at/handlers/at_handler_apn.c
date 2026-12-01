@@ -381,7 +381,7 @@ static int _linkg_at_apn_set(const char *arguments, char *data, size_t data_size
         display_apn = apn[0] == '\0' ? "AUTO" : old_config.links.cellular.apn;
         length = snprintf(data,
                           data_size,
-                          "apn=%s,status=UNCHANGED,restart_required=NO",
+                          "apn=%s,status=UNCHANGED,restart_required=YES",
                           display_apn);
         ret = length < 0 || (size_t)length >= data_size ? -ENOSPC : 0;
         linkg_config_transaction_end();

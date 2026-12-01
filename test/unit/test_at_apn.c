@@ -19,19 +19,19 @@
 
 /****************************** 测试上下文 ******************************/
 
-static linkg_config_t g_test_config;
-static linkg_config_t g_test_saved_config;
+static linkg_config_t g_test_config;       // 模拟当前全局配置
+static linkg_config_t g_test_saved_config;  // 模拟持久化配置
 
-static int g_test_transaction_error;
-static int g_test_snapshot_error;
-static int g_test_save_error;
-static int g_test_replace_error;
-static int g_test_restart_error;
-static int g_test_transaction_locked;
-static int g_test_save_count;
-static int g_test_replace_count;
-static int g_test_restart_count;
-static int g_test_auth_check_count;
+static int g_test_transaction_error;       // 配置事务错误注入
+static int g_test_snapshot_error;          // 配置快照错误注入
+static int g_test_save_error;               // 配置保存错误注入
+static int g_test_replace_error;            // 运行配置替换错误注入
+static int g_test_restart_error;            // Cellular重启错误注入
+static int g_test_transaction_locked;       // 模拟配置事务持有状态
+static int g_test_save_count;               // 配置保存调用次数
+static int g_test_replace_count;            // 运行配置替换调用次数
+static int g_test_restart_count;            // Cellular重启调用次数
+static int g_test_auth_check_count;         // 工厂权限检查调用次数
 
 /****************************** 配置接口替身 ******************************/
 
@@ -264,6 +264,11 @@ static void test_apn_configuration_flow(void)
     TEST_CHECK(strstr(response, "status=SAVED,restart_required=YES") != NULL);
     TEST_CHECK(strcmp(g_test_config.links.cellular.apn, "unlisted.private") == 0);
     TEST_CHECK(strcmp(g_test_saved_config.links.cellular.apn, "unlisted.private") == 0);
+    TEST_CHECK_EQ(g_test_restart_count, 0);
+
+    TEST_CHECK_EQ(_test_dispatch("AT+APN=SET,\"unlisted.private\"", response, sizeof(response)), 0);
+    TEST_CHECK(strstr(response, "status=UNCHANGED,restart_required=YES") != NULL);
+    TEST_CHECK_EQ(g_test_save_count, 2);
     TEST_CHECK_EQ(g_test_restart_count, 0);
 
     TEST_CHECK_EQ(_test_dispatch("AT+APN?", response, sizeof(response)), 0);
