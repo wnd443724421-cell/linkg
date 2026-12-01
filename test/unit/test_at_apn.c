@@ -1,4 +1,19 @@
-/**
+static linkg_config_t g_test_config;                   // 模拟当前全局配置
+static linkg_config_t g_test_saved_config;             // 模拟持久化配置
+static linkg_cellular_config_t g_test_network_config;  // 模拟Network目标配置
+
+static int g_test_transaction_error;         // 配置事务错误注入
+static int g_test_snapshot_error;            // 配置快照错误注入
+static int g_test_save_error;                // 配置保存错误注入
+static int g_test_replace_error;             // 运行配置替换错误注入
+static int g_test_network_config_error;      // Network配置更新错误注入
+static int g_test_restart_error;             // Cellular重启错误注入
+static int g_test_transaction_locked;        // 模拟配置事务持有状态
+static int g_test_save_count;                // 配置保存调用次数
+static int g_test_replace_count;             // 运行配置替换调用次数
+static int g_test_network_config_set_count;  // Network配置更新调用次数
+static int g_test_restart_count;             // Cellular重启调用次数
+static int g_test_auth_check_count;          // 工厂权限检查调用次数/**
  * @file test_at_apn.c
  * @brief LinkG AT APN配置及Cellular重启指令测试
  * @author Dawn
@@ -232,18 +247,18 @@ static void _test_reset(void)
     g_test_config.links.cellular.enabled = true;
     g_test_saved_config = g_test_config;
 
-    g_test_transaction_error  = 0;
-    g_test_snapshot_error     = 0;
-    g_test_save_error         = 0;
+    g_test_transaction_error        = 0;
+    g_test_snapshot_error           = 0;
+    g_test_save_error               = 0;
     g_test_replace_error            = 0;
     g_test_network_config_error     = 0;
     g_test_restart_error            = 0;
-    g_test_transaction_locked = 0;
-    g_test_save_count         = 0;
+    g_test_transaction_locked       = 0;
+    g_test_save_count               = 0;
     g_test_replace_count            = 0;
     g_test_network_config_set_count = 0;
     g_test_restart_count            = 0;
-    g_test_auth_check_count   = 0;
+    g_test_auth_check_count         = 0;
 }
 
 /**
@@ -378,11 +393,13 @@ static void test_cellular_restart(void)
     char response[512];
 
     _test_reset();
+    strcpy(g_test_config.links.cellular.apn, "drone.private");
+    g_test_saved_config = g_test_config;
 
     TEST_CHECK_EQ(_test_dispatch("AT+CELLULAR=RESTART", response, sizeof(response)), 0);
     TEST_CHECK(strstr(response, "restart=accepted") != NULL);
     TEST_CHECK_EQ(g_test_network_config_set_count, 1);
-    TEST_CHECK_EQ(g_test_network_config.apn[0], '\0');
+    TEST_CHECK(strcmp(g_test_network_config.apn, "drone.private") == 0);
     TEST_CHECK_EQ(g_test_restart_count, 1);
     TEST_CHECK_EQ(g_test_auth_check_count, 0);
     TEST_CHECK_EQ(g_test_transaction_locked, 0);
