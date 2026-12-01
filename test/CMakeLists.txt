@@ -165,6 +165,7 @@ add_linkg_logic_test(test_config_transfer
     "${LINKG_ROOT}/infra/config/linkg_config.c"
     "${LINKG_ROOT}/infra/config/config_codec.c"
     "${LINKG_ROOT}/service/web/handlers/web_handler_config.c"
+    "${LINKG_ROOT}/service/web/handlers/web_handler_cellular.c"
     "${LINKG_ROOT}/service/web/handlers/web_handler_switch_policy.c"
     "${LINKG_ROOT}/service/web/web_response.c"
     "${LINKG_ROOT}/infra/base/linkg_file.c"
@@ -185,7 +186,8 @@ add_linkg_logic_test(test_config_transfer
 )
 
 target_include_directories(test_config_transfer PRIVATE "${LINKG_ROOT}/service/web" "${LINKG_ROOT}/service/uart" "${LINKG_ROOT}/include/linkg/service/uart")
-target_link_options(test_config_transfer PRIVATE -Wl,--wrap=linkg_file_write_all_atomic -Wl,--wrap=linkg_file_read_all -Wl,--wrap=linkg_time_elapsed_ms -Wl,--wrap=pthread_create)
+target_compile_options(test_config_transfer PRIVATE -ffunction-sections -fdata-sections)
+target_link_options(test_config_transfer PRIVATE -Wl,--gc-sections -Wl,--wrap=linkg_file_write_all_atomic -Wl,--wrap=linkg_file_read_all -Wl,--wrap=linkg_time_elapsed_ms -Wl,--wrap=pthread_create)
 
 add_linkg_logic_test(test_wifi_scan
     unit/test_wifi_scan.c

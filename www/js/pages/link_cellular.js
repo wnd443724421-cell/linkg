@@ -3,7 +3,6 @@
 
     const CELLULAR_REFRESH_INTERVAL_MS = 2000;
     const CELLULAR_NETWORK_MODES = ["auto", "4g", "5g"];
-    const CELLULAR_APN_PATTERN = /^[A-Za-z0-9.-]{0,100}$/;
     const CELLULAR_PIN_PATTERN = /^(?:[0-9]{4,8})?$/;
 
     let mounted = false;
@@ -658,7 +657,6 @@
         field("cellularModuleEnabled").disabled = locked;
         field("cellularPathEnabled").disabled = locked || !enabled;
         field("cellularNetworkModeInput").disabled = locked || !enabled;
-        field("cellularApn").disabled = locked || !enabled;
         field("cellularPin").disabled = locked || !enabled;
         field("cellularPinToggle").disabled = locked || !enabled;
     }
@@ -670,9 +668,7 @@
         if (data == null || typeof data.path_enabled !== "boolean" ||
             cellular == null || typeof cellular.enabled !== "boolean" ||
             !CELLULAR_NETWORK_MODES.includes(cellular.network_mode) ||
-            typeof cellular.apn !== "string" ||
             typeof cellular.pin !== "string" ||
-            !CELLULAR_APN_PATTERN.test(cellular.apn) ||
             !CELLULAR_PIN_PATTERN.test(cellular.pin) ||
             (data.path_enabled && !cellular.enabled))
         {
@@ -687,7 +683,6 @@
         field("cellularModuleEnabled").checked = cellular.enabled;
         field("cellularPathEnabled").checked = configData.path_enabled;
         field("cellularNetworkModeInput").value = cellular.network_mode;
-        field("cellularApn").value = cellular.apn;
         field("cellularPin").value = cellular.pin;
 
         setPinVisibility(false);
@@ -700,17 +695,11 @@
         const enabled = field("cellularModuleEnabled").checked;
         const pathEnabled = field("cellularPathEnabled").checked;
         const networkMode = field("cellularNetworkModeInput").value;
-        const apn = field("cellularApn").value;
         const pin = field("cellularPin").value;
 
         if (!CELLULAR_NETWORK_MODES.includes(networkMode))
         {
             throw new Error("请选择有效的网络模式");
-        }
-
-        if (!CELLULAR_APN_PATTERN.test(apn))
-        {
-            throw new Error("APN 最多 100 位，且只能包含字母、数字、点和短横线");
         }
 
         if (!CELLULAR_PIN_PATTERN.test(pin))
@@ -728,7 +717,6 @@
             cellular: {
                 enabled: enabled,
                 network_mode: networkMode,
-                apn: apn,
                 pin: pin
             }
         };

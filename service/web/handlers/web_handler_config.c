@@ -24,6 +24,37 @@
 
 #define LINKG_WEB_CONFIG_FILE_MAX (64U * 1024U) // 导入文件最大字节数
 
+/****************************** 内部辅助 ******************************/
+
+/**
+ * @brief 从Web配置对象中移除AT专属APN字段。
+ */
+static void _linkg_web_config_strip_at_apn(cJSON *root)
+{
+    cJSON *links;
+    cJSON *cellular;
+
+    if (!cJSON_IsObject(root))
+    {
+        return;
+    }
+
+    links = cJSON_GetObjectItemCaseSensitive(root, "links");
+    if (!cJSON_IsObject(links))
+    {
+        return;
+    }
+
+    cellular = cJSON_GetObjectItemCaseSensitive(links, "cellular");
+    if (!cJSON_IsObject(cellular))
+    {
+        return;
+    }
+
+    cJSON_DeleteItemFromObjectCaseSensitive(cellular, "apn");
+    cJSON_DeleteItemFromObjectCaseSensitive(cellular, "custom_apns");
+}
+
 /****************************** 全局上下文 ******************************/
 
 // Handler与完成回调均由同一个Web线程调用。
@@ -125,6 +156,8 @@ int _linkg_web_handler_config_export(const cJSON *param, char **response)
         return _linkg_web_response_error(LINKG_WEB_CMD_CONFIG_EXPORT, "生成配置备份失败", response);
     }
 
+    _linkg_web_config_strip_at_apn(backup);
+
     data = cJSON_CreateObject();
     if (data == NULL)
     {
@@ -164,6 +197,7 @@ int _linkg_web_handler_config_import(const cJSON *param, char **response)
     cJSON                     *root;
     cJSON                     *data;
     cJSON                     *expected;
+    cJSON                     *expected_public;
     char                      *accepted;
     char                       address[INET_ADDRSTRLEN];
     int                        restored;
@@ -200,6 +234,9 @@ int _linkg_web_handler_config_import(const cJSON *param, char **response)
         return _linkg_web_response_error(LINKG_WEB_CMD_CONFIG_IMPORT, "配置JSON格式无效或存在重复字段", response);
     }
 
+    // 导入文件中的APN字段不参与Web配置恢复。
+    _linkg_web_config_strip_at_apn(root);
+
     ret = linkg_config_parse_json(root, &candidate);
     if (ret != 0 ||
         cJSON_GetArraySize(root) !=
@@ -218,9 +255,18 @@ int _linkg_web_handler_config_import(const cJSON *param, char **response)
         return _linkg_web_response_error(LINKG_WEB_CMD_CONFIG_IMPORT, "无法读取或计算配置，请稍后重试", response);
     }
 
+    // 保留设备当前AT配置，Web导入不得修改APN及运营商自定义APN列表。
+    memcpy(candidate.links.cellular.apn,
+           previous.links.cellular.apn,
+           sizeof(candidate.links.cellular.apn));
+    memcpy(candidate.links.cellular.custom_apns,
+           previous.links.cellular.custom_apns,
+           sizeof(candidate.links.cellular.custom_apns));
+
     // 先构造完整成功应答，避免落盘成功后因内存不足无法返回目标配置。
     data = cJSON_CreateObject();
     expected = NULL;
+    expected_public = NULL;
     ret = linkg_config_to_json(&candidate, &expected);
     if (data == NULL || ret != 0)
     {
@@ -230,8 +276,20 @@ int _linkg_web_handler_config_import(const cJSON *param, char **response)
         return -ENOMEM;
     }
 
-    if (!cJSON_AddItemToObject(data, "expected_config", expected))
+    expected_public = cJSON_Duplicate(expected, true);
+    if (expected_public == NULL)
     {
+        cJSON_Delete(expected);
+        cJSON_Delete(data);
+        cJSON_Delete(root);
+        return -ENOMEM;
+    }
+
+    _linkg_web_config_strip_at_apn(expected_public);
+
+    if (!cJSON_AddItemToObject(data, "expected_config", expected_public))
+    {
+        cJSON_Delete(expected_public);
         cJSON_Delete(expected);
         cJSON_Delete(data);
         cJSON_Delete(root);
@@ -241,6 +299,7 @@ int _linkg_web_handler_config_import(const cJSON *param, char **response)
     if (cJSON_AddStringToObject(data, "apply", "restarting") == NULL ||
         cJSON_AddStringToObject(data, "management_ip", address) == NULL)
     {
+        cJSON_Delete(expected);
         cJSON_Delete(data);
         cJSON_Delete(root);
         return -ENOMEM;
@@ -250,11 +309,13 @@ int _linkg_web_handler_config_import(const cJSON *param, char **response)
     ret = _linkg_web_response_success(LINKG_WEB_CMD_CONFIG_IMPORT, data, "配置已保存，正在重启LinkG服务", &accepted);
     if (ret != 0)
     {
+        cJSON_Delete(expected);
         cJSON_Delete(root);
         return ret;
     }
 
-    ret = linkg_config_import(root);
+    ret = linkg_config_import(expected);
+    cJSON_Delete(expected);
     cJSON_Delete(root);
     if (ret != 0)
     {

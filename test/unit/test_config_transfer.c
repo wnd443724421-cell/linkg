@@ -21,6 +21,7 @@
 #include "linkg_file.h"
 #include "linkg_json.h"
 #include "linkg_lifecycle.h"
+#include "linkg_network.h"
 #include "linkg_node.h"
 #include "web_internal.h"
 #include "uart_internal.h"
@@ -38,10 +39,39 @@ static int  g_test_restart_failures;
 static uint64_t g_test_now = 1U;
 static int  g_test_restarts = 0;     // 替身生命周期接收到的重载次数
 static linkg_node_info_t g_test_local; // Web策略接口使用的实际运行角色
+static unsigned int g_cellular_network_set_count;
+static unsigned int g_cellular_network_restart_count;
+static linkg_cellular_config_t g_cellular_network_config;
 
 const linkg_node_info_t *linkg_node_get_local(void)
 {
     return &g_test_local;
+}
+
+/**
+ * @brief 记录Web蜂窝配置提交到Network的参数，不启动真实网络。
+ */
+int linkg_network_set_cellular_config(const linkg_cellular_config_t *config)
+{
+    if (config == NULL)
+    {
+        return -EINVAL;
+    }
+
+    g_cellular_network_config = *config;
+    g_cellular_network_set_count++;
+
+    return 0;
+}
+
+/**
+ * @brief 记录Web请求的蜂窝重启，不启动真实网络。
+ */
+int linkg_network_restart_cellular(void)
+{
+    g_cellular_network_restart_count++;
+
+    return 0;
 }
 
 int __real_linkg_file_write_all_atomic(const char *path, const void *data, size_t length, mode_t mode);
@@ -199,6 +229,11 @@ static void fixture(linkg_config_t *config)
     (void)inet_pton(AF_INET, "192.168.1.0", &config->network.ethernet_network);
     config->links.wifi.enabled = true;
     config->links.cellular.enabled = true;
+    memcpy(config->links.cellular.apn, "at.example", sizeof("at.example"));
+    memcpy(config->links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apns[0],
+           "private.apn",
+           sizeof("private.apn"));
+    config->links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apn_count = 1U;
     config->uart.count = 3;
     for (i = 0; i < 3; i++)
     {
@@ -307,6 +342,8 @@ static void test_roundtrip(void)
     linkg_config_t decoded;
     cJSON         *root;
     cJSON         *response;
+    cJSON         *links;
+    cJSON         *cellular;
     char          *text;
 
     fixture(&config);
@@ -319,7 +356,14 @@ static void test_roundtrip(void)
     TEST_CHECK(response != NULL);
     root = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(response, "data"), "config");
     TEST_CHECK(root != NULL);
+    links = cJSON_GetObjectItemCaseSensitive(root, "links");
+    cellular = cJSON_GetObjectItemCaseSensitive(links, "cellular");
+    TEST_CHECK(cellular != NULL);
+    TEST_CHECK(cJSON_GetObjectItemCaseSensitive(cellular, "apn") == NULL);
+    TEST_CHECK(cJSON_GetObjectItemCaseSensitive(cellular, "custom_apns") == NULL);
     TEST_CHECK_EQ(linkg_config_parse_json(root, &decoded), 0);
+    TEST_CHECK(decoded.links.cellular.apn[0] == '\0');
+    TEST_CHECK_EQ(decoded.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apn_count, 0U);
     TEST_CHECK(linkg_uart_config_equal(&config.uart, &decoded.uart));
     TEST_CHECK_EQ(decoded.network.node_id, 20);
     TEST_CHECK(decoded.switch_policy.realtime_protection.enabled);
@@ -332,6 +376,69 @@ static void test_roundtrip(void)
     TEST_CHECK_EQ(decoded.switch_policy.realtime_protection.rtt_threshold_ms, 50U);
     cJSON_Delete(response);
     linkg_json_string_free(text);
+}
+
+/**
+ * @brief 验证Web蜂窝配置不读取、接收或覆盖AT管理的APN。
+ */
+static void test_cellular_web_apn_is_at_managed(void)
+{
+    linkg_config_t config;
+    linkg_config_t current;
+    cJSON         *root;
+    cJSON         *data;
+    cJSON         *cellular;
+    cJSON         *param;
+    char          *response;
+
+    fixture(&config);
+    TEST_CHECK_EQ(linkg_config_replace(&config), 0);
+    TEST_CHECK_EQ(linkg_config_save(&config), 0);
+
+    TEST_CHECK_EQ(_linkg_web_handler_cellular_config_get(NULL, &response), 0);
+    root = cJSON_Parse(response);
+    TEST_CHECK(root != NULL);
+    data = cJSON_GetObjectItemCaseSensitive(root, "data");
+    cellular = cJSON_GetObjectItemCaseSensitive(data, "cellular");
+    TEST_CHECK(cellular != NULL);
+    TEST_CHECK(cJSON_GetObjectItemCaseSensitive(cellular, "apn") == NULL);
+    TEST_CHECK(cJSON_GetObjectItemCaseSensitive(cellular, "custom_apns") == NULL);
+    cJSON_Delete(root);
+    linkg_json_string_free(response);
+
+    param = cJSON_Parse("{\"path_enabled\":false,\"cellular\":{\"enabled\":true,\"network_mode\":\"5g\",\"apn\":\"web-change.apn\",\"custom_apns\":{\"mobile\":[\"web-custom.apn\"],\"unicom\":[],\"telecom\":[],\"broadnet\":[]},\"pin\":\"\"}}");
+    TEST_CHECK(param != NULL);
+
+    g_cellular_network_set_count = 0U;
+    g_cellular_network_restart_count = 0U;
+    TEST_CHECK_EQ(linkg_config_transaction_begin(), 0);
+    TEST_CHECK_EQ(_linkg_web_handler_cellular_config_set(param, &response), 0);
+    linkg_config_transaction_end();
+    TEST_CHECK(strstr(response, "\"code\":\"ok\"") != NULL);
+    linkg_json_string_free(response);
+    cJSON_Delete(param);
+
+    TEST_CHECK_EQ(g_cellular_network_set_count, 1U);
+    TEST_CHECK_EQ(g_cellular_network_restart_count, 1U);
+    TEST_CHECK(strcmp(g_cellular_network_config.apn, config.links.cellular.apn) == 0);
+    TEST_CHECK_EQ(g_cellular_network_config.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apn_count,
+                  config.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apn_count);
+    TEST_CHECK(strcmp(g_cellular_network_config.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apns[0],
+                      config.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apns[0]) == 0);
+
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), 0);
+    TEST_CHECK(current.links.cellular.network_mode == LINKG_CELLULAR_NETWORK_MODE_5G);
+    TEST_CHECK(strcmp(current.links.cellular.apn, config.links.cellular.apn) == 0);
+    TEST_CHECK_EQ(current.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apn_count,
+                  config.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apn_count);
+    TEST_CHECK_EQ(linkg_config_load(), 0);
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), 0);
+    TEST_CHECK(strcmp(current.links.cellular.apn, config.links.cellular.apn) == 0);
+    TEST_CHECK_EQ(current.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apn_count,
+                  config.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apn_count);
+    TEST_CHECK(strcmp(current.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apns[0],
+                      config.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apns[0]) == 0);
+    linkg_config_deinit();
 }
 
 /**
@@ -519,6 +626,10 @@ static void test_commit_and_reload(void)
     TEST_CHECK_EQ(linkg_config_save(&old), 0);
     imported = old;
     imported.network.node_id = 21;
+    memcpy(imported.links.cellular.apn, "web-changed.apn", sizeof("web-changed.apn"));
+    memcpy(imported.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apns[0],
+           "web-custom.apn",
+           sizeof("web-custom.apn"));
     imported.switch_policy.realtime_protection.enabled          = true;
     imported.switch_policy.realtime_protection.rtt_threshold_ms = 80U;
     TEST_CHECK_EQ(linkg_config_to_json(&imported, &root), 0);
@@ -539,6 +650,21 @@ static void test_commit_and_reload(void)
     }
     TEST_CHECK_EQ(_linkg_web_handler_config_import(param, &response), 0);
     TEST_CHECK(strstr(response, "\"restarting\"") != NULL);
+    {
+        cJSON *response_root = cJSON_Parse(response);
+        cJSON *expected_config;
+        cJSON *expected_links;
+        cJSON *expected_cellular;
+
+        TEST_CHECK(response_root != NULL);
+        expected_config = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(response_root, "data"), "expected_config");
+        expected_links = cJSON_GetObjectItemCaseSensitive(expected_config, "links");
+        expected_cellular = cJSON_GetObjectItemCaseSensitive(expected_links, "cellular");
+        TEST_CHECK(expected_cellular != NULL);
+        TEST_CHECK(cJSON_GetObjectItemCaseSensitive(expected_cellular, "apn") == NULL);
+        TEST_CHECK(cJSON_GetObjectItemCaseSensitive(expected_cellular, "custom_apns") == NULL);
+        cJSON_Delete(response_root);
+    }
     linkg_json_string_free(response);
     cJSON_Delete(param);
     TEST_CHECK_EQ(stat(g_test_file, &info), 0);
@@ -557,6 +683,11 @@ static void test_commit_and_reload(void)
     TEST_CHECK_EQ(linkg_config_load(), 0);
     TEST_CHECK_EQ(linkg_config_create_snapshot(&current), 0);
     TEST_CHECK_EQ(current.network.node_id, 21);
+    TEST_CHECK(strcmp(current.links.cellular.apn, old.links.cellular.apn) == 0);
+    TEST_CHECK_EQ(current.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apn_count,
+                  old.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apn_count);
+    TEST_CHECK(strcmp(current.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apns[0],
+                      old.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_MOBILE].apns[0]) == 0);
     TEST_CHECK(current.switch_policy.realtime_protection.enabled);
     TEST_CHECK_EQ(current.switch_policy.realtime_protection.rtt_threshold_ms, 80U);
     TEST_CHECK(linkg_uart_config_equal(&imported.uart, &current.uart));
@@ -768,6 +899,7 @@ int main(int argc, char **argv)
     }
     TEST_RUN(test_load_recovery);
     TEST_RUN(test_roundtrip);
+    TEST_RUN(test_cellular_web_apn_is_at_managed);
     TEST_RUN(test_switch_policy_web);
     TEST_RUN(test_invalid_import);
     TEST_RUN(test_commit_and_reload);
