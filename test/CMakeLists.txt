@@ -260,3 +260,14 @@ target_include_directories(test_at_apn PRIVATE
     "${LINKG_ROOT}/include/linkg/service/network"
     "${LINKG_ROOT}/infra/config"
 )
+
+add_linkg_logic_test(test_cellular_apn_select unit/test_cellular_apn_select.c)
+target_include_directories(test_cellular_apn_select PRIVATE
+    "${LINKG_ROOT}/modules/cellular"
+    "${LINKG_ROOT}/modules/cellular/control"
+    "${LINKG_ROOT}/modules/cellular/fsm"
+    "${LINKG_ROOT}/platform/cellular/at"
+    "${LINKG_ROOT}/platform/cellular/rg255"
+)
+target_compile_options(test_cellular_apn_select PRIVATE -ffunction-sections -fdata-sections)
+target_link_options(test_cellular_apn_select PRIVATE -Wl,--gc-sections)

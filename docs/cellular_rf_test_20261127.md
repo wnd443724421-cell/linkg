@@ -60,6 +60,6 @@ NR 平台编码器同时拒绝 40 / 80 / 100 MHz。
 
 参考资料
 
-- https://www.quectel.com/blog/document/5g-redcap-rg255aa-series/
-- https://www.etsi.org/deliver/etsi_ts/136100_136199/136101/15.22.00_60/ts_136101v152200p.pdf
-- https://www.etsi.org/deliver/etsi_ts/138100_138199/13810101/17.11.00_60/ts_13810101v171100p.pdf
+- [Quectel RG255AA 系列规格](https://www.quectel.com/blog/document/5g-redcap-rg255aa-series/)
+- [ETSI TS 36.101 V15.22.0](https://www.etsi.org/deliver/etsi_ts/136100_136199/136101/15.22.00_60/ts_136101v152200p.pdf)
+- [ETSI TS 38.101-1 V17.11.0](https://www.etsi.org/deliver/etsi_ts/138100_138199/13810101/17.11.00_60/ts_13810101v171100p.pdf)
