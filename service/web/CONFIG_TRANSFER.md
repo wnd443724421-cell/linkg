@@ -33,11 +33,11 @@ CGI 与 Web 控制服务的 JSON 请求上限同步为 128 KiB。文件经过 JS
 
 原子写失败时尝试恢复之前的完整配置；恢复失败明确返回持久化状态无法确认，不伪报成功。网络地址改变或重连超时不等于导入失败，页面显示目标地址并要求检查设备后再操作。
 
-备份包含 Wi-Fi 密码、SIM PIN 等敏感字段，浏览器不将备份内容写入 localStorage/sessionStorage。蜂窝 APN 与运营商自定义 APN 列表由 AT 指令管理：导出时不包含 `links.cellular.apn` 和 `links.cellular.custom_apns`；导入时即使备份携带这两个字段也会忽略，并保留设备当前的 AT 配置。需要修改 APN 时使用 `AT+APN` 的 SET/ADD 子命令，然后按需执行 `AT+CELLULAR=RESTART`。当前全局配置可能包含已保存、等待服务重载的设置，导出不采集驱动运行统计或出厂身份信息。
+备份包含 Wi-Fi 密码、SIM PIN 等敏感字段，浏览器不将备份内容写入 localStorage/sessionStorage。当前全局配置可能包含已保存、等待服务重载的设置，导出不采集驱动运行统计或出厂身份信息。
 
 ## 验证
 
-`test_config_transfer` 在临时目录使用真实文件原子写实现，覆盖三路串口共 48 条规则与 SBUS 往返、蜂窝Web配置忽略APN且保留AT配置、配置备份不导出APN、配置导入不覆盖APN、损坏 JSON、重复键、确认和实例保护、写前与替换后失败恢复、文件权限、提交后防覆盖、应答失败后重载及重新加载结果。
+`test_config_transfer` 在临时目录使用真实文件原子写实现，覆盖三路串口共 48 条规则与 SBUS 往返、损坏 JSON、重复键、确认和实例保护、写前与替换后失败恢复、文件权限、提交后防覆盖、应答失败后重载及重新加载结果。
 
 ```bash
 cmake -S test -B build/config-transfer-tests -DLINKG_TEST_SANITIZERS=ON

@@ -66,13 +66,14 @@ static bool _linkg_web_cellular_config_equal(const linkg_config_t *left, const l
 
     return left_cellular->enabled == right_cellular->enabled &&
            left_cellular->network_mode == right_cellular->network_mode &&
+           strcmp(left_cellular->apn, right_cellular->apn) == 0 &&
            strcmp(left_cellular->pin, right_cellular->pin) == 0;
 }
 
 /**
  * @brief 判断蜂窝配置修改是否需要重启网络。
  *
- * 模块、Path、网络模式或PIN配置变化时需要重启蜂窝网络。
+ * 模块、Path、网络模式、APN或PIN配置变化时需要重启蜂窝网络。
  */
 static bool _linkg_web_cellular_requires_restart(const linkg_config_t *left, const linkg_config_t *right)
 {
@@ -85,6 +86,7 @@ static bool _linkg_web_cellular_requires_restart(const linkg_config_t *left, con
     return left->paths.cellular.enabled != right->paths.cellular.enabled ||
            a->enabled != b->enabled ||
            a->network_mode != b->network_mode ||
+           strcmp(a->apn, b->apn) != 0 ||
            strcmp(a->pin, b->pin) != 0;
 }
 
@@ -150,57 +152,6 @@ static const char *_linkg_web_cellular_network_mode_string(linkg_cellular_networ
     }
 
     return "unknown";
-}
-
-/**
- * @brief 构造Web可管理的蜂窝网络配置JSON。
- */
-static int _linkg_web_cellular_config_to_json(cJSON *parent, const linkg_cellular_config_t *config)
-{
-    const char *network_mode;
-    cJSON      *object;
-    int         ret;
-
-    if (parent == NULL || config == NULL)
-    {
-        return -EINVAL;
-    }
-
-    network_mode = _linkg_web_cellular_network_mode_string(config->network_mode);
-    if (network_mode == NULL || strcmp(network_mode, "unknown") == 0)
-    {
-        return -EINVAL;
-    }
-
-    object = cJSON_CreateObject();
-    if (object == NULL)
-    {
-        return -ENOMEM;
-    }
-
-    ret = linkg_json_add_bool(object, "enabled", config->enabled);
-    if (ret == LINKG_JSON_OK)
-    {
-        ret = linkg_json_add_string(object, "network_mode", network_mode);
-    }
-    if (ret == LINKG_JSON_OK)
-    {
-        ret = linkg_json_add_string(object, "pin", config->pin);
-    }
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(object);
-        return _linkg_web_cellular_json_error(ret);
-    }
-
-    ret = linkg_json_add_object(parent, "cellular", object);
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(object);
-        return _linkg_web_cellular_json_error(ret);
-    }
-
-    return 0;
 }
 
 /**
@@ -925,6 +876,7 @@ int _linkg_web_handler_cellular_config_get(const cJSON *param, char **response)
 {
     linkg_config_t config;
     cJSON         *data;
+    cJSON         *cellular;
     int            ret;
 
     (void)param;
@@ -954,12 +906,22 @@ int _linkg_web_handler_cellular_config_get(const cJSON *param, char **response)
         goto error;
     }
 
-    ret = _linkg_web_cellular_config_to_json(data, &config.links.cellular);
+    ret = linkg_cellular_config_to_json(data, "cellular", &config.links.cellular);
     if (ret != 0)
     {
         cJSON_Delete(data);
         return _linkg_web_response_error(LINKG_WEB_CMD_CELLULAR_CONFIG_GET, "构造蜂窝网络配置失败", response);
     }
+
+    cellular = cJSON_GetObjectItemCaseSensitive(data, "cellular");
+    if (!cJSON_IsObject(cellular))
+    {
+        cJSON_Delete(data);
+        return _linkg_web_response_error(LINKG_WEB_CMD_CELLULAR_CONFIG_GET, "构造蜂窝网络配置失败", response);
+    }
+
+    cJSON_DeleteItemFromObjectCaseSensitive(cellular, "apn");
+    cJSON_DeleteItemFromObjectCaseSensitive(cellular, "custom_apns");
 
     return _linkg_web_response_success(LINKG_WEB_CMD_CELLULAR_CONFIG_GET, data, NULL, response);
 
@@ -974,17 +936,16 @@ error:
  */
 int _linkg_web_handler_cellular_config_set(const cJSON *param, char **response)
 {
-    linkg_config_t             old_config;
-    linkg_config_t             new_config;
-    const cJSON               *cellular;
-    linkg_cellular_config_t    web_cellular;
-    cJSON                     *cellular_copy;
-    const char                *error_message;
-    cJSON                     *data;
-    bool                       restart_network;
-    bool                       restore_network;
-    int                        restore_ret;
-    int                        ret;
+    linkg_config_t old_config;
+    linkg_config_t new_config;
+    const cJSON   *cellular;
+    cJSON         *cellular_copy;
+    const char    *error_message;
+    cJSON         *data;
+    bool           restart_network;
+    bool           restore_network;
+    int            restore_ret;
+    int            ret;
 
     if (param == NULL || response == NULL)
     {
@@ -1023,27 +984,20 @@ int _linkg_web_handler_cellular_config_set(const cJSON *param, char **response)
     cJSON_DeleteItemFromObjectCaseSensitive(cellular_copy, "apn");
     cJSON_DeleteItemFromObjectCaseSensitive(cellular_copy, "custom_apns");
 
-    ret = linkg_cellular_config_parse(cellular_copy, &web_cellular);
+    ret = linkg_cellular_config_parse(cellular_copy, &new_config.links.cellular);
     cJSON_Delete(cellular_copy);
     if (ret != 0)
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_CELLULAR_CONFIG_SET, "蜂窝网络配置校验失败", response);
     }
 
-    memcpy(web_cellular.apn,
+    // Web仅更新蜂窝网络参数，APN及运营商自定义列表保留AT当前配置。
+    memcpy(new_config.links.cellular.apn,
            old_config.links.cellular.apn,
-           sizeof(web_cellular.apn));
-    memcpy(web_cellular.custom_apns,
+           sizeof(new_config.links.cellular.apn));
+    memcpy(new_config.links.cellular.custom_apns,
            old_config.links.cellular.custom_apns,
-           sizeof(web_cellular.custom_apns));
-
-    ret = linkg_cellular_config_validate(&web_cellular);
-    if (ret != 0)
-    {
-        return _linkg_web_response_error(LINKG_WEB_CMD_CELLULAR_CONFIG_SET, "蜂窝网络配置校验失败", response);
-    }
-
-    new_config.links.cellular = web_cellular;
+           sizeof(new_config.links.cellular.custom_apns));
 
     if (new_config.paths.cellular.enabled && !new_config.links.cellular.enabled)
     {
