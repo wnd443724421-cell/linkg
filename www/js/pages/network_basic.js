@@ -67,35 +67,25 @@
         validatePrivateNetwork(virtual);
         return {node_id: Number(node), virtual_network: virtual.join(".")};
     }
+    function readIndependentNetwork()
+    {
+        const ethernet = [1, 2, 3].map(function (n) { return octet(field("EthernetOctet" + n).value); }).concat([0]);
+        validatePrivateNetwork(ethernet);
+        return ethernet.join(".");
+    }
     function readForm()
     {
         const config = readVirtualForm();
-        const virtual = ipv4(config.virtual_network);
-        const ethernet = [1, 2, 3].map(function (n) { return octet(field("EthernetOctet" + n).value); }).concat([0]);
-        validatePrivateNetwork(ethernet);
-        config.ethernet_network = ethernet.join(".");
+        const direct = field("DirectMode").checked;
+        config.ethernet_network = direct ? localVirtualNetwork(config) : readIndependentNetwork();
         config.direct_snat_enabled = field("DirectSnatEnabled").checked;
         config.dhcp = {enabled: field("DhcpEnabled").checked, default_gateway: field("DefaultGateway").checked};
-        const localNetwork = localVirtualNetwork(config);
-        if (virtual[0] === ethernet[0] && virtual[1] === ethernet[1] && config.ethernet_network !== localNetwork)
+        if (!direct && config.ethernet_network.split(".").slice(0, 2).join(".") ===
+            config.virtual_network.split(".").slice(0, 2).join("."))
         {
-            throw new Error("使用直连模式时，本地接入网段必须为本节点的组网子网 " + localNetwork + "/24；其他重叠网段不可用");
+            throw new Error("独立局域网的本地接入网段不能与组网网段重叠，请修改网段或选择组网地址模式。");
         }
         return config;
-    }
-    function fillDirectNetwork()
-    {
-        if (busy || !connected) { return; }
-        try
-        {
-            const network = localVirtualNetwork(readVirtualForm());
-            network.split(".").slice(0, 3).forEach(function (part, index) {
-                field("EthernetOctet" + (index + 1)).value = part;
-            });
-            controls();
-            status("已填入直连网段 " + network + "/24，保存配置并重启 LinkG 服务后生效。");
-        }
-        catch (error) { status(error.message, true); }
     }
     function bindOctetNavigation()
     {
@@ -172,16 +162,25 @@
     }
     function writeForm(config)
     {
+        const direct = config.ethernet_network === localVirtualNetwork(config);
+        const virtual = config.virtual_network.split(".");
+        // 加载已保存的组网地址配置时，为切回独立局域网提供初始网段；同网段冲突时留空。
+        const independent = direct ?
+            (virtual[0] === "192" && virtual[1] === "168" ? ["", "", ""] : ["192", "168", "1"]) :
+            config.ethernet_network.split(".").slice(0, 3);
         field("NodeId").value = config.node_id;
-        ["Virtual", "Ethernet"].forEach(function (kind) {
-            const parts = config[kind === "Virtual" ? "virtual_network" : "ethernet_network"].split(".");
-            parts.slice(0, kind === "Virtual" ? 2 : 3).forEach(function (part, index) {
-                field(kind + "Octet" + (index + 1)).value = part;
-            });
+        virtual.slice(0, 2).forEach(function (part, index) {
+            field("VirtualOctet" + (index + 1)).value = part;
         });
+        independent.forEach(function (part, index) {
+            field("EthernetOctet" + (index + 1)).value = part;
+        });
+        field("IndependentMode").checked = !direct;
+        field("DirectMode").checked = direct;
         field("DhcpEnabled").checked = config.dhcp.enabled;
         field("DefaultGateway").checked = config.dhcp.default_gateway;
         field("DirectSnatEnabled").checked = config.direct_snat_enabled;
+        field("DirectSnatDisabled").checked = !config.direct_snat_enabled;
     }
     function dirty()
     {
@@ -203,9 +202,31 @@
             text("SubnetExample" + node, prefix === null ? "—" : prefix + "." + node + ".0/24");
         });
     }
+    function renderAddressPreview()
+    {
+        const direct = field("DirectMode").checked;
+        let virtual = null;
+        let ethernet = null;
+        try { virtual = localVirtualNetwork(readVirtualForm()); } catch (error) { /* 组网配置尚未输入完整。 */ }
+        if (direct) { ethernet = virtual; }
+        else
+        {
+            try { ethernet = readIndependentNetwork(); } catch (error) { /* 本地网段尚未输入完整。 */ }
+        }
+        function address(network) { return network === null ? "—" : network.slice(0, -1) + "1"; }
+        text("LocalVirtualSubnet", virtual === null ? "—" : virtual + "/24");
+        text("LocalVirtualIp", address(virtual));
+        text("AutomaticSubnet", virtual === null ? "—" : virtual + "/24");
+        text("PreviewEthernetIp", address(ethernet));
+        text("EthernetTag", direct ? "跟随组网" : "本机独立");
+        field("IndependentFields").hidden = direct;
+        field("AutomaticFields").hidden = !direct;
+        field("RemoteAccess").hidden = !direct;
+    }
     function controls()
     {
         renderSubnetExamples();
+        renderAddressPreview();
         let valid = true;
         try { readForm(); } catch (error) { valid = false; }
         root.querySelectorAll("#networkBasicConfig input").forEach(function (input) {
@@ -213,27 +234,12 @@
         });
         // disabled只影响交互，不清除默认网关的原布尔值。
         field("DefaultGateway").disabled = busy || !connected || !field("DhcpEnabled").checked;
-        let directMode = false;
-        try
-        {
-            const current = readForm();
-            directMode = current.ethernet_network === localVirtualNetwork(current);
-        }
-        catch (error) { /* 网段尚未输入完整。 */ }
+        const directMode = field("DirectMode").checked;
+        [1, 2, 3].forEach(function (n) {
+            field("EthernetOctet" + n).disabled = busy || !connected || directMode;
+        });
         field("DirectSnatEnabled").disabled = busy || !connected || !directMode;
-        text("DirectSnatHint", !valid ? "仅在直连模式下生效。" :
-            directMode ? "仅在直连模式下生效，修改后需重启 LinkG 服务。" :
-                "当前配置为 NAT 模式，此功能不生效。");
-        const directButton = field("UseDirectButton");
-        if (directButton)
-        {
-            let directNetwork = null;
-            try { directNetwork = localVirtualNetwork(readVirtualForm()); } catch (error) { /* 表单尚未填完整。 */ }
-            const ethernet = [1, 2, 3].map(function (n) { return field("EthernetOctet" + n).value; }).concat("0").join(".");
-            const alreadyDirect = directNetwork === ethernet;
-            directButton.disabled = busy || !connected || !directNetwork || alreadyDirect;
-            directButton.textContent = alreadyDirect ? "已是直连网段" : "设为直连网段";
-        }
+        field("DirectSnatDisabled").disabled = busy || !connected || !directMode;
         field("SaveButton").disabled = busy || !connected || !valid || !dirty();
         field("ResetButton").disabled = busy || !data || !dirty();
         field("RestartButton").hidden = !data || (!data.pending_restart && data.runtime_confirmed);
@@ -269,7 +275,7 @@
         text("CurrentEthernet", data.running.ethernet_ip);
         const direct = data.running.ethernet_network === localVirtualNetwork(data.running);
         text("RuntimeNote", data.runtime_confirmed ? "当前运行配置 · " + (direct ?
-            "直连模式 · SNAT " + (data.running.direct_snat_enabled ? "开启" : "关闭") : "NAT 模式") :
+            "组网地址模式 · " + (data.running.direct_snat_enabled ? "兼容访问" : "真实地址") : "独立局域网模式") :
             "运行状态无法确认，请检查设备");
         text("SavedNote", !data.persistence_confirmed ? "持久配置状态无法确认，请重新保存" :
             data.pending_restart ? "已保存 · 尚待重启生效" : "已保存配置与运行配置一致");
@@ -327,12 +333,12 @@
         {
             notices.push("本地接入网段即将改变。LinkG 服务重启后，请让客户端重新获取 IP；静态 IP 用户需同步修改客户端地址，并通过新的本机接入 IP 访问管理页面。静态 IP 不会因拔插网线自动改变。");
         }
-        if (before.node_id !== after.node_id) { notices.push("节点 ID 将在服务重启后生效，客户端通常无需重新获取 IP。"); }
+        if (before.node_id !== after.node_id) { notices.push("节点 ID 将在服务重启后生效。"); }
         if (before.virtual_network !== after.virtual_network) { notices.push("组网网段改变后，请更新客户端路由；静态用户需重新添加手工路由。"); }
         if (before.direct_snat_enabled !== after.direct_snat_enabled)
         {
-            notices.push(after.direct_snat_enabled ? "直连 SNAT 开启后需重启 LinkG 服务。" :
-                "直连 SNAT 关闭后需重启 LinkG 服务，且本地设备必须配置正确的回程路由。");
+            notices.push(after.direct_snat_enabled ? "兼容访问模式需重启 LinkG 服务后生效。" :
+                "真实地址模式需重启 LinkG 服务后生效，且本地设备必须具备正确的回程路由。");
         }
         if (before.dhcp.enabled !== after.dhcp.enabled)
         {
@@ -693,8 +699,6 @@
             connected = false;
             field("ReloadButton").addEventListener("click", load);
             field("SaveButton").addEventListener("click", save);
-            const directButton = field("UseDirectButton");
-            if (directButton) { directButton.addEventListener("click", fillDirectNetwork); }
             field("RestartButton").addEventListener("click", restart);
             field("ResetButton").addEventListener("click", function () { writeForm(data.saved); controls(); status("已还原为最近保存的配置。"); });
             bindOctetNavigation();
