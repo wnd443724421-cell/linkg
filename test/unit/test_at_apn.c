@@ -448,6 +448,9 @@ static void test_command_test_forms(void)
 
 /****************************** 测试入口 ******************************/
 
+/**
+ * @brief 执行AT APN及Cellular重启指令测试。
+ */
 int main(void)
 {
     TEST_RUN(test_apn_configuration_flow);
