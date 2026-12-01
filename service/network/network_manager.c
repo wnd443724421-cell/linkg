@@ -24,6 +24,7 @@
 #include "linkg_discovery.h"
 #include "linkg_network_task.h"
 #include "linkg_rf_test.h"
+#include "rg255_at_device.h"
 
 /****************************** 模块常量 ******************************/
 
@@ -85,6 +86,38 @@ typedef struct
 static linkg_network_manager_context_t g_network_manager;
 
 /****************************** 内部辅助 ******************************/
+
+/**
+ * @brief 一轮AT等待超时后不保留串口资源，设备重新出现时才重新给予启动机会。
+ */
+static bool _linkg_network_cellular_device_returned(void)
+{
+    linkg_network_worker_t *worker = &g_network.cellular_worker;
+    char                   device[64];
+    int                    start_error;
+
+    if (!worker->start_attempted || linkg_thread_is_started(&worker->thread))
+    {
+        return false;
+    }
+
+    pthread_mutex_lock(&g_network.lock);
+    start_error = worker->start_result;
+    pthread_mutex_unlock(&g_network.lock);
+    if (start_error != -ENODEV && start_error != -ENOENT &&
+        start_error != -ENODATA && start_error != -ENOTUNIQ && start_error != -ETIMEDOUT)
+    {
+        return false;
+    }
+
+    if (rg255_at_device_find(device, sizeof(device)) != 0)
+    {
+        return false;
+    }
+
+    LINKG_LOG_INFO("CELLULAR: AT interface returned, device=%s", device);
+    return true;
+}
 
 /**
  * @brief 将Cellular Discovery同步到links.cellular.enabled目标状态。
@@ -372,7 +405,14 @@ finish:
      */
     pthread_mutex_lock(&g_network.lock);
 
+    worker->start_result = start_error;
     worker->stop_result = cleanup_error;
+    // 旧蜂窝资源已回收后，由Manager重建Owner并重新识别AT节点。
+    if (worker == &g_network.cellular_worker && run_error == -ENODEV &&
+        cleanup_error == 0 && linkg_thread_is_running(thread))
+    {
+        g_network_manager.cellular_restart_requested = true;
+    }
 
     pthread_mutex_unlock(&g_network.lock);
 
@@ -844,7 +884,7 @@ static void _linkg_network_cell_task_finish(int task_error, int restore_error)
 /**
  * @brief 推进停止、独占操作和恢复；耗时操作仅由独立任务线程执行。
  */
-static void _linkg_network_manager_process_cell_task(void)
+static void _linkg_network_manager_process_cell_task(bool restart)
 {
     linkg_network_worker_t     *worker;
     linkg_network_task_phase_t  phase;
@@ -977,19 +1017,38 @@ static void _linkg_network_manager_process_cell_task(void)
             _linkg_network_cell_task_finish(task_error, 0);
             return;
         }
-        (void)_linkg_network_manager_process_worker(worker, true, false, LINKG_LINK_ACCESS_CELLULAR);
+        if (!_linkg_network_manager_process_worker(worker, true, restart, LINKG_LINK_ACCESS_CELLULAR))
+        {
+            pthread_mutex_lock(&g_network.lock);
+            g_network_manager.cellular_restart_requested = restart;
+            pthread_mutex_unlock(&g_network.lock);
+            return;
+        }
         pthread_mutex_lock(&g_network.lock);
         restored = worker->start_succeeded;
         pthread_mutex_unlock(&g_network.lock);
+        ret = linkg_rf_test_restore_ready();
         if (restored && linkg_thread_is_running(&worker->thread))
         {
             _linkg_network_manager_sync_cellular_discovery(true);
-            LINKG_LOG_INFO("RF-TEST: Cellular Owner restarted");
-            _linkg_network_cell_task_finish(task_error, 0);
+            if (ret == 0)
+            {
+                LINKG_LOG_INFO("RF-TEST: Cellular network readiness verified");
+                _linkg_network_cell_task_finish(task_error, 0);
+            }
+            else if (ret != -EINPROGRESS)
+            {
+                _linkg_network_cell_task_finish(task_error, ret);
+            }
         }
         else if (worker->start_attempted && !linkg_thread_is_started(&worker->thread))
         {
-            _linkg_network_cell_task_finish(task_error, worker->stop_result != 0 ? worker->stop_result : -EIO);
+            ret = worker->start_result != 0 ? worker->start_result : worker->stop_result;
+            _linkg_network_cell_task_finish(task_error, ret != 0 ? ret : -EIO);
+        }
+        else if (ret != -EINPROGRESS && ret != 0)
+        {
+            _linkg_network_cell_task_finish(task_error, ret);
         }
     }
 }
@@ -1206,10 +1265,16 @@ static void _linkg_network_manager_thread(linkg_thread_t *thread, void *user_dat
             break;
         }
 
+        if (!cell_task_active && !cell_recovering && !cell_task_fault &&
+            cellular_enabled && !cellular_restart)
+        {
+            cellular_restart = _linkg_network_cellular_device_returned();
+        }
+
         processed = true;
         if (cell_task_active)
         {
-            _linkg_network_manager_process_cell_task();
+            _linkg_network_manager_process_cell_task(cellular_restart);
         }
         else if (cell_recovering)
         {

@@ -29,11 +29,12 @@
 
 typedef struct
 {
-    const char        *name;              // 运营商名称
-    const char *const *imsi_prefixes;     // SIM归属运营商IMSI前缀表
-    size_t             imsi_prefix_count; // IMSI前缀数量
-    const char *const *apns;              // 允许使用的数据APN，第一个是默认APN
-    size_t             apn_count;         // 允许使用的APN数量
+    const char                *name;              // 运营商名称
+    linkg_cellular_operator_t  operator_id;       // 对应动态APN列表索引
+    const char *const         *imsi_prefixes;     // SIM归属运营商IMSI前缀表
+    size_t                     imsi_prefix_count; // IMSI前缀数量
+    const char *const         *apns;              // 固件默认APN列表
+    size_t                     apn_count;         // 默认APN数量
 } cellular_fsm_pdp_operator_t;
 
 static const char *const g_cellular_fsm_mobile_apns[] =
@@ -80,6 +81,7 @@ static const cellular_fsm_pdp_operator_t g_cellular_fsm_pdp_operators[] =
 {
     {
         .name              = "mobile",
+        .operator_id       = LINKG_CELLULAR_OPERATOR_MOBILE,
         .imsi_prefixes     = g_cellular_fsm_mobile_imsi_prefixes,
         .imsi_prefix_count = sizeof(g_cellular_fsm_mobile_imsi_prefixes) / sizeof(g_cellular_fsm_mobile_imsi_prefixes[0]),
         .apns              = g_cellular_fsm_mobile_apns,
@@ -87,6 +89,7 @@ static const cellular_fsm_pdp_operator_t g_cellular_fsm_pdp_operators[] =
     },
     {
         .name              = "unicom",
+        .operator_id       = LINKG_CELLULAR_OPERATOR_UNICOM,
         .imsi_prefixes     = g_cellular_fsm_unicom_imsi_prefixes,
         .imsi_prefix_count = sizeof(g_cellular_fsm_unicom_imsi_prefixes) / sizeof(g_cellular_fsm_unicom_imsi_prefixes[0]),
         .apns              = g_cellular_fsm_unicom_apns,
@@ -94,6 +97,7 @@ static const cellular_fsm_pdp_operator_t g_cellular_fsm_pdp_operators[] =
     },
     {
         .name              = "telecom",
+        .operator_id       = LINKG_CELLULAR_OPERATOR_TELECOM,
         .imsi_prefixes     = g_cellular_fsm_telecom_imsi_prefixes,
         .imsi_prefix_count = sizeof(g_cellular_fsm_telecom_imsi_prefixes) / sizeof(g_cellular_fsm_telecom_imsi_prefixes[0]),
         .apns              = g_cellular_fsm_telecom_apns,
@@ -101,6 +105,7 @@ static const cellular_fsm_pdp_operator_t g_cellular_fsm_pdp_operators[] =
     },
     {
         .name              = "broadnet",
+        .operator_id       = LINKG_CELLULAR_OPERATOR_BROADNET,
         .imsi_prefixes     = g_cellular_fsm_broadnet_imsi_prefixes,
         .imsi_prefix_count = sizeof(g_cellular_fsm_broadnet_imsi_prefixes) / sizeof(g_cellular_fsm_broadnet_imsi_prefixes[0]),
         .apns              = g_cellular_fsm_broadnet_apns,
@@ -116,6 +121,62 @@ static const cellular_fsm_pdp_operator_t g_cellular_fsm_pdp_operators[] =
 static bool _cellular_fsm_apn_equal(const char *left, const char *right)
 {
     return left != NULL && right != NULL && strcasecmp(left, right) == 0;
+}
+
+/**
+ * @brief 在指定运营商的默认及自定义APN列表中查找APN。
+ *
+ * @note 返回的字符串指针由固件静态数组或配置结构持有，调用方不得释放。
+ */
+static const char *_cellular_fsm_find_operator_apn(const linkg_cellular_config_t *config, const cellular_fsm_pdp_operator_t *operator_info, const char *apn)
+{
+    const linkg_cellular_custom_apn_list_t *custom_apn_list;
+    size_t apn_index;
+
+    if (config == NULL || operator_info == NULL || apn == NULL || apn[0] == '\0')
+    {
+        return NULL;
+    }
+
+    /* 优先查找固件内置APN。 */
+    for (apn_index = 0U; apn_index < operator_info->apn_count; apn_index++)
+    {
+        if (_cellular_fsm_apn_equal(apn, operator_info->apns[apn_index]))
+        {
+            return operator_info->apns[apn_index];
+        }
+    }
+
+    /* 检查运营商动态APN索引。 */
+    if ((size_t)operator_info->operator_id >= (size_t)LINKG_CELLULAR_OPERATOR_COUNT)
+    {
+        return NULL;
+    }
+
+    custom_apn_list = &config->custom_apns[operator_info->operator_id];
+
+    if ((size_t)custom_apn_list->apn_count > (size_t)LINKG_CELLULAR_CUSTOM_APN_COUNT_MAX)
+    {
+        return NULL;
+    }
+
+    /* 查找用户添加的自定义APN。 */
+    for (apn_index = 0U; apn_index < (size_t)custom_apn_list->apn_count; apn_index++)
+    {
+        if (memchr(custom_apn_list->apns[apn_index],
+                   '\0',
+                   sizeof(custom_apn_list->apns[apn_index])) == NULL)
+        {
+            continue;
+        }
+
+        if (_cellular_fsm_apn_equal(apn, custom_apn_list->apns[apn_index]))
+        {
+            return custom_apn_list->apns[apn_index];
+        }
+    }
+
+    return NULL;
 }
 
 /**
@@ -146,17 +207,17 @@ static bool _cellular_fsm_imsi_matches_operator(const char *imsi, const cellular
 /**
  * @brief 依据SIM归属运营商选择明确允许的目标APN。
  *
- * @note configured_apn不在该运营商白名单时回退默认APN；无法识别运营商时不猜测。
+ * @note configured APN不在该运营商白名单时回退默认APN；无法识别运营商时不猜测。
  */
-static int _cellular_fsm_select_effective_apn(at_channel_t *channel, const char *configured_apn, const char **effective_apn, const char **operator_name)
+static int _cellular_fsm_select_effective_apn(at_channel_t *channel, const linkg_cellular_config_t *config, const char **effective_apn, const char **operator_name)
 {
     char imsi[RG255_IMSI_BUFFER_SIZE];
     const cellular_fsm_pdp_operator_t *operator_info;
+    const char *matched_apn;
     size_t operator_index;
-    size_t apn_index;
-    int    ret;
+    int ret;
 
-    if (channel == NULL || configured_apn == NULL || effective_apn == NULL || operator_name == NULL)
+    if (channel == NULL || config == NULL || effective_apn == NULL || operator_name == NULL)
     {
         return -EINVAL;
     }
@@ -176,9 +237,12 @@ static int _cellular_fsm_select_effective_apn(at_channel_t *channel, const char 
         return -EBADMSG;
     }
 
-    for (operator_index = 0U; operator_index < sizeof(g_cellular_fsm_pdp_operators) / sizeof(g_cellular_fsm_pdp_operators[0]); operator_index++)
+    for (operator_index = 0U;
+         operator_index < sizeof(g_cellular_fsm_pdp_operators) / sizeof(g_cellular_fsm_pdp_operators[0]);
+         operator_index++)
     {
         operator_info = &g_cellular_fsm_pdp_operators[operator_index];
+
         if (!_cellular_fsm_imsi_matches_operator(imsi, operator_info))
         {
             continue;
@@ -187,21 +251,25 @@ static int _cellular_fsm_select_effective_apn(at_channel_t *channel, const char 
         *operator_name = operator_info->name;
         *effective_apn = operator_info->apns[0];
 
-        if (configured_apn[0] == '\0')
+        /* 用户未指定APN，使用运营商默认APN。 */
+        if (config->apn[0] == '\0')
         {
             return 0;
         }
 
-        for (apn_index = 0U; apn_index < operator_info->apn_count; apn_index++)
+        /* 在当前运营商的完整允许列表中查找用户指定APN。 */
+        matched_apn = _cellular_fsm_find_operator_apn(config, operator_info, config->apn);
+        if (matched_apn != NULL)
         {
-            if (_cellular_fsm_apn_equal(configured_apn, operator_info->apns[apn_index]))
-            {
-                *effective_apn = operator_info->apns[apn_index];
-                return 0;
-            }
+            *effective_apn = matched_apn;
+            return 0;
         }
 
-        CELLULAR_WARN("configured APN not allowed for SIM operator, operator=%s, apn=%s, fallback=%s", operator_info->name, configured_apn, operator_info->apns[0]);
+        CELLULAR_WARN("configured APN not allowed for SIM operator, operator=%s, apn=%s, fallback=%s",
+                      operator_info->name,
+                      config->apn,
+                      operator_info->apns[0]);
+
         return 0;
     }
 
@@ -249,26 +317,25 @@ static int _cellular_fsm_check_pdp_context(const rg255_pdp_config_t *configs, si
 /**
  * @brief 判断APN是否属于LinkG已支持的普通用户数据APN。
  */
-static bool _cellular_fsm_pdp_managed_apn(const char *apn)
+static bool _cellular_fsm_pdp_managed_apn(const linkg_cellular_config_t *config, const char *apn)
 {
     const cellular_fsm_pdp_operator_t *operator_info;
     size_t operator_index;
-    size_t apn_index;
 
-    if (apn == NULL || apn[0] == '\0')
+    if (config == NULL || apn == NULL || apn[0] == '\0')
     {
         return false;
     }
 
-    for (operator_index = 0U; operator_index < sizeof(g_cellular_fsm_pdp_operators) / sizeof(g_cellular_fsm_pdp_operators[0]); operator_index++)
+    for (operator_index = 0U;
+         operator_index < sizeof(g_cellular_fsm_pdp_operators) / sizeof(g_cellular_fsm_pdp_operators[0]);
+         operator_index++)
     {
         operator_info = &g_cellular_fsm_pdp_operators[operator_index];
-        for (apn_index = 0U; apn_index < operator_info->apn_count; apn_index++)
+
+        if (_cellular_fsm_find_operator_apn(config, operator_info, apn) != NULL)
         {
-            if (_cellular_fsm_apn_equal(apn, operator_info->apns[apn_index]))
-            {
-                return true;
-            }
+            return true;
         }
     }
 
@@ -280,12 +347,12 @@ static bool _cellular_fsm_pdp_managed_apn(const char *apn)
  *
  * @note 旧CID允许IP、IPV6或IPV4V6，但必须属于已知数据APN；未知PDP类型仍禁止接管。
  */
-static int _cellular_fsm_pdp_check_managed_context(const rg255_pdp_config_t *configs, size_t count, uint8_t cid)
+static int _cellular_fsm_pdp_check_managed_context(const linkg_cellular_config_t *config, const rg255_pdp_config_t *configs, size_t count, uint8_t cid)
 {
     const rg255_pdp_config_t *context;
     size_t index;
 
-    if (configs == NULL || cid < RG255_PDP_CONTEXT_ID_MIN || cid > RG255_PDP_CONTEXT_ID_MAX || count > RG255_PDP_CONTEXT_MAX)
+    if (config == NULL || configs == NULL || cid < RG255_PDP_CONTEXT_ID_MIN || cid > RG255_PDP_CONTEXT_ID_MAX || count > RG255_PDP_CONTEXT_MAX)
     {
         return -EINVAL;
     }
@@ -321,7 +388,7 @@ static int _cellular_fsm_pdp_check_managed_context(const rg255_pdp_config_t *con
         return 0;
     }
 
-    if (!_cellular_fsm_pdp_managed_apn(context->apn) ||
+    if (!_cellular_fsm_pdp_managed_apn(config, context->apn) ||
         (cid != CELLULAR_FSM_PDP_DATA_CID && context->pdp_type == RG255_PDP_TYPE_UNKNOWN))
     {
         return -EPERM;
@@ -374,7 +441,7 @@ static int _cellular_fsm_pdp_deactivate_if_needed(at_channel_t *channel, uint8_t
  *
  * @note 只处理已知数据APN；每次AT操作后回读，未收敛交由FSM退避重试。
  */
-static int _cellular_fsm_pdp_prepare_netdev(at_channel_t *channel, const rg255_pdp_config_t *configs, size_t count, bool configure)
+static int _cellular_fsm_pdp_prepare_netdev(at_channel_t *channel, const linkg_cellular_config_t *config, const rg255_pdp_config_t *configs, size_t count, bool configure)
 {
     rg255_netdev_status_t netdev;
     uint8_t               old_cid;
@@ -401,7 +468,7 @@ static int _cellular_fsm_pdp_prepare_netdev(at_channel_t *channel, const rg255_p
     cleanup_host = false;
     if (old_cid != CELLULAR_FSM_PDP_DATA_CID && old_cid >= RG255_PDP_CONTEXT_ID_MIN && old_cid <= RG255_PDP_CONTEXT_ID_MAX)
     {
-        ret = _cellular_fsm_pdp_check_managed_context(configs, count, old_cid);
+        ret = _cellular_fsm_pdp_check_managed_context(config, configs, count, old_cid);
         if (ret == 0)
         {
             old_managed = true;
@@ -534,7 +601,7 @@ cellular_fsm_step_t _cellular_fsm_state_prepare_pdp(cellular_fsm_t *fsm, const l
 
     effective_apn = NULL;
     operator_name = NULL;
-    ret = _cellular_fsm_select_effective_apn(channel, config->apn, &effective_apn, &operator_name);
+    ret = _cellular_fsm_select_effective_apn(channel, config, &effective_apn, &operator_name);
     if (ret != 0)
     {
         if (ret == -EOPNOTSUPP)
@@ -582,7 +649,7 @@ cellular_fsm_step_t _cellular_fsm_state_prepare_pdp(cellular_fsm_t *fsm, const l
     // 占用旧CID时先迁移QNETDEV，和CID 1是否需要重新配置无关。
     if (configure && context_exists)
     {
-        ret = _cellular_fsm_pdp_check_managed_context(configs, count, selected_cid);
+        ret = _cellular_fsm_pdp_check_managed_context(config, configs, count, selected_cid);
         if (ret != 0)
         {
             CELLULAR_WARN("PDP CID 1 configuration blocked by unmanaged context, error=%d", ret);
@@ -590,7 +657,7 @@ cellular_fsm_step_t _cellular_fsm_state_prepare_pdp(cellular_fsm_t *fsm, const l
         }
     }
 
-    ret = _cellular_fsm_pdp_prepare_netdev(channel, configs, count, configure);
+    ret = _cellular_fsm_pdp_prepare_netdev(channel, config, configs, count, configure);
     if (ret != 0)
     {
         if (_cellular_fsm_action_error_fatal(ret))

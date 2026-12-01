@@ -237,3 +237,7 @@ target_include_directories(test_network_rf PRIVATE
     "${LINKG_ROOT}/platform/cellular/rg255"
 )
 target_link_options(test_network_rf PRIVATE -Wl,--wrap=open,--wrap=access,--wrap=unlink)
+
+add_linkg_logic_test(test_rg255_at_device unit/test_rg255_at_device.c)
+
+target_include_directories(test_network_task PRIVATE "${LINKG_ROOT}/platform/cellular/rg255")

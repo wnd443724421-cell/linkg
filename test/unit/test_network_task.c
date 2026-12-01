@@ -35,6 +35,12 @@ static atomic_int operation_error;
 static atomic_bool ap_recovery_required;
 static atomic_bool config_busy;
 static atomic_int config_attempts;
+static atomic_int cell_start_error; // 模拟等待USB超时
+static atomic_bool cell_present;    // 模拟USB重新出现
+static atomic_bool cell_disconnect; // 模拟已运行AT通道掉线
+static atomic_int restore_readiness; // 模拟真实网络恢复结果
+static atomic_int restored_finishes; // 已完成的就绪验证任务
+static atomic_int restored_error;    // 网络恢复错误
 static atomic_int cell_finishes;      // 结束的Cellular独占任务数
 static atomic_int cell_recoveries;    // 执行的RF安全恢复次数
 static atomic_int cell_recover_error; // 模拟安全恢复结果
@@ -60,6 +66,38 @@ int linkg_rf_test_recover_pending(void)
 {
     atomic_fetch_add(&cell_recoveries, 1);
     return atomic_load(&cell_recover_error);
+}
+
+int rg255_at_device_find(char *device, size_t size)
+{
+    if (!atomic_load(&cell_present))
+    {
+        return -ENODEV;
+    }
+    assert(size > strlen("/dev/ttyUSB7"));
+    strcpy(device, "/dev/ttyUSB7");
+    return 0;
+}
+
+int linkg_rf_test_restore_ready(void)
+{
+    return atomic_load(&restore_readiness);
+}
+
+static int cell_task_released(linkg_thread_t *thread, void *context, bool *released)
+{
+    (void)thread;
+    (void)context;
+    *released = true;
+    return 0;
+}
+
+static void cell_task_restored(void *context, int task_error, int restore_error, bool released)
+{
+    (void)context;
+    assert(task_error == 0 && released);
+    atomic_store(&restored_error, restore_error);
+    atomic_fetch_add(&restored_finishes, 1);
 }
 
 /**
@@ -119,14 +157,22 @@ int _linkg_network_cellular_init(void)
 int _linkg_network_cellular_start(void)
 {
     atomic_fetch_add(&cell_starts, 1);
-    return 0;
+    return atomic_load(&cell_start_error);
 }
 /**
  * @brief 提供硬件或维护协调替身，验证真实Manager线程的生命周期。
  */
 int _linkg_network_cellular_run(linkg_thread_t *thread)
 {
-    return owner_run(thread);
+    while (linkg_thread_is_running(thread))
+    {
+        if (atomic_exchange(&cell_disconnect, false))
+        {
+            return -ENODEV;
+        }
+        usleep(1000U);
+    }
+    return 0;
 }
 /**
  * @brief 提供硬件或维护协调替身，验证真实Manager线程的生命周期。
@@ -348,6 +394,55 @@ int main(void)
     wait_count(&cell_recoveries, 3);
     wait_count(&cell_starts, previous_cell_starts + 1);
     assert(atomic_load(&cell_finishes) == 1);
+
+    // 真实线程反复断开，Manager必须join旧Owner后重建。
+    for (int index = 0; index < 3; index++)
+    {
+        int before = atomic_load(&cell_starts);
+        atomic_store(&cell_disconnect, true);
+        wait_count(&cell_starts, before + 1);
+        usleep(10000U);
+    }
+
+    // 长时间无设备时结束当前尝试，设备再出现后自动开始新一轮。
+    int before_absence = atomic_load(&cell_starts);
+    atomic_store(&cell_start_error, -ENODEV);
+    atomic_store(&cell_disconnect, true);
+    wait_count(&cell_starts, before_absence + 1);
+    usleep(1100000U);
+    assert(atomic_load(&cell_starts) == before_absence + 1);
+    atomic_store(&cell_start_error, 0);
+    atomic_store(&cell_present, true);
+    assert(linkg_thread_wakeup(&g_network.manager_thread) == 0);
+    wait_count(&cell_starts, before_absence + 2);
+
+    // 节点已出现但首轮AT握手超时，后续仍应允许重新建立通道。
+    int before_handshake = atomic_load(&cell_starts);
+    atomic_store(&cell_start_error, -ETIMEDOUT);
+    atomic_store(&cell_disconnect, true);
+    wait_count(&cell_starts, before_handshake + 1);
+    atomic_store(&cell_start_error, 0);
+    wait_count(&cell_starts, before_handshake + 2);
+
+    // Owner已启动时仍须等到网络就绪，且RF恢复期也能处理AT掉线。
+    atomic_store(&restore_readiness, -EINPROGRESS);
+    assert(linkg_network_cellular_task_start(cell_task_released, cell_task_restored, NULL) == 0);
+    usleep(1300000U);
+    assert(atomic_load(&restored_finishes) == 0);
+    int before_reconnect = atomic_load(&cell_starts);
+    atomic_store(&cell_disconnect, true);
+    wait_count(&cell_starts, before_reconnect + 1);
+    assert(atomic_load(&restored_finishes) == 0);
+    atomic_store(&restore_readiness, 0);
+    assert(linkg_thread_wakeup(&g_network.manager_thread) == 0);
+    wait_count(&restored_finishes, 1);
+    assert(atomic_load(&restored_error) == 0);
+
+    atomic_store(&restore_readiness, -ETIMEDOUT);
+    assert(linkg_network_cellular_task_start(cell_task_released, cell_task_restored, NULL) == 0);
+    wait_count(&restored_finishes, 2);
+    assert(atomic_load(&restored_error) == -ETIMEDOUT);
+    atomic_store(&restore_readiness, 0);
 
     atomic_store(&hold_task, true);
     int previous_runs = atomic_load(&runs);

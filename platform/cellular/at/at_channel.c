@@ -1612,3 +1612,24 @@ int at_channel_register_urc(at_channel_t *channel, at_urc_callback_t callback, v
 
     return 0;
 }
+
+/**
+ * @brief 查询RX故障状态；外部Owner负责后续回收和重新绑定。
+ */
+bool at_channel_is_ready(at_channel_t *channel)
+{
+    bool ready;
+
+    if (channel == NULL)
+    {
+        return false;
+    }
+
+    if (pthread_mutex_lock(&channel->lock) != 0)
+    {
+        return false;
+    }
+    ready = channel->started;
+    pthread_mutex_unlock(&channel->lock);
+    return ready;
+}

@@ -363,6 +363,11 @@ static int _linkg_cellular_poll_owner(linkg_thread_t *owner_thread, uint64_t now
 
     deadline_ms = _linkg_cellular_get_owner_deadline();
     timeout_ms  = _linkg_cellular_deadline_to_timeout(now_ms, deadline_ms);
+    // 无URC或状态期限时也定期检查AT接收线程是否已经断开。
+    if (timeout_ms < 0 || timeout_ms > 1000)
+    {
+        timeout_ms = 1000;
+    }
 
     do
     {
@@ -412,6 +417,12 @@ static int _linkg_cellular_owner_loop(linkg_thread_t *owner_thread)
 
     while (linkg_thread_is_running(owner_thread))
     {
+        if (!at_channel_is_ready(_linkg_cellular_get_channel()))
+        {
+            CELLULAR_WARN("AT channel disconnected, releasing Owner for rediscovery");
+            return -ENODEV;
+        }
+
         now_ms = linkg_time_elapsed_ms();
 
         memset(&events, 0, sizeof(events));
@@ -546,8 +557,10 @@ static int _linkg_cellular_create_link(linkg_packet_pool_t *packet_pool, linkg_l
  */
 static int _linkg_cellular_stop_runtime(void)
 {
-    int first_error;
-    int ret;
+    at_channel_t *channel;
+    bool          channel_ready;
+    int           first_error;
+    int           ret;
 
     cellular_health_set_online(false);
     if (g_cellular.health_started)
@@ -573,7 +586,14 @@ static int _linkg_cellular_stop_runtime(void)
 
     first_error = 0;
 
-    ret = cellular_fsm_stop_session(&g_cellular.fsm, _linkg_cellular_get_channel(), linkg_time_elapsed_ms());
+    channel = _linkg_cellular_get_channel();
+    channel_ready = at_channel_is_ready(channel);
+    ret = cellular_fsm_stop_session(&g_cellular.fsm, channel_ready ? channel : NULL, linkg_time_elapsed_ms());
+    // USB已经断开时无法向旧模组停拨，仍完成Host清理并释放串口。
+    if (ret == -ENODEV && !channel_ready)
+    {
+        ret = 0;
+    }
     if (ret != 0)
     {
         _linkg_cellular_record_first_error(&first_error, ret);

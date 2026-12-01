@@ -34,6 +34,7 @@ typedef struct
     linkg_network_worker_stop_func_t   stop;               // 模块停止函数
     linkg_network_worker_deinit_func_t deinit;             // 模块反初始化函数
 
+    int                                start_result;       // 最近一次Owner初始化及启动结果
     int                                stop_result;        // 最近一次模块清理结果
 
     bool                               initialized;        // Owner线程对象是否初始化

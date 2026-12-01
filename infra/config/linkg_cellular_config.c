@@ -10,6 +10,7 @@
 
 #include <stddef.h>
 #include <string.h>
+#include <strings.h>
 
 #include "config_internal.h"
 #include "linkg_json.h"
@@ -17,6 +18,16 @@
 /****************************** 模块常量 ******************************/
 
 #define CELLULAR_ENUM_STRING_MAX 16U // 枚举字符串缓冲区
+
+/****************************** 运营商定义 ******************************/
+
+static const char *const g_cellular_operator_names[LINKG_CELLULAR_OPERATOR_COUNT] =
+{
+    [LINKG_CELLULAR_OPERATOR_MOBILE]   = "mobile",
+    [LINKG_CELLULAR_OPERATOR_UNICOM]   = "unicom",
+    [LINKG_CELLULAR_OPERATOR_TELECOM]  = "telecom",
+    [LINKG_CELLULAR_OPERATOR_BROADNET] = "broadnet"
+};
 
 /****************************** 网络模式转换 ******************************/
 
@@ -136,6 +147,51 @@ static bool _cellular_apn_valid(const char *apn)
 }
 
 /**
+ * @brief 校验各运营商自定义APN列表。
+ */
+static bool _cellular_custom_apns_valid(const linkg_cellular_config_t *config)
+{
+    const linkg_cellular_custom_apn_list_t *list;
+    size_t operator_index;
+    size_t apn_index;
+    size_t compare_index;
+
+    for (operator_index = 0U; operator_index < LINKG_CELLULAR_OPERATOR_COUNT; operator_index++)
+    {
+        list = &config->custom_apns[operator_index];
+
+        if (list->apn_count > LINKG_CELLULAR_CUSTOM_APN_COUNT_MAX)
+        {
+            return false;
+        }
+
+        for (apn_index = 0U; apn_index < list->apn_count; apn_index++)
+        {
+            if (memchr(list->apns[apn_index], '\0', sizeof(list->apns[apn_index])) == NULL)
+            {
+                return false;
+            }
+
+            if (list->apns[apn_index][0] == '\0' ||
+                !_cellular_apn_valid(list->apns[apn_index]))
+            {
+                return false;
+            }
+
+            for (compare_index = 0U; compare_index < apn_index; compare_index++)
+            {
+                if (strcasecmp(list->apns[apn_index], list->apns[compare_index]) == 0)
+                {
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
+/**
  * @brief 校验SIM PIN。
  */
 static bool _cellular_pin_valid(const char *pin)
@@ -168,6 +224,152 @@ static bool _cellular_pin_valid(const char *pin)
     }
 
     return true;
+}
+/****************************** 自定义APN配置 ******************************/
+
+/**
+ * @brief 解析各运营商自定义APN配置。
+ *
+ * @note 调用前配置结构必须已经完成默认初始化。
+ */
+static int _cellular_custom_apns_parse(const cJSON *node, linkg_cellular_config_t *config)
+{
+    linkg_cellular_custom_apn_list_t *list;
+    const cJSON *object;
+    const cJSON *array;
+    const cJSON *item;
+    size_t       operator_index;
+    size_t       length;
+    bool         found;
+    int          ret;
+
+    object = NULL;
+    found  = false;
+
+    ret = linkg_json_try_get_object(node, "custom_apns", &object, &found);
+    if (ret != LINKG_JSON_OK)
+    {
+        return config_json_parse_error(ret);
+    }
+
+    if (!found)
+    {
+        return CONFIG_OK;
+    }
+
+    if (cJSON_GetArraySize(object) != LINKG_CELLULAR_OPERATOR_COUNT)
+    {
+        return CONFIG_ERR_VALIDATE;
+    }
+
+    for (operator_index = 0U; operator_index < LINKG_CELLULAR_OPERATOR_COUNT; operator_index++)
+    {
+        list  = &config->custom_apns[operator_index];
+        array = NULL;
+
+        ret = linkg_json_get_array(object, g_cellular_operator_names[operator_index], &array);
+        if (ret != LINKG_JSON_OK)
+        {
+            return config_json_parse_error(ret);
+        }
+
+        if (cJSON_GetArraySize(array) > (int)LINKG_CELLULAR_CUSTOM_APN_COUNT_MAX)
+        {
+            return CONFIG_ERR_VALIDATE;
+        }
+
+        cJSON_ArrayForEach(item, array)
+        {
+            if (!cJSON_IsString(item) || item->valuestring == NULL)
+            {
+                return CONFIG_ERR_VALIDATE;
+            }
+
+            length = strlen(item->valuestring);
+            if (length == 0U || length > LINKG_CELLULAR_APN_MAX)
+            {
+                return CONFIG_ERR_VALIDATE;
+            }
+
+            if (!_cellular_apn_valid(item->valuestring))
+            {
+                return CONFIG_ERR_VALIDATE;
+            }
+
+            memcpy(list->apns[list->apn_count], item->valuestring, length + 1U);
+            list->apn_count++;
+        }
+    }
+
+    return CONFIG_OK;
+}
+
+/**
+ * @brief 将各运营商自定义APN列表写入JSON对象。
+ *
+ * @note 调用前必须完成蜂窝配置校验。
+ */
+static int _cellular_custom_apns_to_json(cJSON *parent, const linkg_cellular_config_t *config)
+{
+    const linkg_cellular_custom_apn_list_t *list;
+    cJSON *object;
+    cJSON *array;
+    cJSON *item;
+    size_t operator_index;
+    size_t apn_index;
+    int    ret;
+
+    object = cJSON_CreateObject();
+    if (object == NULL)
+    {
+        return LINKG_JSON_ERR_MEMORY;
+    }
+
+    for (operator_index = 0U; operator_index < LINKG_CELLULAR_OPERATOR_COUNT; operator_index++)
+    {
+        list  = &config->custom_apns[operator_index];
+        array = cJSON_CreateArray();
+
+        if (array == NULL)
+        {
+            cJSON_Delete(object);
+            return LINKG_JSON_ERR_MEMORY;
+        }
+
+        ret = linkg_json_add_array(object, g_cellular_operator_names[operator_index], array);
+        if (ret != LINKG_JSON_OK)
+        {
+            cJSON_Delete(array);
+            cJSON_Delete(object);
+            return ret;
+        }
+
+        for (apn_index = 0U; apn_index < list->apn_count; apn_index++)
+        {
+            item = cJSON_CreateString(list->apns[apn_index]);
+            if (item == NULL)
+            {
+                cJSON_Delete(object);
+                return LINKG_JSON_ERR_MEMORY;
+            }
+
+            if (!cJSON_AddItemToArray(array, item))
+            {
+                cJSON_Delete(item);
+                cJSON_Delete(object);
+                return LINKG_JSON_ERR_MEMORY;
+            }
+        }
+    }
+
+    ret = linkg_json_add_object(parent, "custom_apns", object);
+    if (ret != LINKG_JSON_OK)
+    {
+        cJSON_Delete(object);
+        return ret;
+    }
+
+    return LINKG_JSON_OK;
 }
 
 /****************************** 配置处理 ******************************/
@@ -206,6 +408,11 @@ int linkg_cellular_config_validate(const linkg_cellular_config_t *config)
     }
 
     if (!_cellular_apn_valid(config->apn))
+    {
+        return CONFIG_ERR_VALIDATE;
+    }
+
+    if (!_cellular_custom_apns_valid(config))
     {
         return CONFIG_ERR_VALIDATE;
     }
@@ -276,6 +483,12 @@ int linkg_cellular_config_parse(const cJSON *node, linkg_cellular_config_t *out)
         return config_json_parse_error(ret);
     }
 
+    ret = _cellular_custom_apns_parse(node, &temp);
+    if (ret != CONFIG_OK)
+    {
+        return ret;
+    }
+
     ret = linkg_cellular_config_validate(&temp);
     if (ret != CONFIG_OK)
     {
@@ -333,6 +546,11 @@ int linkg_cellular_config_to_json(cJSON *parent, const char *key, const linkg_ce
     if (ret == LINKG_JSON_OK)
     {
         ret = linkg_json_add_string(object, "pin", config->pin);
+    }
+
+    if (ret == LINKG_JSON_OK)
+    {
+        ret = _cellular_custom_apns_to_json(object, config);
     }
 
     if (ret != LINKG_JSON_OK)

@@ -18,6 +18,11 @@
         failed: "测试失败",
         recovery_failed: "清理或恢复失败"
     };
+    const RESTORE_STAGES = {
+        at: "AT 通道", sim: "SIM 就绪", registration: "网络注册",
+        pdp: "PDP 激活", address: "数据接口及地址", status: "状态确认",
+        internet: "公网探测", stabilizing: "连续就绪确认", ready: "已恢复"
+    };
     const CLEANUP_STATES = ["stopping_tx", "exiting", "releasing", "restoring"];
     let root = null;
     let session = 0;
@@ -143,8 +148,9 @@
             errors.push("资源未确认安全释放，正常蜂窝仍被阻止");
             if (data.recovery_error) { errors.push("独立恢复失败（" + data.recovery_error + "）"); }
         }
-        if (data.restore_error) { errors.push("正常蜂窝恢复失败（" + data.restore_error + "）"); }
+        if (data.restore_error) { errors.push("蜂窝恢复阶段「" + (RESTORE_STAGES[data.restore_stage] || "初始化") + "」失败（" + data.restore_error + "）"); }
         field("rfMessage").textContent = (data.recovery_active ? "" : message) || (errors.length ? errors.join("；") :
+            data.state === "restoring" ? "正在恢复蜂窝：" + (RESTORE_STAGES[data.restore_stage] || "初始化") :
             data.active ? "任务在设备后台运行，关闭页面后仍由设备到期停止并恢复。" :
             data.job_id ? "上次测试：" + (data.rat === 2 ? "n" : "B") + data.band + " / " + frequency(data.actual_khz) + " MHz / " + data.bandwidth_khz/1000 + " MHz" : "请确认测试通路后启动。");
         update();

@@ -38,6 +38,10 @@ int           at_channel_start(at_channel_t *channel);
 int           at_channel_stop(at_channel_t *channel);
 void          at_channel_destroy(at_channel_t *channel);
 
+/****************************** 通道状态 ******************************/
+
+bool at_channel_is_ready(at_channel_t *channel);
+
 /****************************** 命令接口 ******************************/
 
 int at_channel_exec(at_channel_t *channel, const char *command, const at_command_config_t *config, char *response, int response_size);

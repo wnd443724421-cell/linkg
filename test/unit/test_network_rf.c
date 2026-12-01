@@ -14,11 +14,13 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "linkg_cellular.h"
 #include "linkg_network_task.h"
 #include "linkg_rf_test.h"
 #include "linkg_time.h"
 
 #include "at_channel.h"
+#include "rg255_at_device.h"
 #include "rg255_cmd.h"
 #include "rg255_rf.h"
 
@@ -35,6 +37,8 @@ struct at_channel
 };
 
 static at_channel_t g_test_channel;
+static bool g_test_network_ready = true;
+static bool g_test_device_present = true;
 static const rf_test_reply_t *g_test_replies;
 static size_t g_test_reply_count;
 static size_t g_test_reply_index;
@@ -107,12 +111,50 @@ int __wrap_unlink(const char *path)
     return __real_unlink(_test_path(path));
 }
 
+int linkg_cellular_get_status(linkg_cellular_status_snapshot_t *snapshot)
+{
+    memset(snapshot, 0, sizeof(*snapshot));
+    if (!g_test_network_ready)
+    {
+        return -ENODEV;
+    }
+    snapshot->local.sim_state = LINKG_CELLULAR_SIM_STATE_READY;
+    snapshot->network.registration = LINKG_CELLULAR_REGISTRATION_STATE_REGISTERED;
+    snapshot->data.pdp_valid = true;
+    snapshot->data.pdp_active = true;
+    snapshot->data.ipv4_valid = true;
+    snapshot->data.global_ipv6_valid = true;
+    return 0;
+}
+
+int linkg_cellular_get_internet_available(linkg_cellular_available_type_t type, bool *available)
+{
+    (void)type;
+    *available = g_test_network_ready;
+    return 0;
+}
+
+/**
+ * @brief 模拟AT接口已重枚举到新的tty编号。
+ */
+int rg255_at_device_find(char *device, size_t size)
+{
+    if (!g_test_device_present)
+    {
+        device[0] = '\0';
+        return -ENODEV;
+    }
+    assert(size > strlen("/dev/ttyUSB7"));
+    strcpy(device, "/dev/ttyUSB7");
+    return 0;
+}
+
 /**
  * @brief 验证诊断使用独占串口。
  */
 at_channel_t *at_channel_create(const char *device, const uart_config_t *config)
 {
-    assert(strcmp(device, "/dev/ttyUSB1") == 0 && config->exclusive);
+    assert(strcmp(device, "/dev/ttyUSB7") == 0 && config->exclusive);
     assert(!g_test_channel.started);
     return &g_test_channel;
 }
@@ -303,6 +345,88 @@ static void _test_run(int test_error, int cleanup_error, bool released, bool tx_
 }
 
 /**
+ * @brief 固定CN型号频段集合并校验新增频段、带宽上限和边缘信道。
+ */
+static void _test_cn_profile(void)
+{
+    static const uint32_t lte_bands[] = {1, 3, 5, 8, 34, 38, 39, 40, 41};
+    static const uint32_t nr_bands[] = {1, 3, 5, 8, 28, 40, 41, 78, 79};
+    static const uint32_t lte_widths[] = {0x3c, 0x3f, 0x0f, 0x0f, 0x1c, 0x3c, 0x3c, 0x3c, 0x3c};
+    static const uint32_t nr_widths[] = {0x3c, 0x3c, 0x3c, 0x3c, 0x3c, 0x3c, 0x38, 0x38, 0x28};
+    static const struct
+    {
+        linkg_rf_params_t params;
+        uint32_t          channel;
+        uint32_t          frequency;
+    } examples[] =
+    {
+        {{1, 34, 3, 2017500, 10}, 36275, 2017500},
+        {{1, 38, 3, 2595000, 10}, 38000, 2595000},
+        {{2,  3, 3, 1747500, 10}, 349500, 1747500},
+        {{2,  5, 3,  836500, 10}, 167300,  836500},
+        {{2,  8, 3,  897500, 10}, 179500,  897500},
+        {{2, 40, 3, 2350000, 10}, 470000, 2350000},
+        {{2, 79, 5, 4800000, 10}, 720000, 4800000}
+    };
+    const linkg_rf_band_t *bands;
+    linkg_rf_params_t     params;
+    size_t                count;
+    uint32_t              channel;
+    uint32_t              actual;
+    uint32_t              width;
+
+    bands = linkg_rf_test_bands(&count);
+    assert(count == 18U);
+    for (size_t index = 0U; index < count; index++)
+    {
+        const linkg_rf_band_t *band = &bands[index];
+        size_t position = index % 9U;
+
+        assert(band->rat == (index < 9U ? 1U : 2U));
+        assert(band->band == (index < 9U ? lte_bands[position] : nr_bands[position]));
+        assert(band->bandwidth_mask == (index < 9U ? lte_widths[position] : nr_widths[position]));
+        params = (linkg_rf_params_t){band->rat, band->band, 0U, band->default_khz, 10U};
+        for (uint32_t code = 0U; code <= 10U; code++)
+        {
+            params.bandwidth_code = code;
+            params.frequency_khz = band->default_khz;
+            if ((band->bandwidth_mask & (1U << code)) == 0U)
+            {
+                assert(linkg_rf_test_resolve(&params, &channel, &actual) == -EINVAL);
+                continue;
+            }
+
+            width = linkg_rf_test_bandwidth_khz(code);
+            assert(width > 0U && width <= 20000U);
+            assert(linkg_rf_test_resolve(&params, &channel, &actual) == 0);
+            for (unsigned int edge = 0U; edge < 2U; edge++)
+            {
+                params.frequency_khz = edge == 0U ? band->low_khz + width / 2U : band->high_khz - width / 2U;
+                assert(linkg_rf_test_resolve(&params, &channel, &actual) == 0);
+                assert(channel >= band->first_channel && channel <= band->last_channel);
+                assert((channel - band->first_channel) % band->channel_step == 0U);
+                assert(actual >= band->low_khz + width / 2U && actual <= band->high_khz - width / 2U);
+                params.frequency_khz = edge == 0U ? band->low_khz + width / 2U - 1U : band->high_khz - width / 2U + 1U;
+                assert(linkg_rf_test_resolve(&params, &channel, &actual) == -EINVAL);
+            }
+        }
+    }
+
+    for (size_t index = 0U; index < sizeof(examples) / sizeof(examples[0]); index++)
+    {
+        assert(linkg_rf_test_resolve(&examples[index].params, &channel, &actual) == 0);
+        assert(channel == examples[index].channel && actual == examples[index].frequency);
+    }
+
+    params = (linkg_rf_params_t){1, 28, 3, 725500, 10};
+    assert(linkg_rf_test_resolve(&params, &channel, &actual) == -EINVAL);
+    params = (linkg_rf_params_t){2, 77, 3, 3500000, 10};
+    assert(linkg_rf_test_resolve(&params, &channel, &actual) == -EINVAL);
+    params = (linkg_rf_params_t){2, 79, 4, 4800000, 10};
+    assert(linkg_rf_test_resolve(&params, &channel, &actual) == -EINVAL);
+}
+
+/**
  * @brief 验证正常到期、超时收尾、错误分离和遗留标记恢复。
  */
 int main(void)
@@ -355,14 +479,28 @@ int main(void)
         {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,0", 0, ""},
         {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,2", 0, ""},
         {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,3", 0, ""},
-        {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,6", 0, ""},
-        {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,10", 0, ""},
-        {"AT+QRFTEST=\"NR5G n78\",633333,\"off\",200,12", 0, ""}
     };
     linkg_rf_params_t invalid = {2, 41, 10, 2496000, 10};
     int fd;
     uint32_t channel;
     uint32_t khz;
+
+    _test_cn_profile();
+
+    // 恢复必须连续就绪，短暂成功之后再次断线会重置确认窗口。
+    assert(linkg_rf_test_restore_ready() == -EINPROGRESS);
+    g_test_now_ms += 19000U;
+    assert(linkg_rf_test_restore_ready() == -EINPROGRESS);
+    g_test_network_ready = false;
+    assert(linkg_rf_test_restore_ready() == -EINPROGRESS);
+    g_test_network_ready = true;
+    assert(linkg_rf_test_restore_ready() == -EINPROGRESS);
+    g_test_now_ms += 20000U;
+    assert(linkg_rf_test_restore_ready() == 0);
+    g_test_network_ready = false;
+    g_test_now_ms += 180000U;
+    assert(linkg_rf_test_restore_ready() == -ETIMEDOUT);
+    g_test_network_ready = true;
 
     assert(mkdtemp(g_test_dir) != NULL);
     snprintf(g_test_marker, sizeof(g_test_marker), "%s/pending", g_test_dir);
@@ -378,9 +516,9 @@ int main(void)
     assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 2U, 633333U, false) == 0);
     assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 4U, 633333U, false) == 0);
     assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 5U, 633333U, false) == 0);
-    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 6U, 633333U, false) == 0);
-    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 8U, 633333U, false) == 0);
-    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 10U, 633333U, false) == 0);
+    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 6U, 633333U, false) == -EINVAL);
+    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 8U, 633333U, false) == -EINVAL);
+    assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 10U, 633333U, false) == -EINVAL);
     assert(rg255_rf_set_tx(&g_test_channel, 2U, 78U, 0U, 633333U, false) == -EINVAL);
     assert(rg255_rf_set_tx(&g_test_channel, 1U, 1U, 6U, 18300U, false) == -EINVAL);
     assert(rg255_rf_set_tx(&g_test_channel, 3U, 1U, 5U, 18300U, false) == -EINVAL);

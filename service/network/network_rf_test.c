@@ -13,21 +13,26 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
+#include "linkg_cellular.h"
 #include "linkg_log.h"
 #include "linkg_network_task.h"
 #include "linkg_time.h"
 #include "at_channel.h"
+#include "rg255_at_device.h"
 #include "rg255_cmd.h"
 #include "rg255_rf.h"
 
 /****************************** 模块常量 ******************************/
 
-#define LINKG_RF_AT_DEVICE      "/dev/ttyUSB1"         // RG255 AT控制串口
 #define LINKG_RF_AT_BAUDRATE    115200                 // AT波特率
+#define LINKG_RF_RESTORE_TIMEOUT_MS 180000U            // 蜂窝恢复总超时
+#define LINKG_RF_RESTORE_STABLE_MS  20000U             // 连续就绪确认窗口，覆盖现场约14秒延迟重枚举
 #define LINKG_RF_READY_MS       30000U                 // AT就绪等待上限
 #define LINKG_RF_RETRY_MS       500U                   // AT重试周期
 #define LINKG_RF_TICK_MS        100U                   // 强发取消检查周期
@@ -41,35 +46,44 @@
 
 /****************************** 频段配置 ******************************/
 
-// 基于FTM强发信道表与上行频段范围；带宽集合为保守候选，需板端确认。
+// 频段采用RG255AA-CN产品规格；ARFCN采用RTOS RF FTM V1.0。
+// 带宽采用TS 36.101表5.6.1-1、TS 38.101-1表5.3.5-1及5.3I的RedCap 20MHz上限。
 static const linkg_rf_band_t g_rf_bands[] =
 {
     {1,  1, 1920000, 1980000,  18000,  18599, 1, 100, 0x3c, 1950000},
-    {1,  3, 1710000, 1785000,  19200,  19949, 1, 100, 0x3c, 1747500},
+    {1,  3, 1710000, 1785000,  19200,  19949, 1, 100, 0x3f, 1747500},
     {1,  5,  824000,  849000,  20400,  20649, 1, 100, 0x0f,  836500},
     {1,  8,  880000,  915000,  21450,  21799, 1, 100, 0x0f,  897500},
-    {1, 28,  703000,  748000,  27210,  27659, 1, 100, 0x3c,  725500},
+    {1, 34, 2010000, 2025000,  36200,  36349, 1, 100, 0x1c, 2017500},
+    {1, 38, 2570000, 2620000,  37750,  38249, 1, 100, 0x3c, 2595000},
     {1, 39, 1880000, 1920000,  38250,  38649, 1, 100, 0x3c, 1900000},
     {1, 40, 2300000, 2400000,  38650,  39649, 1, 100, 0x3c, 2350000},
     {1, 41, 2496000, 2690000,  39650,  41589, 1, 100, 0x3c, 2593000},
-    {2,  1, 1920000, 1980000, 384000, 396000, 20,  5, 0x7c, 1950000},
+    {2,  1, 1920000, 1980000, 384000, 396000, 20,  5, 0x3c, 1950000},
+    {2,  3, 1710000, 1785000, 342000, 357000, 20,  5, 0x3c, 1747500},
+    {2,  5,  824000,  849000, 164800, 169800, 20,  5, 0x3c,  836500},
+    {2,  8,  880000,  915000, 176000, 183000, 20,  5, 0x3c,  897500},
     {2, 28,  703000,  748000, 140600, 149600, 20,  5, 0x3c,  725000},
-    {2, 41, 2496000, 2690000, 499200, 537999, 3,   5, 0x578, 2593005},
-    {2, 78, 3300000, 3800000, 620000, 653333, 1,  15, 0x578, 3500000},
-    {2, 79, 4400000, 5000000, 693334, 733333, 1,  15, 0x540, 4800000}
+    {2, 40, 2300000, 2400000, 460000, 480000, 20,  5, 0x3c, 2350000},
+    {2, 41, 2496000, 2690000, 499200, 537999, 3,   5, 0x38, 2593005},
+    {2, 78, 3300000, 3800000, 620000, 653333, 1,  15, 0x38, 3500000},
+    {2, 79, 4400000, 5000000, 693334, 733333, 1,  15, 0x28, 4800000}
 };
 
 /****************************** 全局上下文 ******************************/
 
 static pthread_mutex_t   g_rf_lock = PTHREAD_MUTEX_INITIALIZER; // 状态快照锁
 static linkg_rf_status_t  g_rf_status;                           // 最近一次诊断任务
+static uint64_t g_rf_restore_deadline;   // 本次蜂窝恢复绝对期限
+static uint64_t g_rf_restore_stable_at;  // 本次连续就绪确认期限
+static bool     g_rf_restore_ipv4;       // 测试前已有IPv4时要求恢复该地址族
 static bool               g_rf_requires_online;                 // 需要验证Online后才能恢复原Owner
 static at_channel_t     *g_rf_unreleased_channel;              // 持有尚未成功停止的AT通道
 
 /****************************** 参数校验 ******************************/
 
 /**
- * @brief 返回候选频段表。
+ * @brief 返回RG255AA-CN射频测试白名单。
  */
 const linkg_rf_band_t *linkg_rf_test_bands(size_t *count)
 {
@@ -175,6 +189,7 @@ int linkg_rf_test_resolve(const linkg_rf_params_t *params, uint32_t *channel, ui
 static int _rf_open(linkg_thread_t *thread, at_channel_t **out)
 {
     uart_config_t config;
+    char          device[PATH_MAX];
     uint64_t      deadline;
     at_channel_t *channel;
     int           ret;
@@ -194,12 +209,23 @@ static int _rf_open(linkg_thread_t *thread, at_channel_t **out)
         {
             return -ECANCELED;
         }
-        channel = at_channel_create(LINKG_RF_AT_DEVICE, &config);
+        ret = rg255_at_device_find(device, sizeof(device));
+        channel = NULL;
+        if (ret == 0)
+        {
+            errno = 0;
+            channel = at_channel_create(device, &config);
+            if (channel == NULL)
+            {
+                ret = errno != 0 ? -errno : -ENOMEM;
+            }
+        }
+        last_error = ret;
         if (channel != NULL)
         {
             ret = at_channel_start(channel);
             last_error = ret;
-            LINKG_LOG_INFO("RF-TEST: independent AT channel start device=%s error=%d", LINKG_RF_AT_DEVICE, ret);
+            LINKG_LOG_INFO("RF-TEST: independent AT channel start device=%s error=%d", device, ret);
             if (ret == 0)
             {
                 ret = rg255_cmd_test(channel);
@@ -704,11 +730,97 @@ static void _rf_finish(void *context, int task_error, int restore_error, bool re
 }
 
 /**
+ * @brief 复用蜂窝快照和健康结果确认恢复，连续就绪窗口覆盖退出FTM后的延迟USB重枚举。
+ */
+int linkg_rf_test_restore_ready(void)
+{
+    linkg_cellular_status_snapshot_t snapshot;
+    const char                     *stage;
+    uint64_t                        now;
+    bool                            data_ready = false;
+    bool                            ipv4 = false;
+    bool                            ipv6 = false;
+    int                             ret;
+
+    now = linkg_time_elapsed_ms();
+    ret = linkg_cellular_get_status(&snapshot);
+    (void)linkg_cellular_get_internet_available(LINKG_CELLULAR_AVAILABLE_DATA, &data_ready);
+    (void)linkg_cellular_get_internet_available(LINKG_CELLULAR_AVAILABLE_IPV4, &ipv4);
+    (void)linkg_cellular_get_internet_available(LINKG_CELLULAR_AVAILABLE_IPV6, &ipv6);
+
+    stage = "ready";
+    if (ret != 0)
+    {
+        stage = "at";
+    }
+    else if (snapshot.local.sim_state != LINKG_CELLULAR_SIM_STATE_READY)
+    {
+        stage = "sim";
+    }
+    else if (snapshot.network.registration != LINKG_CELLULAR_REGISTRATION_STATE_REGISTERED)
+    {
+        stage = "registration";
+    }
+    else if (!snapshot.data.pdp_valid || !snapshot.data.pdp_active)
+    {
+        stage = "pdp";
+    }
+    else if (!data_ready || !snapshot.data.global_ipv6_valid ||
+             (g_rf_restore_ipv4 && !snapshot.data.ipv4_valid))
+    {
+        stage = "address";
+    }
+    else if (snapshot.partial)
+    {
+        stage = "status";
+    }
+    else if (!ipv6 || (g_rf_restore_ipv4 && !ipv4))
+    {
+        stage = "internet";
+    }
+
+    pthread_mutex_lock(&g_rf_lock);
+    if (g_rf_restore_deadline == 0U)
+    {
+        g_rf_restore_deadline = now + LINKG_RF_RESTORE_TIMEOUT_MS;
+    }
+    ret = -EINPROGRESS;
+    if (strcmp(stage, "ready") == 0)
+    {
+        if (g_rf_restore_stable_at == 0U)
+        {
+            g_rf_restore_stable_at = now + LINKG_RF_RESTORE_STABLE_MS;
+        }
+        if (now >= g_rf_restore_stable_at)
+        {
+            ret = 0;
+        }
+        else
+        {
+            stage = "stabilizing";
+        }
+    }
+    else
+    {
+        g_rf_restore_stable_at = 0U;
+    }
+    if (ret != 0 && now >= g_rf_restore_deadline)
+    {
+        ret = -ETIMEDOUT;
+    }
+    (void)snprintf(g_rf_status.restore_stage, sizeof(g_rf_status.restore_stage), "%s", stage);
+    pthread_mutex_unlock(&g_rf_lock);
+    return ret;
+}
+
+/**
  * @brief 提交一次有限时长的独占强发任务。
  */
 int linkg_rf_test_start(const linkg_rf_params_t *params, uint32_t *job_id)
 {
     linkg_rf_status_t previous;
+    linkg_cellular_status_snapshot_t baseline;
+    bool              require_ipv4;
     uint32_t          channel;
     uint32_t          actual;
     uint32_t          next;
@@ -723,6 +835,7 @@ int linkg_rf_test_start(const linkg_rf_params_t *params, uint32_t *job_id)
     {
         return ret;
     }
+    require_ipv4 = linkg_cellular_get_status(&baseline) == 0 && baseline.data.ipv4_valid;
     pthread_mutex_lock(&g_rf_lock);
     if (g_rf_status.active)
     {
@@ -736,6 +849,9 @@ int linkg_rf_test_start(const linkg_rf_params_t *params, uint32_t *job_id)
     g_rf_status.params = *params;
     g_rf_status.channel = channel;
     g_rf_status.actual_khz = actual;
+    g_rf_restore_deadline = 0U;
+    g_rf_restore_stable_at = 0U;
+    g_rf_restore_ipv4 = require_ipv4;
     g_rf_status.state = LINKG_RF_STARTING;
     g_rf_status.active = true;
     ret = linkg_network_cellular_task_start(_rf_run, _rf_finish, NULL);

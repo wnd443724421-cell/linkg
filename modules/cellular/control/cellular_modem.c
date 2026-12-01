@@ -9,6 +9,7 @@
 #include "cellular_modem.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -17,6 +18,7 @@
 #include "linkg_time.h"
 #include "linkg_uart.h"
 
+#include "rg255_at_device.h"
 #include "rg255_cmd.h"
 #include "rg255_query.h"
 
@@ -24,7 +26,6 @@
 
 /****************************** 模块常量 ******************************/
 
-#define CELLULAR_MODEM_AT_DEVICE            "/dev/ttyUSB1"  // RG255 AT控制串口设备
 #define CELLULAR_MODEM_AT_BAUDRATE          115200          // RG255 AT串口波特率
 #define CELLULAR_MODEM_AT_READY_TIMEOUT_MS  30000U          // AT通道整体就绪等待时间
 #define CELLULAR_MODEM_AT_READY_RETRY_MS    500U            // AT通道就绪失败重试间隔
@@ -80,6 +81,7 @@ static int _cellular_modem_create_ready_channel(at_channel_t **out)
 {
     uart_config_t config;
     at_channel_t *channel;
+    char          device[PATH_MAX];
     uint64_t      started_ms;
     uint64_t      now_ms;
     unsigned int  attempt;
@@ -102,14 +104,23 @@ static int _cellular_modem_create_ready_channel(at_channel_t **out)
     {
         attempt++;
 
-        errno   = 0;
-        channel = at_channel_create(CELLULAR_MODEM_AT_DEVICE, &config);
+        ret = rg255_at_device_find(device, sizeof(device));
+        channel = NULL;
+        if (ret == 0)
+        {
+            errno = 0;
+            channel = at_channel_create(device, &config);
+            if (channel == NULL)
+            {
+                ret = errno != 0 ? -errno : -EIO;
+            }
+        }
 
         if (channel == NULL)
         {
-            error = errno != 0 ? -errno : -EIO;
+            error = ret;
 
-            CELLULAR_DEBUG("AT channel create failed, device=%s, attempt=%u, error=%d", CELLULAR_MODEM_AT_DEVICE, attempt, error);
+            CELLULAR_DEBUG("AT channel create failed, device=%s, attempt=%u, error=%d", device[0] != '\0' ? device : "(unresolved)", attempt, error);
         }
         else
         {
@@ -142,7 +153,7 @@ static int _cellular_modem_create_ready_channel(at_channel_t **out)
                 now_ms = linkg_time_elapsed_ms();
                 *out   = channel;
 
-                CELLULAR_INFO("AT channel ready, device=%s, attempts=%u, elapsed_ms=%llu", CELLULAR_MODEM_AT_DEVICE, attempt, (unsigned long long)(now_ms - started_ms));
+                CELLULAR_INFO("AT channel ready, device=%s, attempts=%u, elapsed_ms=%llu", device[0] != '\0' ? device : "(unresolved)", attempt, (unsigned long long)(now_ms - started_ms));
 
                 return 0;
             }
@@ -155,7 +166,7 @@ static int _cellular_modem_create_ready_channel(at_channel_t **out)
 
         if (now_ms - started_ms >= CELLULAR_MODEM_AT_READY_TIMEOUT_MS)
         {
-            CELLULAR_WARN("AT channel ready timeout, device=%s, attempts=%u, elapsed_ms=%llu, error=%d", CELLULAR_MODEM_AT_DEVICE, attempt, (unsigned long long)(now_ms - started_ms), error);
+            CELLULAR_WARN("AT channel ready timeout, device=%s, attempts=%u, elapsed_ms=%llu, error=%d", device[0] != '\0' ? device : "(unresolved)", attempt, (unsigned long long)(now_ms - started_ms), error);
 
             return error;
         }

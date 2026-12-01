@@ -10,6 +10,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/****************************** 型号配置 ******************************/
+
+#define LINKG_RF_MODULE_MODEL "RG255AA-CN" // 本产品固定的射频测试型号
+
 /****************************** 类型定义 ******************************/
 
 typedef struct
@@ -67,6 +71,7 @@ typedef struct
     uint64_t          elapsed_ms;      // 已确认强发时长
     int               test_error;      // 测试控制错误
     int               cleanup_error;   // 关闭强发或退出FTM错误
+    char              restore_stage[32]; // 蜂窝恢复当前检查阶段
     int               restore_error;   // 正常Owner恢复错误
     int               recovery_error;  // 独立恢复最后一次执行结果
     bool              recovery_active; // 独立恢复正在执行
@@ -86,5 +91,6 @@ int                    linkg_rf_test_cancel(uint32_t job_id);
 void                   linkg_rf_test_get(linkg_rf_status_t *status);
 bool                   linkg_rf_test_active(void);
 int                    linkg_rf_test_recover_pending(void);
+int                    linkg_rf_test_restore_ready(void);
 
 #endif

@@ -66,7 +66,7 @@ static int _rg255_rf_exec(at_channel_t *channel, const char *command, const at_c
  */
 static int _rg255_rf_bandwidth_code(uint32_t rat, uint32_t bandwidth)
 {
-    static const int nr_codes[] = {-1, -1, 0, 1, 2, 3, 6, -1, 10, -1, 12};
+    static const int nr_codes[] = {-1, -1, 0, 1, 2, 3};
 
     if (rat == 1U && bandwidth <= 5U)
     {
