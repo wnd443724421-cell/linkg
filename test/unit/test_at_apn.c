@@ -19,19 +19,22 @@
 
 /****************************** 测试上下文 ******************************/
 
-static linkg_config_t g_test_config;       // 模拟当前全局配置
-static linkg_config_t g_test_saved_config;  // 模拟持久化配置
+static linkg_config_t          g_test_config;          // 模拟当前全局配置
+static linkg_config_t          g_test_saved_config;    // 模拟持久化配置
+static linkg_cellular_config_t g_test_network_config;  // 模拟Network目标配置
 
-static int g_test_transaction_error;       // 配置事务错误注入
-static int g_test_snapshot_error;          // 配置快照错误注入
-static int g_test_save_error;               // 配置保存错误注入
-static int g_test_replace_error;            // 运行配置替换错误注入
-static int g_test_restart_error;            // Cellular重启错误注入
-static int g_test_transaction_locked;       // 模拟配置事务持有状态
-static int g_test_save_count;               // 配置保存调用次数
-static int g_test_replace_count;            // 运行配置替换调用次数
-static int g_test_restart_count;            // Cellular重启调用次数
-static int g_test_auth_check_count;         // 工厂权限检查调用次数
+static int g_test_transaction_error;          // 配置事务错误注入
+static int g_test_snapshot_error;             // 配置快照错误注入
+static int g_test_save_error;                 // 配置保存错误注入
+static int g_test_replace_error;              // 运行配置替换错误注入
+static int g_test_network_config_error;       // Network配置更新错误注入
+static int g_test_restart_error;              // Cellular重启错误注入
+static int g_test_transaction_locked;         // 模拟配置事务持有状态
+static int g_test_save_count;                 // 配置保存调用次数
+static int g_test_replace_count;              // 运行配置替换调用次数
+static int g_test_network_config_set_count;   // Network配置更新调用次数
+static int g_test_restart_count;              // Cellular重启调用次数
+static int g_test_auth_check_count;           // 工厂权限检查调用次数
 
 /****************************** 配置接口替身 ******************************/
 
@@ -128,6 +131,28 @@ int linkg_config_replace(const linkg_config_t *config)
 }
 
 /**
+ * @brief 更新模拟Network目标配置。
+ */
+int linkg_network_set_cellular_config(const linkg_cellular_config_t *config)
+{
+    if (config == NULL)
+    {
+        return -EINVAL;
+    }
+
+    g_test_network_config_set_count++;
+
+    if (g_test_network_config_error != 0)
+    {
+        return g_test_network_config_error;
+    }
+
+    g_test_network_config = *config;
+
+    return 0;
+}
+
+/**
  * @brief 模拟Cellular异步重启请求。
  */
 int linkg_network_restart_cellular(void)
@@ -201,6 +226,7 @@ static void _test_reset(void)
 {
     memset(&g_test_config, 0, sizeof(g_test_config));
     memset(&g_test_saved_config, 0, sizeof(g_test_saved_config));
+    memset(&g_test_network_config, 0, sizeof(g_test_network_config));
 
     linkg_cellular_config_set_default(&g_test_config.links.cellular);
     g_test_config.links.cellular.enabled = true;
@@ -209,12 +235,14 @@ static void _test_reset(void)
     g_test_transaction_error  = 0;
     g_test_snapshot_error     = 0;
     g_test_save_error         = 0;
-    g_test_replace_error      = 0;
-    g_test_restart_error      = 0;
+    g_test_replace_error            = 0;
+    g_test_network_config_error     = 0;
+    g_test_restart_error            = 0;
     g_test_transaction_locked = 0;
     g_test_save_count         = 0;
-    g_test_replace_count      = 0;
-    g_test_restart_count      = 0;
+    g_test_replace_count            = 0;
+    g_test_network_config_set_count = 0;
+    g_test_restart_count            = 0;
     g_test_auth_check_count   = 0;
 }
 
@@ -250,6 +278,7 @@ static void test_apn_configuration_flow(void)
     TEST_CHECK_EQ(g_test_config.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_TELECOM].apn_count, 1U);
     TEST_CHECK(strcmp(g_test_config.links.cellular.custom_apns[LINKG_CELLULAR_OPERATOR_TELECOM].apns[0], "drone.private") == 0);
     TEST_CHECK_EQ(g_test_save_count, 1);
+    TEST_CHECK_EQ(g_test_network_config_set_count, 0);
     TEST_CHECK_EQ(g_test_restart_count, 0);
 
     TEST_CHECK_EQ(_test_dispatch("AT+APN=ADD,\"TELECOM\",\"DRONE.PRIVATE\"", response, sizeof(response)), 0);
@@ -278,6 +307,7 @@ static void test_apn_configuration_flow(void)
     TEST_CHECK(strstr(response, "apn=AUTO,status=SAVED") != NULL);
     TEST_CHECK_EQ(g_test_config.links.cellular.apn[0], '\0');
     TEST_CHECK_EQ(g_test_restart_count, 0);
+    TEST_CHECK_EQ(g_test_network_config_set_count, 0);
     TEST_CHECK_EQ(g_test_auth_check_count, 0);
     TEST_CHECK_EQ(g_test_transaction_locked, 0);
 }
@@ -351,6 +381,8 @@ static void test_cellular_restart(void)
 
     TEST_CHECK_EQ(_test_dispatch("AT+CELLULAR=RESTART", response, sizeof(response)), 0);
     TEST_CHECK(strstr(response, "restart=accepted") != NULL);
+    TEST_CHECK_EQ(g_test_network_config_set_count, 1);
+    TEST_CHECK_EQ(g_test_network_config.apn[0], '\0');
     TEST_CHECK_EQ(g_test_restart_count, 1);
     TEST_CHECK_EQ(g_test_auth_check_count, 0);
     TEST_CHECK_EQ(g_test_transaction_locked, 0);
@@ -360,6 +392,15 @@ static void test_cellular_restart(void)
 
     TEST_CHECK_EQ(_test_dispatch("AT+CELLULAR=RESTART", response, sizeof(response)), 0);
     TEST_CHECK(strstr(response, "ERROR") != NULL);
+    TEST_CHECK_EQ(g_test_network_config_set_count, 0);
+    TEST_CHECK_EQ(g_test_restart_count, 0);
+
+    _test_reset();
+    g_test_network_config_error = -EBUSY;
+
+    TEST_CHECK_EQ(_test_dispatch("AT+CELLULAR=RESTART", response, sizeof(response)), 0);
+    TEST_CHECK(strstr(response, "ERROR") != NULL);
+    TEST_CHECK_EQ(g_test_network_config_set_count, 1);
     TEST_CHECK_EQ(g_test_restart_count, 0);
 
     _test_reset();
@@ -367,6 +408,7 @@ static void test_cellular_restart(void)
 
     TEST_CHECK_EQ(_test_dispatch("AT+CELLULAR=RESTART", response, sizeof(response)), 0);
     TEST_CHECK(strstr(response, "ERROR") != NULL);
+    TEST_CHECK_EQ(g_test_network_config_set_count, 1);
     TEST_CHECK_EQ(g_test_restart_count, 1);
 }
 

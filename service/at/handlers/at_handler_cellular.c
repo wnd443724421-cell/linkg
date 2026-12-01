@@ -78,10 +78,16 @@ int _linkg_at_handler_cellular(const linkg_at_request_context_t *context, linkg_
         goto finish;
     }
 
-    // 先准备成功响应，再提交异步重启请求，避免提交后响应构造失败。
+    // 先更新Network目标配置，再提交异步重启请求。
+    ret = linkg_network_set_cellular_config(&config.links.cellular);
+    if (ret != 0)
+    {
+        goto finish;
+    }
+
+    // 先准备成功响应，避免重启请求提交后响应构造失败。
     memcpy(data, "restart=accepted", sizeof("restart=accepted"));
 
-    // Cellular Owner重新初始化时会读取最新全局配置，不在此处更新Network配置副本。
     ret = linkg_network_restart_cellular();
 
 finish:
