@@ -39,3 +39,25 @@
 默认编译配置关闭SSH。维护状态仅保存在内存。SSH启停复用/etc/init.d/dropbear，进程状态通过procfs确认，与LQ10的pidof语义相近；该状态不等价于端口可达性。关闭失败时重试并报告ERROR。现有系统root密码和Dropbear认证配置保持不变。
 
 固定密码是明文UDP凭据，客户端绑定不是加密认证，不能防止抓包、重放或来源伪造。仅在可信维护网络中使用。正式发布前必须验证设备开机自启动、SSH监听范围、登录认证及停止脚本能否回收已建立会话。超时由AT服务线程管理，进程被SIGKILL时依赖Supervisor重新启动LinkG并执行默认关闭策略；此版本不包含独立的SSH守护进程或Supervisor维护协议。不得将其视为已完成独立故障安全验证的远程维护系统。
+
+
+## APN用户配置
+
+APN配置指令属于普通用户功能，不需要执行AT+FACTORY。工厂授权仍仅用于SSH等研发维护指令。
+
+| 指令 | 功能 | 权限 |
+| --- | --- | --- |
+| AT+APN=ADD,"operator","apn" | 添加指定运营商的动态APN | 普通 |
+| AT+APN=SET,"apn" | 设置用户指定APN | 普通 |
+| AT+APN=SET,"" | 清除用户指定APN，恢复自动选择 | 普通 |
+| AT+APN? | 查询用户指定APN | 普通 |
+| AT+APN=LIST,"operator" | 查询指定运营商的动态APN列表 | 普通 |
+| AT+APN=? | 查询APN指令格式 | 普通 |
+| AT+CELLULAR=RESTART | 请求Cellular完整重启并应用最新配置 | 普通 |
+| AT+CELLULAR=? | 查询Cellular支持的操作 | 普通 |
+
+operator支持mobile、unicom、telecom和broadnet。APN长度不超过100个字符，仅允许字母、数字、点和连字符。LIST仅返回AT添加的动态APN，不包含固件内置默认APN。
+
+ADD和SET只更新/app/linkgUser.json及全局内存配置，不更新当前Network配置副本、不直接操作Modem，也不自动重启Cellular。SET允许保存语法有效但尚未加入当前运营商列表的APN；PDP选择时若当前SIM运营商的默认及动态列表均不包含该APN，则回退到运营商默认APN。
+
+完成配置后，由用户主动执行AT+CELLULAR=RESTART。该指令只向Network Manager提交异步重启请求，返回restart=accepted表示请求已接受，不代表模组已经完成注册或PDP已经上线。Cellular Owner重新初始化时重新读取全局配置并应用APN。蜂窝模块未启用、Network未运行或Cellular独占维护冲突时返回ERROR，原配置仍然保留。
