@@ -136,7 +136,7 @@
         const serial = generation;
         busy = true;
         controls();
-        status("正在读取角色状态…");
+        status("读取中…");
 
         try
         {
@@ -178,7 +178,7 @@
         const role = field("Role").value;
         if (role !== "ap" && role !== "sta")
         {
-            status("请选择有效的 AP 或 STA 角色。", "error");
+            status("请选择角色", "error");
             return;
         }
 
@@ -276,7 +276,7 @@
                 }
                 catch (error)
                 {
-                    status("重启状态读取失败：" + error.message, "error");
+                    status("读取失败，请刷新", "error");
                 }
                 busy = false;
                 controls();

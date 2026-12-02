@@ -156,6 +156,9 @@
     font-size: 14px;
 }
 @media (max-width: 560px) {
+    .device-role-page .device-basic-role-caption {
+        flex-basis: auto;
+    }
     .device-role-page .device-basic-select {
         width: 100%;
     }
