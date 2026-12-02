@@ -105,6 +105,11 @@
     border-bottom: 1px solid var(--linkg-color-border-light);
 }
 .network-basic-section-label { min-width: 0; }
+.network-basic-virtual-section .network-basic-section-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
 .network-basic-section-heading {
     display: flex;
     align-items: center;
