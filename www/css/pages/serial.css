@@ -136,7 +136,7 @@
 }
 .serial-route-header h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .serial-route-header h3 span { margin-left: 6px; font-weight: 400; color: var(--linkg-color-text-muted); }
-.serial-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.serial-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .serial-routes { display: grid; gap: 12px; margin-top: 12px; }
 .serial-route {
     min-width: 0;
