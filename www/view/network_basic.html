@@ -2,7 +2,7 @@
     <div class="page-header network-basic-page-header">
         <div>
             <h1 class="page-title">基础网络</h1>
-            <p class="page-description">配置 LinkG 路由器的组网网络、本地网络模式及网络服务</p>
+            <p class="page-description">配置组网网段、本地接入网络和 DHCP 服务</p>
         </div>
         <button id="networkBasicReloadButton" class="network-basic-button network-basic-button-secondary" type="button">刷新状态</button>
     </div>
@@ -54,8 +54,7 @@
                     <div class="network-basic-network-heading">
                         <div>
                             <h3 id="networkBasicVirtualLabel" class="network-basic-field-title">组网网段</h3>
-                            <p class="network-basic-field-subtitle">用于 LinkG 节点间通信。</p>
-                        </div>
+                                                    </div>
                         <span class="network-basic-network-tag">组网共用</span>
                     </div>
 
@@ -116,8 +115,7 @@
                                 <span class="network-basic-prefix">/24</span>
                             </div>
                         </div>
-                        <p class="network-basic-input-note">各节点可独立设置，最后一段固定为 0，本地网关地址 使用 .1。</p>
-                    </div>
+                                            </div>
                     <div id="networkBasicAutomaticFields" class="network-basic-local-fields" hidden>
                         <div class="network-basic-auto-heading">
                             <strong class="network-basic-field-title">本地接入网段</strong>

@@ -308,10 +308,10 @@
         const notices = [];
         if (before.ethernet_network !== after.ethernet_network)
         {
-            notices.push("本地接入网段即将改变。LinkG 服务重启后，请让客户端重新获取 IP；静态 IP 用户需同步修改客户端地址，并通过新的本机接入 IP 访问管理页面。静态 IP 不会因拔插网线自动改变。");
+            notices.push("本地接入网段变更后，接入设备需更新 IP 配置，并使用新的本地网关地址访问管理页面。");
         }
         if (before.node_id !== after.node_id) { notices.push("节点编号将在服务重启后生效。"); }
-        if (before.virtual_network !== after.virtual_network) { notices.push("组网网段改变后，请更新客户端路由；静态用户需重新添加手工路由。"); }
+        if (before.virtual_network !== after.virtual_network) { notices.push("组网网段变更后，组网内设备需同步更新路由。"); }
         if (before.direct_snat_enabled !== after.direct_snat_enabled)
         {
             notices.push(after.direct_snat_enabled ? "兼容访问模式需重启 LinkG 服务后生效。" :
@@ -319,11 +319,11 @@
         }
         if (before.dhcp.enabled !== after.dhcp.enabled)
         {
-            notices.push(after.dhcp.enabled ? "DHCP 开启后，请让客户端重新获取 IP。" : "关闭 DHCP 后，依赖自动获取 IP 的设备需改为手动静态 IP。");
+            notices.push(after.dhcp.enabled ? "DHCP 服务开启后，接入设备需重新获取 IP。" : "DHCP 服务关闭后，接入设备需配置静态 IP。");
         }
         if (before.dhcp.default_gateway !== after.dhcp.default_gateway)
         {
-            notices.push(after.dhcp.enabled ? "默认网关下发配置已改变，请重新获取 DHCP 配置，使客户端路由更新。" : "默认网关选项已保存，将在 DHCP 再次启用后使用。");
+            notices.push(after.dhcp.enabled ? "默认网关设置已变更，请让 DHCP 客户端重新获取配置。" : "默认网关设置已保存，DHCP 启用后生效。");
         }
         return notices.join(" ");
     }
