@@ -459,7 +459,7 @@
             throw new Error("Header基础设备状态无效");
         }
 
-        text = (data.role === "ap" ? "AP" : "STA") + " · 本机节点：" + data.node_id;
+        text = (data.role === "ap" ? "AP" : "STA") + " · 本机节点编号：" + data.node_id;
 
         if (data.role === "ap")
         {
