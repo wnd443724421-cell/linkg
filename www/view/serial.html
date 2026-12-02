@@ -37,7 +37,12 @@
                         <span class="serial-status" data-role="status">正在查询…</span>
                     </span>
                 </button>
-                <p class="serial-rate" data-role="rates" hidden></p>
+                <div class="serial-rate" data-role="rates" hidden>
+                    <span class="serial-rate-item"><span class="serial-rate-label">UART RX</span><strong data-role="uartRxRate"></strong></span>
+                    <span class="serial-rate-item"><span class="serial-rate-label">UART TX</span><strong data-role="uartTxRate"></strong></span>
+                    <span class="serial-rate-item"><span class="serial-rate-label">网络 RX</span><strong data-role="netRxRate"></strong></span>
+                    <span class="serial-rate-item"><span class="serial-rate-label">网络 TX</span><strong data-role="netTxRate"></strong></span>
+                </div>
                 <label class="serial-enable"><input data-field="present" type="checkbox">启用串口</label>
             </div>
             <div class="serial-body" data-role="body">
