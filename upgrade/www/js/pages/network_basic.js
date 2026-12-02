@@ -83,7 +83,7 @@
         if (!direct && config.ethernet_network.split(".").slice(0, 2).join(".") ===
             config.virtual_network.split(".").slice(0, 2).join("."))
         {
-            throw new Error("路由模式下，本地接入网段不能与组网网段重叠，请修改网段或选择组网直连模式。");
+            throw new Error("NAT 映射下，本地接入网段不能与组网网段重叠，请修改网段或选择路由转发。");
         }
         return config;
     }
@@ -207,8 +207,10 @@
         root.querySelectorAll("#networkBasicConfig input").forEach(function (input) {
             input.disabled = busy || !connected;
         });
-        // disabled只影响交互，不清除默认网关的原布尔值。
-        field("DefaultGateway").disabled = busy || !connected || !field("DhcpEnabled").checked;
+        // DHCP 关闭时隐藏下发选项，保留选择供再次开启时使用。
+        const dhcpEnabled = field("DhcpEnabled").checked;
+        field("DefaultGatewayRow").hidden = !dhcpEnabled;
+        field("DefaultGateway").disabled = busy || !connected || !dhcpEnabled;
         const directMode = field("DirectMode").checked;
         [1, 2, 3].forEach(function (n) {
             field("EthernetOctet" + n).disabled = busy || !connected || directMode;
@@ -249,7 +251,7 @@
         text("CurrentEthernet", data.running.ethernet_ip);
         const direct = data.running.ethernet_network === localVirtualNetwork(data.running);
         text("RuntimeNote", data.runtime_confirmed ? "当前运行配置 · " + (direct ?
-            "组网直连模式 · " + (data.running.direct_snat_enabled ? "兼容访问" : "真实地址") : "路由模式") :
+            "路由转发 · " + (data.running.direct_snat_enabled ? "源地址转换已开启" : "源地址转换已关闭") : "NAT 映射") :
             "运行状态无法确认，请检查设备");
         text("SavedNote", !data.persistence_confirmed ? "持久配置状态无法确认，请重新保存" :
             data.pending_restart ? "已保存 · 尚待重启生效" : "已保存配置与运行配置一致");
@@ -306,8 +308,8 @@
         if (before.virtual_network !== after.virtual_network) { notices.push("组网网段变更后，组网内设备需同步更新路由。"); }
         if (before.direct_snat_enabled !== after.direct_snat_enabled)
         {
-            notices.push(after.direct_snat_enabled ? "兼容访问模式需重启 LinkG 服务后生效。" :
-                "真实地址模式需重启 LinkG 服务后生效，且本地设备必须具备正确的回程路由。");
+            notices.push(after.direct_snat_enabled ? "源地址转换将在重启后开启，接入设备无需额外配置返回路由。" :
+                "源地址转换将在重启后关闭。请确认已通过网关或静态路由配置返回远端网络的路径，否则可能无法远程访问。");
         }
         if (before.dhcp.enabled !== after.dhcp.enabled)
         {

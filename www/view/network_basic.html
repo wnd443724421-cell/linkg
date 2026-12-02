@@ -78,15 +78,15 @@
                     <span id="networkBasicEthernetTag" class="network-basic-network-tag">本机配置</span>
                 </div>
                 <fieldset class="network-basic-choice-group">
-                    <legend>网络模式</legend>
+                    <legend>接入方式</legend>
                     <div class="network-basic-choice-options">
                         <label class="network-basic-choice">
                             <input id="networkBasicIndependentMode" type="radio" name="networkBasicAccessMode" checked disabled>
-                            <span><strong>路由模式</strong><small>本地设备使用独立网段</small></span>
+                            <span><strong>NAT 映射</strong><small>本地设备使用独立网段，通过组网映射地址访问。</small></span>
                         </label>
                         <label class="network-basic-choice">
                             <input id="networkBasicDirectMode" type="radio" name="networkBasicAccessMode" disabled>
-                            <span><strong>组网直连模式</strong><small>本地设备使用本节点的组网网段</small></span>
+                            <span><strong>路由转发</strong><small>本地设备使用本节点的组网子网，通过路由转发实现通信。</small></span>
                         </label>
                     </div>
                 </fieldset>
@@ -116,15 +116,21 @@
 
                 <div id="networkBasicRemoteAccess" class="network-basic-remote-access" hidden>
                     <fieldset class="network-basic-choice-group">
-                        <legend>远端访问方式</legend>
+                        <legend>源地址转换（SNAT）</legend>
                         <div class="network-basic-choice-options">
                             <label class="network-basic-choice">
                                 <input id="networkBasicDirectSnatEnabled" type="radio" name="networkBasicRemoteMode" checked disabled>
-                                <span><strong>兼容访问模式</strong><small>本地设备看到的是本机 LinkG 接入 IP，无需额外配置回程路由</small></span>
+                                <span>
+                                    <strong>开启（推荐）</strong>
+                                    <small>将访问来源转换为本机 LinkG 的地址，接入设备无需额外配置返回路由。</small>
+                                </span>
                             </label>
                             <label class="network-basic-choice">
                                 <input id="networkBasicDirectSnatDisabled" type="radio" name="networkBasicRemoteMode" disabled>
-                                <span><strong>真实地址模式</strong><small>保留远端设备真实 IP 和端口，本地设备需具备正确的回程路由</small></span>
+                                <span>
+                                    <strong>关闭</strong>
+                                    <small>保留远端设备的真实地址，需通过网关或静态路由确保数据能返回远端。</small>
+                                </span>
                             </label>
                         </div>
                     </fieldset>
@@ -143,10 +149,10 @@
                         </span>
                         <input id="networkBasicDhcpEnabled" type="checkbox" role="switch" disabled>
                     </label>
-                    <label class="network-basic-service-row" for="networkBasicDefaultGateway">
+                    <label id="networkBasicDefaultGatewayRow" class="network-basic-service-row" for="networkBasicDefaultGateway" hidden>
                         <span class="network-basic-service-copy">
                             <strong>下发默认网关</strong>
-                            <small>让接入设备通过 LinkG 访问其他网络</small>
+                            <small>通过 DHCP 将 LinkG 设为接入设备的默认网关</small>
                         </span>
                         <input id="networkBasicDefaultGateway" type="checkbox" role="switch" disabled>
                     </label>
@@ -156,7 +162,7 @@
             <div class="network-basic-form-footer">
                 <div class="network-basic-footer-message">
                     <span class="network-basic-notice-mark" aria-hidden="true">i</span>
-                    <span>节点、网段或远端访问方式修改需重启 LinkG 服务；DHCP 和默认网关设置可动态应用。</span>
+                    <span>修改节点、网段或源地址转换设置后，需要重启 LinkG 服务。DHCP 和默认网关设置可动态应用。</span>
                 </div>
                 <div class="network-basic-form-actions">
                     <button id="networkBasicResetButton" class="network-basic-button network-basic-button-secondary" type="button" disabled>还原修改</button>
