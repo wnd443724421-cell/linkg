@@ -10,11 +10,6 @@
         uninitialized: "未初始化", stopped: "已停止", running: "运行中",
         reloading: "正在重载", failed: "服务故障", not_ready: "设备未就绪"
     };
-    const SERIAL_ROUTE_TEXT = {
-        retrying: "等待重试", connecting: "正在连接", listening: "正在监听",
-        connected: "已连接", waiting_peer: "UDP 等待对端", udp_ready: "UDP 已就绪"
-    };
-
     let root = null;
     let session = 0;
     let timer = null;
@@ -123,10 +118,15 @@
 
     /****************************** 配置渲染 ******************************/
 
-    function routeHint(row)
+    function setCardExpanded(card, expanded)
+    {
+        card.classList.toggle("is-expanded", expanded);
+        card.querySelector('[data-action="toggle"]').setAttribute("aria-expanded", expanded ? "true" : "false");
+    }
+
+    function updateRouteFields(row)
     {
         const endpoint = row.querySelector('[data-route-field="endpoint"]').value;
-        const proto = row.querySelector('[data-route-field="proto"]').value;
         const address = row.querySelector('[data-route-field="ip"]');
         const localIp = config == null ? "" : config.local_virtual_ip;
         const remoteExample = config == null ? "172.28.1.1" : config.remote_virtual_ip_example;
@@ -134,11 +134,6 @@
         address.placeholder = endpoint === "local" ? (localIp || "本机组网 IP") : remoteExample;
         role(row, "ipLabel").textContent = endpoint === "local" ? "本地绑定 IP" : "远端目标 IP";
         role(row, "portLabel").textContent = endpoint === "local" ? "本地监听端口" : "远端目标端口";
-        role(row, "routeHint").textContent = endpoint === "local" ?
-            ("默认绑定本机组网 IP" + (localIp ? " " + localIp : "") + "；0.0.0.0 表示监听本机全部 IPv4 地址。" +
-             (proto === "udp" ? " UDP 发送目标为最近收到数据的对端，收到数据后才可向该对端发送。" : " TCP 作为服务端，等待对端连接。")) :
-            ("跨节点通信请填写对端设备的组网访问 IP（如 " + remoteExample + "，仅为示例）。" +
-             (proto === "tcp" ? " TCP 作为客户端，主动连接目标 IP 和端口。" : " UDP 与指定 IP 和端口通信；就绪不代表对端在线。"));
     }
 
     function createRoute(rule)
@@ -165,7 +160,7 @@
         row.dataset.activeEndpoint = endpoint;
         row.dataset.localIp = endpoint === "local" ? address : "";
         row.dataset.remoteIp = endpoint === "remote" ? address : "";
-        routeHint(row);
+        updateRouteFields(row);
 
         return row;
     }
@@ -230,6 +225,10 @@
             const count = rows(card).length;
 
             card.querySelectorAll("input, select, button").forEach(function (element) {
+                if (element.matches('[data-action="toggle"]'))
+                {
+                    return;
+                }
                 element.disabled = !enabled || !present;
             });
             control(card, "present").disabled = !enabled;
@@ -240,14 +239,11 @@
             card.querySelector('[data-action="clear"]').disabled = !enabled || !present || count === 0;
             role(card, "count").textContent = count + " / " + config.max_routes_per_port;
             role(card, "empty").hidden = count !== 0;
-            role(card, "modeHint").hidden = !sbus;
-            role(card, "modeHint").textContent = sbus ?
-                "SBUS 固定为 " + config.sbus.baudrate + " baud / 8E2；电气反相由 MCU 完成。" : "";
             rows(card).forEach(function (row, index) {
                 const errorId = "serialRouteError" + card.dataset.uart + "-" + index;
 
                 role(row, "index").textContent = index + 1;
-                routeHint(row);
+                updateRouteFields(row);
                 role(row, "error").id = errorId;
                 row.querySelectorAll("[data-route-field]").forEach(function (element) {
                     element.setAttribute("aria-describedby", errorId);
@@ -277,7 +273,9 @@
 
             card.dataset.uart = capability.uart_num;
             role(card, "title").textContent = "UART " + capability.uart_num;
-            role(card, "device").textContent = capability.device_path;
+            role(card, "body").id = "serialBody" + capability.uart_num;
+            card.querySelector('[data-action="toggle"]').setAttribute("aria-controls", role(card, "body").id);
+            setCardExpanded(card, Number(capability.uart_num) === 0);
             role(card, "portError").id = "serialPortError" + capability.uart_num;
             control(card, "type").setAttribute("aria-describedby", "serialPortError" + capability.uart_num);
             card.querySelector('[data-action="add"]').setAttribute("aria-label", "新增 UART " + capability.uart_num + " 转发规则");
@@ -450,6 +448,10 @@
         const card = event.target.closest(".serial-port");
         const row = event.target.closest(".serial-route");
 
+        if (event.target.dataset.field === "present" && event.type === "change" && event.target.checked)
+        {
+            setCardExpanded(card, true);
+        }
         if (event.target.dataset.field === "type")
         {
             const physical = event.target.value === "sbus" ? config.sbus : SERIAL_NORMAL_DEFAULT;
@@ -492,23 +494,33 @@
                     row.dataset.remoteIp = address.value;
                 }
             }
-            routeHint(row);
+            updateRouteFields(row);
         }
         dirty = hasConfigChanges();
         updateControls();
-        message("有未保存修改；保存后仅重载串口服务，串口通信会短暂中断。", "");
+        message("有未保存修改", "");
     }
 
     function handleClick(event)
     {
         const button = event.target.closest("[data-action]");
 
-        if (button == null || !editable())
+        if (button == null)
         {
             return;
         }
         const card = button.closest(".serial-port");
         const action = button.dataset.action;
+
+        if (action === "toggle")
+        {
+            setCardExpanded(card, !card.classList.contains("is-expanded"));
+            return;
+        }
+        if (!editable())
+        {
+            return;
+        }
 
         if (action === "add" && rows(card).length < config.max_routes_per_port)
         {
@@ -522,7 +534,7 @@
         }
         else if (action === "clear")
         {
-            if (!window.confirm("清空 UART " + card.dataset.uart + " 的全部转发规则？保存后该串口将不再启动。"))
+            if (!window.confirm("清空 UART " + card.dataset.uart + " 的全部规则？"))
             {
                 return;
             }
@@ -530,7 +542,7 @@
         }
         dirty = hasConfigChanges();
         updateControls();
-        message("规则已修改，保存后生效。", "");
+        message("规则已修改", "");
     }
 
     function resetDraft()
@@ -546,7 +558,7 @@
         renderConfig(config);
         dirty = false;
         updateControls();
-        message(uncertain ? "已还原草稿；设备结果尚未确认，请刷新配置。" : "已还原到最后一次成功读取的配置。", "");
+        message(uncertain ? "结果待确认，请刷新" : "已还原", uncertain ? "is-error" : "");
     }
 
     async function readConfig(token, expected)
@@ -576,7 +588,7 @@
             field("serialReadState").textContent = "配置已读取";
             if (firstLoad)
             {
-                message("配置已读取，修改后点击保存并应用。", "");
+                message("", "");
             }
             return true;
         }
@@ -585,7 +597,7 @@
             if (alive(token))
             {
                 field("serialReadState").textContent = "配置读取失败";
-                message(error.message + "；编辑内容已保留。", "is-error");
+                message("配置读取失败", "is-error");
             }
             return false;
         }
@@ -603,13 +615,13 @@
     async function reload()
     {
         const token = session;
-        if (reading || saving || remoteApplying || (dirty && !window.confirm("刷新配置将覆盖尚未保存的修改，是否继续？")))
+        if (reading || saving || remoteApplying || (dirty && !window.confirm("放弃未保存的修改并刷新？")))
         {
             return;
         }
         if (await readConfig(token) && alive(token))
         {
-            message("配置已读取，修改后点击保存并应用。", "");
+            message("", "");
         }
     }
 
@@ -625,13 +637,13 @@
 
         if (!validation.valid)
         {
-            message("请修正表单错误后再保存。", "is-error");
+            message("请检查配置", "is-error");
             return;
         }
         submitted = validation.uart;
         saving = true;
         updateControls();
-        message("正在提交串口配置…", "");
+        message("保存中…", "");
         try
         {
             const response = await LinkGSerialApi.setConfig({uart: submitted});
@@ -650,13 +662,13 @@
                 uncertain = !confirmed;
                 if (confirmed)
                 {
-                    message("配置未变化，已确认且未重载串口服务。", "is-success");
+                    message("配置未变化", "is-success");
                 }
             }
             else if (response.data.apply === "applying" && Number(response.data.job_id) > 0)
             {
                 pendingJob = Number(response.data.job_id);
-                message("正在重载串口服务，等待配置应用及结果确认…", "");
+                message("应用中…", "");
             }
             else
             {
@@ -783,21 +795,13 @@
             const speed = rates.get(number);
             const persisted = config == null ? null : config.uart.find(function (item) { return item.uart_num === number; });
 
-            role(card, "status").textContent = remoteApplying ? "正在重载，设备状态待确认" :
-                (port == null ? (persisted == null ? "未启用" : (persisted.routes.length === 0 ? "已保存参数 · 无转发规则 · 串口未启动" : "已配置 · 串口未启动")) :
-                 (port.device_open ? "串口已打开" : "串口未就绪") + " · " +
-                 port.routes.map(function (state, index) { return "规则 " + (index + 1) + "：" + (SERIAL_ROUTE_TEXT[state] || state); }).join("；"));
+            role(card, "status").textContent = remoteApplying ? "应用中" :
+                (port == null ? (persisted == null ? "未启用" : "未启动") :
+                 (port.device_open ? "运行中" : "未就绪"));
+            role(card, "rates").hidden = port == null;
             role(card, "rates").textContent = port == null ? "" : speed == null ? "实时速率：采样中…" :
                 "实时 UART RX / TX " + formatRate(speed[0]) + " / " + formatRate(speed[1]) +
                 " · 网络 RX / TX " + formatRate(speed[2]) + " / " + formatRate(speed[3]);
-            role(card, "counters").textContent = port == null ? "" :
-                "UART RX / TX " + port.uart_rx_bytes + " / " + port.uart_tx_bytes + " B · 网络 RX / TX " +
-                port.net_rx_bytes + " / " + port.net_tx_bytes + " B · 错误 " + port.errors + " · 丢弃 " + port.drops;
-            const baudVerified = port != null && port.baud.verified;
-            role(card, "baudHint").hidden = !baudVerified;
-            role(card, "baudHint").textContent = baudVerified ?
-                "驱动分频计算：" + port.baud.baud_base + " ÷ " + port.baud.divisor + " = " +
-                port.baud.actual.toFixed(3) + " baud，分频误差 " + port.baud.error_pct.toFixed(4) + "%（不含晶振误差，非实测）。" : "";
         });
         updateControls();
     }
@@ -828,7 +832,7 @@
                 if (data.apply.job_id !== job)
                 {
                     uncertain = true;
-                    message("应用记录已变化，无法确认本次结果，请刷新配置。", "is-error");
+                    message("应用结果异常，请刷新确认", "is-error");
                 }
                 else if (data.apply.state === "applied" || data.apply.state === "none")
                 {
@@ -840,15 +844,15 @@
                     uncertain = !confirmed;
                     if (confirmed)
                     {
-                        message("串口配置已提交并回读确认（" + data.apply.elapsed_ms + " ms）；设备及网络状态见各串口。", "is-success");
+                        message("已保存并生效", "is-success");
                     }
                 }
                 else
                 {
                     uncertain = data.apply.rollback_error !== 0;
                     message(data.apply.state === "rolled_back" ?
-                        "应用失败（" + data.apply.error + "），已恢复旧配置和串口运行状态；草稿已保留。" :
-                        "应用失败（" + data.apply.error + "），回滚错误 " + data.apply.rollback_error + "；请检查设备状态。", "is-error");
+                        "应用失败，已恢复原配置" :
+                        "应用失败，回滚异常，请检查设备", "is-error");
                 }
                 saving = false;
                 updateControls();
@@ -872,7 +876,7 @@
                         observedJob = data.apply.job_id;
                         externalJob = null;
                         uncertain = true;
-                        message("另一管理页面已修改串口配置；当前草稿已保留，请刷新配置后再编辑。", "is-error");
+                        message("配置已被其他页面修改，请刷新", "is-error");
                         updateControls();
                     }
                     else if (!reading)
@@ -881,7 +885,7 @@
                         {
                             observedJob = data.apply.job_id;
                             externalJob = null;
-                            message("已读取另一管理页面刚提交的串口配置。", "");
+                            message("配置已更新", "");
                         }
                         else
                         {
@@ -905,7 +909,7 @@
                 field("serialState").textContent = "状态读取失败";
                 if (saving)
                 {
-                    message("应用结果仍待确认：" + error.message + "；正在重试状态查询。", "is-error");
+                    message("应用结果待确认", "is-error");
                 }
             }
         }
