@@ -1,31 +1,16 @@
-<div class="page device-basic-page">
+<div class="page device-basic-page device-role-page">
     <div class="page-header device-basic-page-header">
         <div>
-            <h1 class="page-title">基础配置</h1>
-            <p class="page-description">查看出厂信息、软件版本与设备角色</p>
+            <h1 class="page-title">角色设置</h1>
+            <p class="page-description">配置本机在 LinkG 组网中的工作角色</p>
         </div>
         <button id="deviceBasicReload" class="device-basic-button device-basic-button-secondary" type="button">刷新状态</button>
     </div>
-    <p id="deviceBasicStatus" class="device-basic-status" role="status" aria-live="polite">正在读取设备信息…</p>
-
-    <section class="page-card device-basic-section" aria-labelledby="deviceBasicInfoTitle">
-        <div class="page-card-header">
-            <h2 id="deviceBasicInfoTitle" class="page-card-title">设备信息</h2>
-            <span class="device-basic-note">出厂信息与软件构建信息</span>
-        </div>
-        <dl class="device-basic-list">
-            <div><dt>设备型号</dt><dd id="deviceBasicModel">—</dd></div>
-            <div><dt>设备序列号</dt><dd id="deviceBasicSerial">—</dd></div>
-            <div><dt>硬件版本</dt><dd id="deviceBasicHardwareVersion">—</dd></div>
-            <div><dt>软件版本</dt><dd id="deviceBasicSoftwareVersion">—</dd></div>
-            <div><dt>构建日期</dt><dd id="deviceBasicBuildDate">—</dd></div>
-            <div><dt>Wi-Fi 硬件类型</dt><dd id="deviceBasicWifiHardware">—</dd></div>
-        </dl>
-    </section>
+    <p id="deviceBasicStatus" class="device-basic-status" role="status" aria-live="polite">正在读取角色状态…</p>
 
     <section class="page-card device-basic-section" aria-labelledby="deviceBasicRoleTitle">
         <div class="page-card-header">
-            <h2 id="deviceBasicRoleTitle" class="page-card-title">设备角色</h2>
+            <h2 id="deviceBasicRoleTitle" class="page-card-title">角色状态</h2>
             <span id="deviceBasicRoleNote" class="device-basic-note">正在读取配置</span>
         </div>
         <div class="device-basic-role-body">

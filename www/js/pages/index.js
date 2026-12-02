@@ -301,6 +301,11 @@
             return "network/basic";
         }
 
+        if (hash === "#/device/basic")
+        {
+            return "device/role";
+        }
+
         if (!hash || hash.indexOf("#/") !== 0)
         {
             return LINKG_DEFAULT_ROUTE;

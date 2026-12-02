@@ -57,18 +57,24 @@
                         概览
                     </a>
 
-                    <!-- 设备配置 -->
+                    <!-- 设备管理 -->
                     <div class="menu-item" data-group="device">
                         <button type="button" class="menu-title" aria-expanded="false">
-                            <span>设备配置</span>
+                            <span>设备管理</span>
                             <span class="menu-arrow"></span>
                         </button>
 
                         <div class="menu-list">
-                            <a href="#/device/basic"
-                                data-route="device/basic"
-                                data-page="/view/device_basic.html">
-                                基础配置
+                            <a href="#/device/info"
+                                data-route="device/info"
+                                data-page="/view/device_info.html">
+                                设备信息
+                            </a>
+
+                            <a href="#/device/role"
+                                data-route="device/role"
+                                data-page="/view/device_role.html">
+                                角色设置
                             </a>
 
                             <a href="#/device/serial"
@@ -376,7 +382,8 @@
                     await loadScript("/js/pages/switch_status.js", latestVersion);
                     await loadScript("/js/pages/switch_policy.js", latestVersion);
                     await loadScript("/js/pages/network_traffic.js", latestVersion);
-                    await loadScript("/js/pages/device_basic.js", latestVersion);
+                    await loadScript("/js/pages/device_info.js", latestVersion);
+                    await loadScript("/js/pages/device_role.js", latestVersion);
                     await loadScript("/js/pages/system_upgrade.js", latestVersion);
                     await loadScript("/js/pages/system_reboot.js", latestVersion);
                     await loadScript("/js/pages/system_factory_reset.js", latestVersion);

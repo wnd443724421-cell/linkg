@@ -41,28 +41,6 @@
         return "未知";
     }
 
-    function wifiName(type)
-    {
-        if (type === "domestic") { return "国产 PA"; }
-        if (type === "imported") { return "进口 PA"; }
-        return "未知";
-    }
-
-    function factoryValue(value, fieldState)
-    {
-        if (fieldState === "missing") { return {value: "未烧录", kind: "muted"}; }
-        if (fieldState === "error") { return {value: "读取失败", kind: "error"}; }
-        return {value: value, kind: "normal"};
-    }
-
-    function setInfo(name, value, kind)
-    {
-        const element = field(name);
-        element.textContent = value;
-        element.classList.toggle("is-muted", kind === "muted");
-        element.classList.toggle("is-error", kind === "error");
-    }
-
     function validate(next)
     {
         const validRole = function (role) { return role === "ap" || role === "sta"; };
@@ -126,18 +104,9 @@
     {
         validate(next);
 
-        const device = next.device;
-        const serial = factoryValue(device.serial_number, device.serial_state);
-        const hardware = factoryValue(device.hardware_version, device.hardware_state);
         state = next;
         connected = true;
 
-        setInfo("Model", device.model || "—");
-        setInfo("Serial", serial.value, serial.kind);
-        setInfo("HardwareVersion", hardware.value, hardware.kind);
-        setInfo("WifiHardware", wifiName(device.wifi_hardware), device.wifi_hardware === "unknown" ? "muted" : "normal");
-        setInfo("SoftwareVersion", device.software_version || "—");
-        setInfo("BuildDate", device.build_date || "—");
         text("RunningRole", roleName(next.running_role));
         text("SavedRole", roleName(next.saved_role));
         text("RoleNote", !next.persistence_confirmed ? "持久配置无法确认" : next.pending_restart ? "已保存 · 等待重启生效" : "已保存配置已生效");
@@ -166,7 +135,7 @@
         const serial = generation;
         busy = true;
         controls();
-        status("正在读取设备基础信息…");
+        status("正在读取角色状态…");
 
         try
         {
@@ -186,7 +155,7 @@
             }
             else
             {
-                status("设备信息已读取，运行角色与已保存角色一致。");
+                status("角色状态已读取，运行角色与已保存角色一致。");
             }
         }
         catch (error)
@@ -194,7 +163,7 @@
             if (root && serial === generation)
             {
                 connected = false;
-                status("读取设备信息失败：" + error.message + "。请检查连接后刷新状态。", "error");
+                status("读取角色状态失败：" + error.message + "。请检查连接后刷新状态。", "error");
             }
         }
         finally
@@ -394,7 +363,7 @@
     /****************************** 页面生命周期 ******************************/
 
     window.LinkGPages = window.LinkGPages || {};
-    window.LinkGPages["device/basic"] = {
+    window.LinkGPages["device/role"] = {
         mount: function () {
             root = document.querySelector(".device-basic-page");
             if (!root) { return; }
