@@ -104,12 +104,12 @@
     font-size: 13px;
     font-variant-numeric: tabular-nums;
 }
-.node-col-id { width: 6%; }
+.node-col-id { width: 9%; }
 .node-col-ip { width: 14%; }
 .node-col-relation { width: 12%; }
-.node-col-link { width: 30%; }
+.node-col-link { width: 29%; }
 .node-col-path { width: 9%; }
-.node-col-rate { width: 10%; }
+.node-col-rate { width: 9%; }
 .overview-node-table th, .overview-node-table td {
     height: 44px;
     padding: 10px 16px;

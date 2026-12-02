@@ -1,0 +1,36 @@
+<div class="page device-basic-page device-role-page">
+    <div class="page-header device-basic-page-header">
+        <h1 class="page-title">角色设置</h1>
+        <button id="deviceBasicReload" class="device-basic-button device-basic-button-secondary" type="button">刷新</button>
+    </div>
+    <p id="deviceBasicStatus" class="device-basic-status" role="status" aria-live="polite" hidden></p>
+
+    <section class="page-card device-basic-section" aria-labelledby="deviceBasicRoleTitle">
+        <div class="page-card-header">
+            <h2 id="deviceBasicRoleTitle" class="page-card-title">角色状态</h2>
+            <span id="deviceBasicRoleNote" class="device-basic-note">读取中</span>
+        </div>
+        <div class="device-basic-role-body">
+            <div class="device-basic-role-status">
+                <div><span>当前角色</span><strong id="deviceBasicRunningRole">—</strong></div>
+                <div><span>配置角色</span><strong id="deviceBasicSavedRole">—</strong></div>
+            </div>
+            <div class="device-basic-role-setting">
+                <div class="device-basic-role-caption">
+                    <label class="device-basic-label" for="deviceBasicRole">目标角色</label>
+                </div>
+                <div class="device-basic-role-control">
+                    <select id="deviceBasicRole" class="device-basic-select" disabled>
+                        <option value="ap">AP — 中心节点</option>
+                        <option value="sta">STA — 接入节点</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="device-basic-actions">
+            <button id="deviceBasicReset" class="device-basic-button device-basic-button-secondary" type="button" hidden>还原</button>
+            <button id="deviceBasicRestart" class="device-basic-button device-basic-button-secondary" type="button" hidden>重启服务</button>
+            <button id="deviceBasicSave" class="device-basic-button device-basic-button-primary" type="button" disabled>保存</button>
+        </div>
+    </section>
+</div>
