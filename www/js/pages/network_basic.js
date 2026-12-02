@@ -192,16 +192,8 @@
     {
         const direct = field("DirectMode").checked;
         let virtual = null;
-        let ethernet = null;
         try { virtual = localVirtualNetwork(readVirtualForm()); } catch (error) { /* 组网配置尚未输入完整。 */ }
-        if (direct) { ethernet = virtual; }
-        else
-        {
-            try { ethernet = readIndependentNetwork(); } catch (error) { /* 本地网段尚未输入完整。 */ }
-        }
-        function address(network) { return network === null ? "—" : network.slice(0, -1) + "1"; }
         text("AutomaticSubnet", virtual === null ? "—" : virtual + "/24");
-        text("PreviewEthernetIp", address(ethernet));
         text("EthernetTag", direct ? "跟随组网" : "本机独立");
         field("IndependentFields").hidden = direct;
         field("AutomaticFields").hidden = !direct;
