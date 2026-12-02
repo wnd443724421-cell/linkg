@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "linkg_file.h"
+#include "linkg_gpio.h"
 #include "linkg_log.h"
 #include "linkg_network_ops.h"
 #include "linkg_system_resources.h"
@@ -30,6 +31,7 @@
 
 #define LINKG_ETHERNET_THREAD_NAME               "network-eth"// Ethernet内部监控线程名称
 #define LINKG_ETHERNET_INTERFACE_WAIT_TIMEOUT_MS 3000U        // Ethernet接口等待超时
+#define LINKG_ETHERNET_SWITCH_RESET_HOLD_MS      1000U        // 交换芯片复位保持时间
 #define LINKG_ETHERNET_MONITOR_INTERVAL_MS       500          // 链路状态检查周期
 #define LINKG_ETHERNET_ANNOUNCE_COUNT            2U           // 每次地址变化的ARP宣告次数
 #define LINKG_ETHERNET_ANNOUNCE_INTERVAL_US      2000000ULL   // 两次ARP宣告间隔
@@ -55,6 +57,7 @@ typedef struct
     pthread_mutex_t             control_lock; // Ethernet生命周期串行锁
     pthread_mutex_t             lock;         // Ethernet模块状态锁
     linkg_thread_t              thread;       // Ethernet内部监控线程
+    linux_gpio_t                *switch_reset; // PE17交换芯片复位句柄，模块生命周期内持有
     linkg_network_ipv4_config_t config;       // Ethernet IPv4配置快照
     linkg_ethernet_lifecycle_t  lifecycle;    // Ethernet模块生命周期状态
     int                         run_error;    // 最近一次监控异常
@@ -93,6 +96,72 @@ static void _linkg_ethernet_set_lifecycle(linkg_ethernet_lifecycle_t lifecycle)
     pthread_mutex_lock(&g_ethernet.lock);
     g_ethernet.lifecycle = lifecycle;
     pthread_mutex_unlock(&g_ethernet.lock);
+}
+
+/****************************** 硬件复位 ******************************/
+
+/**
+ * @brief 释放Ethernet模块持有的交换芯片复位GPIO。
+ */
+static void _linkg_ethernet_release_switch_reset(void)
+{
+    if (g_ethernet.switch_reset == NULL)
+    {
+        return;
+    }
+
+    linux_gpio_close(g_ethernet.switch_reset);
+    g_ethernet.switch_reset = NULL;
+}
+
+/**
+ * @brief 在LinkG网络初始化前复位RTL8305NB交换芯片。
+ *
+ * PE17连接交换芯片RESETB，低电平有效。
+ * 成功释放复位后继续持有GPIO句柄，直到Ethernet模块反初始化。
+ */
+static int _linkg_ethernet_reset_switch(void)
+{
+    int ret;
+    int release_ret;
+
+    ret = linux_gpio_open(LINKG_RESOURCE_GPIO_ETHERNET_RESET,
+                          LINUX_GPIO_DIRECTION_OUTPUT,
+                          false,
+                          &g_ethernet.switch_reset);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    LINKG_LOG_INFO("Ethernet switch reset asserted, gpio=%s, hold_ms=%u",
+                   LINKG_RESOURCE_GPIO_ETHERNET_RESET,
+                   LINKG_ETHERNET_SWITCH_RESET_HOLD_MS);
+
+    ret = linkg_time_sleep_ms(LINKG_ETHERNET_SWITCH_RESET_HOLD_MS);
+    if (ret != 0)
+    {
+        release_ret = linux_gpio_write(g_ethernet.switch_reset, true);
+        if (release_ret != 0)
+        {
+            LINKG_LOG_WARN("Ethernet switch reset deassert failed after sleep error, error=%d", release_ret);
+        }
+
+        _linkg_ethernet_release_switch_reset();
+        return ret;
+    }
+
+    ret = linux_gpio_write(g_ethernet.switch_reset, true);
+    if (ret != 0)
+    {
+        _linkg_ethernet_release_switch_reset();
+        return ret;
+    }
+
+    LINKG_LOG_INFO("Ethernet switch reset released, gpio=%s",
+                   LINKG_RESOURCE_GPIO_ETHERNET_RESET);
+
+    return 0;
 }
 
 /****************************** IRQ绑定 ******************************/
@@ -560,9 +629,19 @@ int linkg_ethernet_init(const linkg_network_ipv4_config_t *config)
 
     pthread_mutex_unlock(&g_ethernet.lock);
 
+    // 在Ethernet网络配置和业务启动前仅复位一次；服务stop/start不重复复位。
+    ret = _linkg_ethernet_reset_switch();
+    if (ret != 0)
+    {
+        LINKG_LOG_WARN("Ethernet switch reset skipped, gpio=%s, error=%d",
+                       LINKG_RESOURCE_GPIO_ETHERNET_RESET,
+                       ret);
+    }
+
     ret = linkg_thread_init(&g_ethernet.thread, LINKG_ETHERNET_THREAD_NAME, _linkg_ethernet_thread, NULL);
     if (ret != 0)
     {
+        _linkg_ethernet_release_switch_reset();
         pthread_mutex_unlock(&g_ethernet.control_lock);
         return ret;
     }
@@ -750,6 +829,7 @@ int linkg_ethernet_deinit(void)
     pthread_mutex_unlock(&g_ethernet.lock);
 
     linkg_thread_deinit(&g_ethernet.thread);
+    _linkg_ethernet_release_switch_reset();
 
     pthread_mutex_lock(&g_ethernet.lock);
     memset(&g_ethernet.config, 0, sizeof(g_ethernet.config));

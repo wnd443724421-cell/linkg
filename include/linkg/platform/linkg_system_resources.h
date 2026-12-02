@@ -74,6 +74,7 @@ extern "C" {
 #define LINKG_RESOURCE_GPIO_CELLULAR_RSSI_RED    "PF5" // 蜂窝RSSI红灯
 
 #define LINKG_RESOURCE_GPIO_RESET_KEY            "PD8"  // 长按复位按键
+#define LINKG_RESOURCE_GPIO_ETHERNET_RESET       "PE17" // RTL8305NB交换芯片低有效复位
 
 #define LINKG_RESOURCE_GPIO_HWID1                "PB8"  // 硬件版本识别位1
 #define LINKG_RESOURCE_GPIO_HWID2                "PB9"  // 硬件版本识别位2
