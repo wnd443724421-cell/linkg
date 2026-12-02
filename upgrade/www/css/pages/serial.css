@@ -157,6 +157,13 @@
 .serial-primary:hover:not(:disabled) { background: var(--linkg-color-primary-hover); color: #fff; }
 .serial-remove:hover:not(:disabled) { border-color: var(--linkg-color-danger); color: var(--linkg-color-danger); }
 .serial-empty { padding: 18px 10px; font-size: 14px; color: var(--linkg-color-text-muted); text-align: center; }
+.serial-counters {
+    margin: 12px 0 0;
+    color: var(--linkg-color-text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
 .serial-footer { padding: 18px 0 8px; }
 .serial-message { min-width: 0; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .serial-message:empty { display: none; }

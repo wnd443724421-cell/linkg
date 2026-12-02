@@ -802,6 +802,9 @@
             role(card, "rates").textContent = port == null ? "" : speed == null ? "实时速率：采样中…" :
                 "实时 UART RX / TX " + formatRate(speed[0]) + " / " + formatRate(speed[1]) +
                 " · 网络 RX / TX " + formatRate(speed[2]) + " / " + formatRate(speed[3]);
+            role(card, "counters").textContent = port == null ? "" :
+                "UART RX / TX " + port.uart_rx_bytes + " / " + port.uart_tx_bytes + " B · 网络 RX / TX " +
+                port.net_rx_bytes + " / " + port.net_tx_bytes + " B · 错误 " + port.errors + " · 丢弃 " + port.drops;
         });
         updateControls();
     }
