@@ -30,147 +30,146 @@
         </div>
     </section>
 
+
     <!-- 编辑区显示已保存配置，可能尚未应用到当前运行服务。 -->
-    <section class="page-card network-basic-section" aria-labelledby="networkBasicConfigTitle">
+    <section class="page-card network-basic-section network-basic-config-card" aria-labelledby="networkBasicConfigTitle">
         <div class="page-card-header">
             <h2 id="networkBasicConfigTitle" class="page-card-title">网络配置</h2>
             <span id="networkBasicSavedNote" class="network-basic-card-note">已保存配置</span>
         </div>
-
         <div id="networkBasicConfig" class="network-basic-config">
             <div class="network-basic-node-row">
-                <div class="network-basic-node-description">
-                    <label for="networkBasicNodeId" class="network-basic-field-title">节点编号</label>
-                    
-                </div>
-                <input id="networkBasicNodeId" class="network-basic-node-input"
-                    type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3"
-                    autocomplete="off" spellcheck="false" disabled>
+                <label for="networkBasicNodeId" class="network-basic-field-title">节点编号</label>
+                <input id="networkBasicNodeId" class="network-basic-node-input" type="text"
+                    inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" disabled>
                 <span class="network-basic-node-range">1–254，组网内唯一</span>
             </div>
 
-            <div class="network-basic-networks">
-                <div class="network-basic-network-card">
-                    <div class="network-basic-network-heading">
-                        <div>
-                            <h3 id="networkBasicVirtualLabel" class="network-basic-field-title">组网网段</h3>
-                                                    </div>
+            <div class="network-basic-config-body">
+                <section class="network-basic-config-section" aria-labelledby="networkBasicVirtualLabel">
+                    <div class="network-basic-section-label">
+                        <h3 id="networkBasicVirtualLabel" class="network-basic-field-title">组网网段</h3>
                         <span class="network-basic-network-tag">组网共用</span>
                     </div>
-
-                    <div class="network-basic-address" role="group" aria-labelledby="networkBasicVirtualLabel" aria-describedby="networkBasicPrivateNetworks">
-                        <input id="networkBasicVirtualOctet1" class="network-basic-octet"
-                            type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3"
-                            autocomplete="off" spellcheck="false" aria-label="组网网段第一段" disabled>
-                        <span class="network-basic-dot" aria-hidden="true">.</span>
-                        <input id="networkBasicVirtualOctet2" class="network-basic-octet"
-                            type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3"
-                            autocomplete="off" spellcheck="false" aria-label="组网网段第二段" disabled>
-                        <span class="network-basic-dot" aria-hidden="true">.</span>
-                        <span class="network-basic-octet is-fixed" aria-label="固定第三段 0">0</span>
-                        <span class="network-basic-dot" aria-hidden="true">.</span>
-                        <span class="network-basic-octet is-fixed" aria-label="固定第四段 0">0</span>
-                        <span class="network-basic-prefix">/16</span>
-                    </div>
-                </div>
-
-                <div class="network-basic-network-card">
-                    <div class="network-basic-network-heading">
-                        <div>
-                            <h3 id="networkBasicEthernetLabel" class="network-basic-field-title">本地接入网络</h3>
-                            <p class="network-basic-field-subtitle">连接本地电脑、摄像头等设备。</p>
+                    <div class="network-basic-section-content">
+                        <div class="network-basic-address" role="group" aria-labelledby="networkBasicVirtualLabel" aria-describedby="networkBasicPrivateNetworks">
+                            <input id="networkBasicVirtualOctet1" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="组网网段第一段" disabled>
+                            <span class="network-basic-dot" aria-hidden="true">.</span>
+                            <input id="networkBasicVirtualOctet2" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="组网网段第二段" disabled>
+                            <span class="network-basic-dot" aria-hidden="true">.</span>
+                            <span class="network-basic-octet is-fixed" aria-label="固定第三段 0">0</span>
+                            <span class="network-basic-dot" aria-hidden="true">.</span>
+                            <span class="network-basic-octet is-fixed" aria-label="固定第四段 0">0</span>
+                            <span class="network-basic-prefix">/16</span>
                         </div>
-                        <span id="networkBasicEthernetTag" class="network-basic-network-tag">本机配置</span>
+                        <p id="networkBasicPrivateNetworks" class="network-basic-private-note">
+                            可用私有网段：10.x.x.x、172.16.x.x 至 172.31.x.x、192.168.x.x；所填网段还需避开 LinkG 保留网段。
+                        </p>
                     </div>
+                </section>
 
-                    <fieldset class="network-basic-choice-group">
-                        <legend>网络模式</legend>
-                        <label class="network-basic-choice">
-                            <input id="networkBasicIndependentMode" type="radio" name="networkBasicAccessMode" checked disabled>
-                            <span><strong>路由模式</strong><small>本地设备使用独立网段。</small></span>
-                        </label>
-                        <label class="network-basic-choice">
-                            <input id="networkBasicDirectMode" type="radio" name="networkBasicAccessMode" disabled>
-                            <span><strong>组网直连模式</strong><small>本地设备使用本节点的组网网段。</small></span>
-                        </label>
-                    </fieldset>
+                <section class="network-basic-config-section network-basic-ethernet-section" aria-labelledby="networkBasicEthernetLabel">
+                    <div class="network-basic-section-label">
+                        <div class="network-basic-section-heading">
+                            <h3 id="networkBasicEthernetLabel" class="network-basic-field-title">本地接入网络</h3>
+                            <span id="networkBasicEthernetTag" class="network-basic-network-tag">本机配置</span>
+                        </div>
+                        <p class="network-basic-field-subtitle">连接本地电脑、摄像头等设备。</p>
+                    </div>
+                    <div class="network-basic-section-content">
+                        <fieldset class="network-basic-choice-group">
+                            <legend>网络模式</legend>
+                            <div class="network-basic-choice-options">
+                                <label class="network-basic-choice">
+                                    <input id="networkBasicIndependentMode" type="radio" name="networkBasicAccessMode" checked disabled>
+                                    <span><strong>路由模式</strong><small>本地设备使用独立网段</small></span>
+                                </label>
+                                <label class="network-basic-choice">
+                                    <input id="networkBasicDirectMode" type="radio" name="networkBasicAccessMode" disabled>
+                                    <span><strong>组网直连模式</strong><small>本地设备使用本节点的组网网段</small></span>
+                                </label>
+                            </div>
+                        </fieldset>
 
-                    <div id="networkBasicIndependentFields" class="network-basic-local-fields">
-                        <h4 id="networkBasicEthernetSubnetLabel" class="network-basic-field-title">本地接入网段</h4>
-                        <div class="network-basic-ethernet-entry">
+                        <div id="networkBasicIndependentFields" class="network-basic-local-fields">
+                            <h4 id="networkBasicEthernetSubnetLabel" class="network-basic-field-title">本地接入网段</h4>
                             <div class="network-basic-address" role="group" aria-labelledby="networkBasicEthernetSubnetLabel" aria-describedby="networkBasicPrivateNetworks">
-                                <input id="networkBasicEthernetOctet1" class="network-basic-octet"
-                                    type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3"
-                                    autocomplete="off" spellcheck="false" aria-label="本地接入网段第一段" disabled>
+                                <input id="networkBasicEthernetOctet1" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本地接入网段第一段" disabled>
                                 <span class="network-basic-dot" aria-hidden="true">.</span>
-                                <input id="networkBasicEthernetOctet2" class="network-basic-octet"
-                                    type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3"
-                                    autocomplete="off" spellcheck="false" aria-label="本地接入网段第二段" disabled>
+                                <input id="networkBasicEthernetOctet2" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本地接入网段第二段" disabled>
                                 <span class="network-basic-dot" aria-hidden="true">.</span>
-                                <input id="networkBasicEthernetOctet3" class="network-basic-octet"
-                                    type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3"
-                                    autocomplete="off" spellcheck="false" aria-label="本地接入网段第三段" disabled>
+                                <input id="networkBasicEthernetOctet3" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本地接入网段第三段" disabled>
                                 <span class="network-basic-dot" aria-hidden="true">.</span>
                                 <span class="network-basic-octet is-fixed" aria-label="固定第四段 0">0</span>
                                 <span class="network-basic-prefix">/24</span>
                             </div>
                         </div>
-                                            </div>
-                    <div id="networkBasicAutomaticFields" class="network-basic-local-fields" hidden>
-                        <div class="network-basic-auto-heading">
-                            <strong class="network-basic-field-title">本地接入网段</strong>
-                            <span class="network-basic-network-tag">自动分配</span>
+
+                        <div id="networkBasicAutomaticFields" class="network-basic-local-fields" hidden>
+                            <div class="network-basic-auto-heading">
+                                <strong class="network-basic-field-title">本地接入网段</strong>
+                                <span class="network-basic-network-tag">自动分配</span>
+                            </div>
+                            <div id="networkBasicAutomaticSubnet" class="network-basic-auto-address">—</div>
+                            <p class="network-basic-input-note">根据组网网段和节点编号自动生成；使用静态 IP 的接入设备需同步调整地址。</p>
                         </div>
-                        <div id="networkBasicAutomaticSubnet" class="network-basic-auto-address">—</div>
-                        <p class="network-basic-input-note">根据组网网段和节点 ID 自动生成。使用静态 IP 的接入设备需同步调整地址。</p>
-                    </div>
-                    <div class="network-basic-address-preview">
-                        <div><span>本地网关地址</span><strong id="networkBasicPreviewEthernetIp">—</strong></div>
-                    </div>
-                </div>
 
-                <div id="networkBasicRemoteAccess" class="network-basic-remote-access" hidden>
-                    <fieldset class="network-basic-choice-group network-basic-remote-choices">
-                        <legend>远端访问方式</legend>
-                        <p class="network-basic-field-subtitle">决定远端主动访问本地设备时，本地设备如何识别访问来源。</p>
-                        <label class="network-basic-choice">
-                            <input id="networkBasicDirectSnatEnabled" type="radio" name="networkBasicRemoteMode" checked disabled>
-                            <span><strong>兼容访问模式</strong><small>本地设备看到的是本机 LinkG 的接入 IP，无需额外配置返回组网的路由。</small></span>
-                        </label>
-                        <label class="network-basic-choice">
-                            <input id="networkBasicDirectSnatDisabled" type="radio" name="networkBasicRemoteMode" disabled>
-                            <span><strong>真实地址模式</strong><small>保留远端设备的真实 IP 和端口，本地设备需具备正确的回程路由。</small></span>
-                        </label>
-                    </fieldset>
-                </div>
-                <p id="networkBasicPrivateNetworks" class="network-basic-private-note">
-                    <strong>可用私有网段</strong>
-                    10.x.x.x、172.16.x.x 至 172.31.x.x、192.168.x.x。
-                    所填网段还需避开 LinkG 保留网段。
-                </p>
+                        <div class="network-basic-address-preview">
+                            <span>本地网关地址</span>
+                            <strong id="networkBasicPreviewEthernetIp">—</strong>
+                        </div>
+
+                        <div id="networkBasicRemoteAccess" class="network-basic-remote-access" hidden>
+                            <fieldset class="network-basic-choice-group network-basic-remote-choices">
+                                <legend>远端访问方式</legend>
+                                <p class="network-basic-field-subtitle">决定远端访问本地设备时，本地设备如何识别访问来源。</p>
+                                <div class="network-basic-choice-options">
+                                    <label class="network-basic-choice">
+                                        <input id="networkBasicDirectSnatEnabled" type="radio" name="networkBasicRemoteMode" checked disabled>
+                                        <span><strong>兼容访问模式</strong><small>本地设备看到的是本机 LinkG 接入 IP，无需额外配置回程路由</small></span>
+                                    </label>
+                                    <label class="network-basic-choice">
+                                        <input id="networkBasicDirectSnatDisabled" type="radio" name="networkBasicRemoteMode" disabled>
+                                        <span><strong>真实地址模式</strong><small>保留远端设备真实 IP 和端口，本地设备需具备正确的回程路由</small></span>
+                                    </label>
+                                </div>
+                            </fieldset>
+                        </div>
+                    </div>
+                </section>
             </div>
 
-            <div class="network-basic-dhcp">
-                <label class="network-basic-toggle-row" for="networkBasicDhcpEnabled">
-                    <span><strong class="network-basic-field-title">DHCP 服务</strong><span class="network-basic-field-subtitle">自动为接入设备分配 IP 地址</span></span>
-                    <input id="networkBasicDhcpEnabled" type="checkbox" disabled>
-                </label>
-                <label class="network-basic-toggle-row" for="networkBasicDefaultGateway">
-                    <span><strong class="network-basic-field-title">下发默认网关</strong><span class="network-basic-field-subtitle">为接入设备下发 LinkG 默认网关。</span></span>
-                    <input id="networkBasicDefaultGateway" type="checkbox" disabled>
-                </label>
-            </div>
+            <section class="network-basic-services" aria-labelledby="networkBasicServicesTitle">
+                <div class="network-basic-services-heading">
+                    <h3 id="networkBasicServicesTitle">网络服务</h3>
+                </div>
+                <div class="network-basic-service-rows">
+                    <label class="network-basic-service-row" for="networkBasicDhcpEnabled">
+                        <span class="network-basic-service-copy">
+                            <strong>DHCP 服务</strong>
+                            <small>自动为接入设备分配 IP 地址</small>
+                        </span>
+                        <input id="networkBasicDhcpEnabled" type="checkbox" disabled>
+                    </label>
+                    <label class="network-basic-service-row" for="networkBasicDefaultGateway">
+                        <span class="network-basic-service-copy">
+                            <strong>下发默认网关</strong>
+                            <small>让接入设备通过 LinkG 访问其他网络</small>
+                        </span>
+                        <input id="networkBasicDefaultGateway" type="checkbox" disabled>
+                    </label>
+                </div>
+            </section>
+
             <div class="network-basic-form-footer">
                 <div class="network-basic-footer-message">
                     <span class="network-basic-notice-mark" aria-hidden="true">i</span>
-                    <span>节点、网段或远端访问方式修改需重启 LinkG 服务；仅自动分配 IP 和默认网关设置可动态应用。</span>
+                    <span>节点、网段或远端访问方式修改需重启 LinkG 服务；DHCP 和默认网关设置可动态应用。</span>
                 </div>
                 <div class="network-basic-form-actions">
-                    <button id="networkBasicResetButton" class="network-basic-button network-basic-button-secondary"
-                        type="button" disabled>还原修改</button>
+                    <button id="networkBasicResetButton" class="network-basic-button network-basic-button-secondary" type="button" disabled>还原修改</button>
                     <button id="networkBasicRestartButton" class="network-basic-button network-basic-button-secondary" type="button" hidden>重启服务</button>
-                    <button id="networkBasicSaveButton" class="network-basic-button network-basic-button-primary"
-                        type="button" disabled>保存配置</button>
+                    <button id="networkBasicSaveButton" class="network-basic-button network-basic-button-primary" type="button" disabled>保存配置</button>
                 </div>
             </div>
         </div>
