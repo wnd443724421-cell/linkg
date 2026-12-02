@@ -113,3 +113,50 @@
     .device-basic-role-caption { flex-basis: auto; }
     .device-basic-role-control, .device-basic-select { width: 100%; }
 }
+
+.device-role-page .device-basic-role-status {
+    gap: 22px;
+    padding-bottom: 20px;
+}
+.device-role-page .device-basic-role-status span {
+    font-size: 13px;
+}
+.device-role-page .device-basic-role-status strong {
+    font-size: 20px;
+}
+.device-role-page .device-basic-role-setting {
+    align-items: center;
+    padding-top: 20px;
+}
+.device-role-page .device-basic-role-caption {
+    flex-basis: 210px;
+}
+.device-role-page .device-basic-label {
+    font-size: 16px;
+}
+.device-role-page .device-basic-select {
+    width: 300px;
+    height: 44px;
+    font-size: 16px;
+}
+.device-role-page .device-basic-note {
+    font-size: 13px;
+}
+.device-role-page .device-basic-note.is-success {
+    color: var(--linkg-color-success);
+}
+.device-role-page .device-basic-note.is-warning {
+    color: #9a5b12;
+}
+.device-role-page .device-basic-note.is-error {
+    color: var(--linkg-color-danger);
+}
+.device-role-page .device-basic-actions .device-basic-button {
+    height: 40px;
+    font-size: 14px;
+}
+@media (max-width: 560px) {
+    .device-role-page .device-basic-select {
+        width: 100%;
+    }
+}

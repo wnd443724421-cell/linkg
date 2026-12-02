@@ -29,6 +29,7 @@
     {
         const element = field("Status");
         element.textContent = message;
+        element.hidden = message.length === 0;
         element.classList.toggle("is-warning", kind === "warning");
         element.classList.toggle("is-error", kind === "error");
         element.classList.toggle("is-success", kind === "success");
@@ -88,16 +89,11 @@
 
         field("Reload").disabled = busy;
         field("Role").disabled = busy || !connected || !state;
+        field("Reset").hidden = !state || !dirty();
         field("Reset").disabled = busy || !state || !dirty();
         field("Save").disabled = busy || !connected || !state || (!dirty() && state.persistence_confirmed);
         field("Restart").hidden = !state || !state.pending_restart;
         field("Restart").disabled = busy || !connected || !state || !state.pending_restart || !state.persistence_confirmed || dirty();
-    }
-
-    function updateRoleDescription()
-    {
-        const role = field("Role").value;
-        text("RoleDescription", role === "ap" ? "AP：负责组网管理与接入服务。" : role === "sta" ? "STA：作为接入节点连接 AP，由 STA 负责链路切换。" : "未知角色");
     }
 
     function render(next, replaceForm)
@@ -107,12 +103,17 @@
         state = next;
         connected = true;
 
+        const note = field("RoleNote");
+        const noteKind = !next.persistence_confirmed ? "error" : next.pending_restart ? "warning" : "success";
+
         text("RunningRole", roleName(next.running_role));
         text("SavedRole", roleName(next.saved_role));
-        text("RoleNote", !next.persistence_confirmed ? "持久配置无法确认" : next.pending_restart ? "已保存 · 等待重启生效" : "已保存配置已生效");
+        text("RoleNote", !next.persistence_confirmed ? "配置异常" : next.pending_restart ? "待重启" : "已生效");
+        note.classList.toggle("is-warning", noteKind === "warning");
+        note.classList.toggle("is-error", noteKind === "error");
+        note.classList.toggle("is-success", noteKind === "success");
 
         if (replaceForm) { field("Role").value = next.saved_role; }
-        updateRoleDescription();
         controls();
     }
 
@@ -130,7 +131,7 @@
     async function load()
     {
         if (busy) { return; }
-        if (dirty() && !window.confirm("刷新将放弃尚未保存的角色修改，是否继续？")) { return; }
+        if (dirty() && !window.confirm("放弃未保存的修改？")) { return; }
 
         const serial = generation;
         busy = true;
@@ -143,19 +144,15 @@
 
             if (!state.persistence_confirmed)
             {
-                status("上次保存或回滚失败，持久配置无法确认。请检查设备日志并恢复有效配置。", "error");
+                status("配置状态异常", "error");
             }
             else if (state.restart_failed)
             {
-                status("上次服务重启请求失败。已保存角色尚未生效，请检查日志后重试。", "error");
-            }
-            else if (state.pending_restart)
-            {
-                status("角色已保存为 " + roleName(state.saved_role) + "，当前仍运行 " + roleName(state.running_role) + "，请确认后重启全部服务。", "warning");
+                status("重启失败，请重试", "error");
             }
             else
             {
-                status("角色状态已读取，运行角色与已保存角色一致。");
+                status("");
             }
         }
         catch (error)
@@ -163,7 +160,7 @@
             if (root && serial === generation)
             {
                 connected = false;
-                status("读取角色状态失败：" + error.message + "。请检查连接后刷新状态。", "error");
+                status("读取失败，请检查连接后刷新", "error");
             }
         }
         finally
@@ -191,7 +188,7 @@
 
         busy = true;
         controls();
-        status("正在保存设备角色配置…");
+        status("保存中…");
 
         try
         {
@@ -207,26 +204,26 @@
 
             if (!state.persistence_confirmed)
             {
-                status("保存完成后的持久配置无法确认，请检查设备日志。", "error");
+                status("配置状态异常", "error");
             }
             else if (state.saved_role !== role)
             {
-                status("角色保存结果与目标不一致，请刷新确认。", "error");
+                status("保存结果异常，请刷新确认", "error");
             }
             else if (state.pending_restart)
             {
-                status("已保存为 " + roleName(role) + "，需要重启 LinkG 全部服务才能生效。", "warning");
+                status("");
                 offerRestart = true;
             }
             else
             {
-                status("角色配置已保存，当前运行角色无需变更。", "success");
+                status("已保存", "success");
             }
         }
         catch (error)
         {
             if (!root || serial !== generation) { return; }
-            const message = error.confirmed ? error.message : "保存结果无法确认：" + error.message + "。请刷新核对，勿重复提交。";
+            const message = error.confirmed ? "保存失败" : "保存结果未知，请刷新确认";
             try { await fetchState(false); } catch (ignored) { connected = false; }
             if (root && serial === generation) { status(message, "error"); }
         }
@@ -246,20 +243,20 @@
 
         const targetRole = state.saved_role;
         const oldInstance = state.instance;
-        const message = "切换角色需要重启 LinkG 全部服务，Wi-Fi、蜂窝及组网连接可能短暂中断。\n" +
-                        "当前角色：" + roleName(state.running_role) + "\n" +
-                        "目标角色：" + roleName(targetRole) + "\n\n是否现在重启服务？";
+        const message = "切换角色需要重启 LinkG 服务。\n" +
+                        "当前：" + roleName(state.running_role) + "\n" +
+                        "目标：" + roleName(targetRole) + "\n\n现在重启？";
 
         if (!window.confirm(message))
         {
-            status("角色已保存但尚未生效，可稍后点击“重启服务”。", "warning");
+            status("");
             return;
         }
 
         const serial = generation;
         busy = true;
         controls();
-        status("正在请求重启 LinkG 全部服务…");
+        status("正在重启…");
 
         try
         {
@@ -275,7 +272,7 @@
             {
                 try
                 {
-                    if (await fetchState(true)) { status("运行角色与已保存角色一致，无需重启。"); }
+                    if (await fetchState(true)) { status(""); }
                 }
                 catch (error)
                 {
@@ -293,13 +290,13 @@
             {
                 busy = false;
                 controls();
-                status("重启未执行：" + error.message, "error");
+                status("重启失败，请重试", "error");
                 return;
             }
             // HTTP应答丢失不代表没有重启，仍要查询服务实例。
         }
         if (!root || serial !== generation) { return; }
-        status("正在等待 LinkG 重新连接并验证新角色…");
+        status("等待设备重连…");
 
         const deadline = Date.now() + LINKG_DEVICE_RESTART_WAIT_MS;
 
@@ -322,11 +319,11 @@
 
                     if (state.running_role === targetRole && state.saved_role === targetRole && !state.pending_restart && state.persistence_confirmed)
                     {
-                        status("服务已重新连接，确认新角色 " + roleName(targetRole) + " 已生效。", "success");
+                        status("角色已生效", "success");
                     }
                     else
                     {
-                        status("服务已重新启动，但运行角色与目标角色不一致，请检查配置和日志。", "error");
+                        status("角色未生效，请检查配置", "error");
                     }
                     return;
                 }
@@ -335,7 +332,7 @@
                 {
                     render(result.data, true);
                     busy = false;
-                    status("设备拒绝重启请求，已保存角色仍未生效。", "error");
+                    status("重启失败，请重试", "error");
                     controls();
                     return;
                 }
@@ -349,7 +346,7 @@
             {
                 busy = false;
                 connected = false;
-                status("75秒内未确认新角色生效。设备可能仍在重启或访问链路已改变，请检查以太网连接和设备日志。", "error");
+                status("重启超时，请检查设备", "error");
                 controls();
                 return;
             }
@@ -381,15 +378,12 @@
             field("Reset").addEventListener("click", function () {
                 if (!state) { return; }
                 field("Role").value = state.saved_role;
-                updateRoleDescription();
                 controls();
-                status("已恢复为最近保存的角色。");
+                status("");
             });
             field("Role").addEventListener("change", function () {
-                updateRoleDescription();
                 controls();
-                status(dirty() ? "角色选择已改变，尚未保存。" :
-                    state && state.pending_restart ? "已保存角色等待重启生效。" : "角色选择未修改。", dirty() || (state && state.pending_restart) ? "warning" : null);
+                status(dirty() ? "未保存" : "", dirty() ? "warning" : null);
             });
 
             controls();

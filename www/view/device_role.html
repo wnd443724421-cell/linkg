@@ -1,42 +1,36 @@
 <div class="page device-basic-page device-role-page">
     <div class="page-header device-basic-page-header">
-        <div>
-            <h1 class="page-title">角色设置</h1>
-            <p class="page-description">配置本机在 LinkG 组网中的工作角色</p>
-        </div>
-        <button id="deviceBasicReload" class="device-basic-button device-basic-button-secondary" type="button">刷新状态</button>
+        <h1 class="page-title">角色设置</h1>
+        <button id="deviceBasicReload" class="device-basic-button device-basic-button-secondary" type="button">刷新</button>
     </div>
-    <p id="deviceBasicStatus" class="device-basic-status" role="status" aria-live="polite">正在读取角色状态…</p>
+    <p id="deviceBasicStatus" class="device-basic-status" role="status" aria-live="polite" hidden></p>
 
     <section class="page-card device-basic-section" aria-labelledby="deviceBasicRoleTitle">
         <div class="page-card-header">
             <h2 id="deviceBasicRoleTitle" class="page-card-title">角色状态</h2>
-            <span id="deviceBasicRoleNote" class="device-basic-note">正在读取配置</span>
+            <span id="deviceBasicRoleNote" class="device-basic-note">读取中</span>
         </div>
         <div class="device-basic-role-body">
             <div class="device-basic-role-status">
-                <div><span>当前运行角色</span><strong id="deviceBasicRunningRole">—</strong></div>
-                <div><span>已保存角色</span><strong id="deviceBasicSavedRole">—</strong></div>
+                <div><span>当前角色</span><strong id="deviceBasicRunningRole">—</strong></div>
+                <div><span>配置角色</span><strong id="deviceBasicSavedRole">—</strong></div>
             </div>
             <div class="device-basic-role-setting">
                 <div class="device-basic-role-caption">
-                    <label class="device-basic-label" for="deviceBasicRole">运行角色</label>
-                    <span class="device-basic-subtitle">选择本机在 LinkG 组网中的工作角色</span>
+                    <label class="device-basic-label" for="deviceBasicRole">目标角色</label>
                 </div>
                 <div class="device-basic-role-control">
                     <select id="deviceBasicRole" class="device-basic-select" disabled>
                         <option value="ap">AP — 管理节点</option>
                         <option value="sta">STA — 接入节点</option>
                     </select>
-                    <p id="deviceBasicRoleDescription" class="device-basic-role-description"></p>
                 </div>
             </div>
-            <p class="device-basic-hint">切换 AP/STA 需要重启 LinkG 全部服务，连接会暂时中断；不会重启 Linux 系统。</p>
         </div>
         <div class="device-basic-actions">
-            <button id="deviceBasicReset" class="device-basic-button device-basic-button-secondary" type="button" disabled>还原修改</button>
+            <button id="deviceBasicReset" class="device-basic-button device-basic-button-secondary" type="button" hidden>还原</button>
             <button id="deviceBasicRestart" class="device-basic-button device-basic-button-secondary" type="button" hidden>重启服务</button>
-            <button id="deviceBasicSave" class="device-basic-button device-basic-button-primary" type="button" disabled>保存角色</button>
+            <button id="deviceBasicSave" class="device-basic-button device-basic-button-primary" type="button" disabled>保存</button>
         </div>
     </section>
 </div>
