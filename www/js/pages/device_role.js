@@ -37,7 +37,7 @@
 
     function roleName(role)
     {
-        if (role === "ap") { return "AP · 管理节点"; }
+        if (role === "ap") { return "AP · 中心节点"; }
         if (role === "sta") { return "STA · 接入节点"; }
         return "未知";
     }

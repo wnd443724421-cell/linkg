@@ -36,7 +36,7 @@
 
     function roleName(role)
     {
-        if (role === "ap") { return "AP · 管理节点"; }
+        if (role === "ap") { return "AP · 中心节点"; }
         if (role === "sta") { return "STA · 接入节点"; }
         return "未知";
     }
@@ -119,7 +119,7 @@
     function updateRoleDescription()
     {
         const role = field("Role").value;
-        text("RoleDescription", role === "ap" ? "AP：负责组网管理与接入服务。" : role === "sta" ? "STA：作为接入节点连接 AP，由 STA 负责链路切换。" : "未知角色");
+        text("RoleDescription", role === "ap" ? "AP：组网中心，负责接入与拓扑协调。" : role === "sta" ? "STA：作为接入节点连接 AP，由 STA 负责链路切换。" : "未知角色");
     }
 
     function render(next, replaceForm)
