@@ -61,7 +61,7 @@
         const node = field("NodeId").value;
         if (!/^\d{1,3}$/.test(node) || Number(node) < 1 || Number(node) > 254)
         {
-            throw new Error("节点 ID 必须为 1–254 的整数");
+            throw new Error("节点编号必须为 1–254 的整数");
         }
         const virtual = [1, 2].map(function (n) { return octet(field("VirtualOctet" + n).value); }).concat([0, 0]);
         validatePrivateNetwork(virtual);
@@ -83,7 +83,7 @@
         if (!direct && config.ethernet_network.split(".").slice(0, 2).join(".") ===
             config.virtual_network.split(".").slice(0, 2).join("."))
         {
-            throw new Error("独立局域网的本地接入网段不能与组网网段重叠，请修改网段或选择组网地址模式。");
+            throw new Error("路由模式下，本地接入网段不能与组网网段重叠，请修改网段或选择组网直连模式。");
         }
         return config;
     }
@@ -188,20 +188,6 @@
         try { return !equal(readForm(), data.saved); }
         catch (error) { return true; }
     }
-    function renderSubnetExamples()
-    {
-        let prefix = null;
-        try
-        {
-            const parts = [1, 2].map(function (n) { return octet(field("VirtualOctet" + n).value); }).concat([0, 0]);
-            validatePrivateNetwork(parts);
-            prefix = parts.slice(0, 2).join(".");
-        }
-        catch (error) { /* 组网网段尚未输入完整。 */ }
-        [1, 2, 3].forEach(function (node) {
-            text("SubnetExample" + node, prefix === null ? "—" : prefix + "." + node + ".0/24");
-        });
-    }
     function renderAddressPreview()
     {
         const direct = field("DirectMode").checked;
@@ -214,8 +200,6 @@
             try { ethernet = readIndependentNetwork(); } catch (error) { /* 本地网段尚未输入完整。 */ }
         }
         function address(network) { return network === null ? "—" : network.slice(0, -1) + "1"; }
-        text("LocalVirtualSubnet", virtual === null ? "—" : virtual + "/24");
-        text("LocalVirtualIp", address(virtual));
         text("AutomaticSubnet", virtual === null ? "—" : virtual + "/24");
         text("PreviewEthernetIp", address(ethernet));
         text("EthernetTag", direct ? "跟随组网" : "本机独立");
@@ -225,7 +209,6 @@
     }
     function controls()
     {
-        renderSubnetExamples();
         renderAddressPreview();
         let valid = true;
         try { readForm(); } catch (error) { valid = false; }
@@ -267,7 +250,6 @@
     function render(next, replaceForm)
     {
         validateData(next);
-        const previousNetwork = data && data.running.ethernet_network;
         data = next;
         connected = true;
         text("CurrentNode", data.running.node_id);
@@ -275,16 +257,11 @@
         text("CurrentEthernet", data.running.ethernet_ip);
         const direct = data.running.ethernet_network === localVirtualNetwork(data.running);
         text("RuntimeNote", data.runtime_confirmed ? "当前运行配置 · " + (direct ?
-            "组网地址模式 · " + (data.running.direct_snat_enabled ? "兼容访问" : "真实地址") : "独立局域网模式") :
+            "组网直连模式 · " + (data.running.direct_snat_enabled ? "兼容访问" : "真实地址") : "路由模式") :
             "运行状态无法确认，请检查设备");
         text("SavedNote", !data.persistence_confirmed ? "持久配置状态无法确认，请重新保存" :
             data.pending_restart ? "已保存 · 尚待重启生效" : "已保存配置与运行配置一致");
         if (replaceForm) { writeForm(data.saved); }
-        if (!field("ClientIp").value || previousNetwork !== data.running.ethernet_network)
-        {
-            field("ClientIp").value = data.running.ethernet_network.split(".").slice(0, 3).join(".") + ".100";
-        }
-        commands();
         controls();
     }
     async function fetchState(replaceForm)
@@ -333,7 +310,7 @@
         {
             notices.push("本地接入网段即将改变。LinkG 服务重启后，请让客户端重新获取 IP；静态 IP 用户需同步修改客户端地址，并通过新的本机接入 IP 访问管理页面。静态 IP 不会因拔插网线自动改变。");
         }
-        if (before.node_id !== after.node_id) { notices.push("节点 ID 将在服务重启后生效。"); }
+        if (before.node_id !== after.node_id) { notices.push("节点编号将在服务重启后生效。"); }
         if (before.virtual_network !== after.virtual_network) { notices.push("组网网段改变后，请更新客户端路由；静态用户需重新添加手工路由。"); }
         if (before.direct_snat_enabled !== after.direct_snat_enabled)
         {
@@ -499,195 +476,6 @@
         }
         timer = setTimeout(poll, 1500);
     }
-    function shellQuote(value) { return "'" + value.replace(/'/g, "'\\''") + "'"; }
-    /**
-     * @brief 按用户指定的连接名称创建或更新以太网配置，随后在指定网卡激活。
-     *
-     * @note 若目标NAME不存在则创建；若已存在但类型不是Ethernet则拒绝覆盖。
-     *       不删除网卡上的其他连接配置，也不自动接管unmanaged网卡。
-     */
-    function linuxProfile(iface, connection, settings, verify)
-    {
-        return "IFACE=" + shellQuote(iface) +
-            "\nCONN=" + shellQuote(connection) +
-            "\nTYPE=\"$(nmcli -g connection.type connection show \"$CONN\" 2>/dev/null)\"" +
-            "\nif [ -n \"$TYPE\" ] && [ \"$TYPE\" != \"802-3-ethernet\" ]; then" +
-            "\n    echo '同名连接不是以太网配置，请改用其他连接名称。' >&2" +
-            "\nelif [ -z \"$TYPE\" ] && ! sudo nmcli connection add type ethernet ifname \"$IFACE\" con-name \"$CONN\" connection.autoconnect no ipv4.method disabled; then" +
-            "\n    echo '无法创建 NetworkManager 以太网连接，请检查网卡是否受 NetworkManager 管理。' >&2" +
-            "\nelse\n    sudo nmcli connection modify \"$CONN\" connection.interface-name \"$IFACE\" " + settings +
-            " &&\n    sudo nmcli connection up \"$CONN\" ifname \"$IFACE\"" +
-            " &&\n    " + verify.join(" &&\n    ") + "\nfi";
-    }
-    /**
-     * @brief 只刷新已有的NetworkManager连接，不创建或修改永久配置。
-     */
-    function linuxRenew(iface, connection, verify)
-    {
-        return "IFACE=" + shellQuote(iface) +
-            "\nCONN=" + shellQuote(connection) +
-            "\nsudo nmcli connection down \"$CONN\" &&" +
-            "\nsudo nmcli connection up \"$CONN\" ifname \"$IFACE\" &&" +
-            "\n" + verify.join(" &&\n") ;
-    }
-    /**
-     * @brief 创建不保存到磁盘的NetworkManager静态IPv4连接，切换掉活动DHCP配置。
-     *
-     * @note 不改动原连接档案。每次创建独立的运行时连接，NetworkManager重启后消失。
-     */
-    function linuxTemporary(iface, connection, address, network, gateway, verify)
-    {
-        return "IFACE=" + shellQuote(iface) +
-            "\nCONN=" + shellQuote(connection) +
-            '\nTMP="$CONN-temporary-$IFACE-$(date +%s)"' +
-            "\nif ! command -v nmcli >/dev/null 2>&1; then" +
-            "\n    echo '此临时静态配置命令需要 NetworkManager（nmcli）。' >&2" +
-            "\nelse\n    sudo nmcli connection add save no type ethernet ifname \"$IFACE\" con-name \"$TMP\"" +
-            " connection.autoconnect no ipv4.method manual ipv4.addresses " + address + "/24" +
-            " ipv4.gateway \"\" ipv4.never-default yes ipv4.routes " + shellQuote(network + " " + gateway) +
-            " &&\n    sudo nmcli connection up \"$TMP\" ifname \"$IFACE\"" +
-            " &&\n    " + verify.join(" &&\n    ") + "\nfi";
-    }
-    /**
-     * @brief 根据静态或DHCP模式生成相应的四组客户端命令。
-     */
-    function commandGroups(config, clientIp, windowsInterface, linuxInterface, connection, mode)
-    {
-        if (mode !== "static" && mode !== "dhcp") { throw new Error("请选择静态 IP 或 DHCP"); }
-        if (!windowsInterface.trim() || /["%!&|<>^\x60\r\n\x00-\x1f]/.test(windowsInterface))
-        {
-            throw new Error("Windows 网卡名称不合法");
-        }
-        if (!/^[a-zA-Z0-9_.:-]{1,15}$/.test(linuxInterface))
-        {
-            throw new Error("Linux 网卡名称不合法，请使用 ip link 查看");
-        }
-        if (!connection.trim() || /[\x00-\x1f]/.test(connection))
-        {
-            throw new Error("Linux 连接名称不能为空，且不能包含控制字符");
-        }
-        const win = '"' + windowsInterface + '"';
-        const dev = shellQuote(linuxInterface);
-        const network = config.virtual_network + "/16";
-        const gateway = config.ethernet_ip;
-        const winRoute = "prefix=" + network + " interface=" + win + " nexthop=" + gateway;
-        const winVerify = "ipconfig /all\nroute print -4\nping " + config.virtual_ip;
-        const linVerify = ["ip -4 addr show dev \"$IFACE\"", "ip -4 route show", "ping -c 4 " + config.virtual_ip];
-        if (mode === "dhcp")
-        {
-            return [
-                ["Windows · 启用 DHCP / 取消静态配置（管理员命令提示符）",
-                    "netsh interface ipv4 set address name=" + win + " source=dhcp store=persistent\n" +
-                    "ipconfig /release " + win + "\nipconfig /renew " + win +
-                    "\nipconfig /all\nroute print -4"],
-                ["Windows · 重新获取 DHCP 租约（已经启用 DHCP）",
-                    "ipconfig /release " + win + "\nipconfig /renew " + win + "\n" + winVerify],
-                ["Linux · 启用 DHCP / 取消静态配置（NetworkManager）",
-                    linuxProfile(linuxInterface, connection,
-                        'ipv4.method auto ipv4.addresses "" ipv4.gateway "" ipv4.routes "" ipv4.never-default no connection.autoconnect yes connection.autoconnect-priority 100', linVerify)],
-                ["Linux · 重新获取 DHCP 租约（已经启用 DHCP）",
-                    linuxRenew(linuxInterface, connection, linVerify)]
-            ];
-        }
-        const client = ipv4(clientIp);
-        clientIp = client.join(".");
-        const pool = ipv4(config.ethernet_network);
-        if (client.slice(0, 3).join(".") !== pool.slice(0, 3).join(".") || client[3] < 2 || client[3] > 254)
-        {
-            throw new Error("客户端 IP 必须属于当前 Ethernet 网段，末段为 2–254；请排除地址冲突");
-        }
-        function windows(store)
-        {
-            return "netsh interface ipv4 set address name=" + win + " source=static address=" + clientIp +
-                " mask=255.255.255.0 gateway=none store=" + store +
-                "\nnetsh interface ipv4 add route " + winRoute + " store=" + store + "\n" + winVerify;
-        }
-        function windowsCleanup(store)
-        {
-            return "route print -4\nnetsh interface ipv4 delete route " + winRoute +
-                " store=" + store + "\nroute print -4";
-        }
-        return [
-            ["Windows · 临时静态配置（管理员命令提示符）", windows("active"), windowsCleanup("active")],
-            ["Windows · 永久静态配置（管理员命令提示符）", windows("persistent"), windowsCleanup("persistent")],
-            ["Linux · 临时静态配置（NetworkManager，不保存到磁盘）",
-                linuxTemporary(linuxInterface, connection, clientIp, network, gateway, linVerify)],
-            ["Linux · 永久静态配置（NetworkManager）",
-                linuxProfile(linuxInterface, connection, "ipv4.method manual ipv4.addresses " +
-                    clientIp + '/24 ipv4.gateway "" ipv4.never-default yes ipv4.routes ' +
-                    shellQuote(network + " " + gateway) + " connection.autoconnect yes connection.autoconnect-priority 100", linVerify)]
-        ];
-    }
-    function commands()
-    {
-        const container = field("Commands");
-        container.replaceChildren();
-        text("HelpError", "");
-        if (!data) { return; }
-        function copyButton(command)
-        {
-            const copy = document.createElement("button");
-            copy.type = "button";
-            copy.className = "network-basic-button network-basic-button-secondary";
-            copy.textContent = "复制命令";
-            copy.addEventListener("click", async function () {
-                try
-                {
-                    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(command); }
-                    else
-                    {
-                        const area = document.createElement("textarea");
-                        area.value = command;
-                        area.className = "network-basic-copy-buffer";
-                        document.body.appendChild(area);
-                        area.select();
-                        const copied = document.execCommand("copy");
-                        area.remove();
-                        if (!copied) { throw new Error("复制不可用"); }
-                    }
-                    copy.textContent = "已复制";
-                }
-                catch (error) { copy.textContent = "请选中命令手动复制"; }
-            });
-            return copy;
-        }
-        try
-        {
-            const mode = root.querySelector('input[name="networkBasicHelpMode"]:checked').value;
-            field("ClientIpField").hidden = mode !== "static";
-            field("StaticNotice").hidden = mode !== "static";
-            field("DhcpNotice").hidden = mode !== "dhcp";
-            const groups = commandGroups(data.running, field("ClientIp").value, field("WindowsInterface").value,
-                field("LinuxInterface").value, field("LinuxConnection").value, mode);
-            groups.forEach(function (group) {
-                const details = document.createElement("details");
-                const summary = document.createElement("summary");
-                const pre = document.createElement("pre");
-                const code = document.createElement("code");
-                summary.textContent = group[0];
-                code.textContent = group[1];
-                pre.appendChild(code);
-                details.append(summary, pre, copyButton(group[1]));
-                if (group[2])
-                {
-                    const optional = document.createElement("details");
-                    const optionalTitle = document.createElement("summary");
-                    const notice = document.createElement("p");
-                    const optionalPre = document.createElement("pre");
-                    const optionalCode = document.createElement("code");
-                    optional.className = "network-basic-route-cleanup";
-                    optionalTitle.textContent = "可选：删除本组手动添加的静态路由";
-                    notice.textContent = "仅在需要清理时使用。删除前核对网段、下一跳和网卡；旧网段或网关变化时需按实际路由修改命令。路由不存在会提示找不到元素，不影响其他操作。";
-                    optionalCode.textContent = group[2];
-                    optionalPre.appendChild(optionalCode);
-                    optional.append(optionalTitle, notice, optionalPre, copyButton(group[2]));
-                    details.appendChild(optional);
-                }
-                container.appendChild(details);
-            });
-        }
-        catch (error) { text("HelpError", error.message); }
-    }
     window.LinkGPages = window.LinkGPages || {};
     window.LinkGPages["network/basic"] = {
         mount: function () {
@@ -707,8 +495,6 @@
                 try { readForm(); status(dirty() ? "有尚未保存的修改。" : "配置未修改。"); }
                 catch (error) { status(error.message, true); }
             });
-            root.querySelectorAll(".network-basic-help-fields input").forEach(function (input) { input.addEventListener("input", commands); });
-            root.querySelectorAll('input[name="networkBasicHelpMode"]').forEach(function (input) { input.addEventListener("change", commands); });
             load();
         },
         unmount: function () {
@@ -720,6 +506,4 @@
             busy = false;
         }
     };
-    // 纯函数便于无设备环境验证命令生成，页面输入始终经textContent绑定。
-    window.LinkGNetworkBasicCommands = commandGroups;
 })();

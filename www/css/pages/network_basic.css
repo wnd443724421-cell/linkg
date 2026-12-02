@@ -59,12 +59,6 @@
     text-overflow: ellipsis;
 }
 .network-basic-summary-value.is-node { color: var(--linkg-color-primary); }
-.network-basic-summary-hint {
-    display: block;
-    margin-top: 5px;
-    color: var(--linkg-color-text-muted);
-    font-size: 12px;
-}
 
 /****************************** 节点配置 ******************************/
 .network-basic-node-row {
@@ -226,38 +220,6 @@
     margin-top: 12px;
 }
 .network-basic-ethernet-entry .network-basic-address { margin-top: 0; }
-.network-basic-mode-notes {
-    display: grid;
-    gap: 4px;
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid var(--linkg-color-border-light);
-    color: var(--linkg-color-text-secondary);
-    font-size: 12px;
-    line-height: 1.6;
-}
-.network-basic-mode-notes p { margin: 0; }
-.network-basic-mode-notes strong { color: var(--linkg-color-text); }
-.network-basic-allocation-list {
-    display: grid;
-    gap: 6px;
-    margin: 4px 0;
-    padding: 9px 11px;
-    border: 1px solid var(--linkg-color-border-light);
-    border-radius: 6px;
-    background: var(--linkg-color-surface);
-}
-.network-basic-allocation-list > div {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px 10px;
-}
-.network-basic-allocation-list dd {
-    margin: 0;
-    color: var(--linkg-color-text);
-    font-variant-numeric: tabular-nums;
-}
 /****************************** 接入方式 ******************************/
 .network-basic-choice-group {
     display: grid;
@@ -468,37 +430,6 @@
 .network-basic-toggle-row input:checked::after { transform: translateX(15px); }
 .network-basic-toggle-row input:disabled { opacity: 0.45; cursor: not-allowed; }
 .network-basic-toggle-row input:focus-visible { outline: 2px solid var(--linkg-color-primary); outline-offset: 3px; }
-.network-basic-help summary { padding: 15px 22px; font-size: 14px; font-weight: 600; cursor: pointer; }
-.network-basic-help-content { padding: 0 22px 18px; color: var(--linkg-color-text-secondary); font-size: 12px; line-height: 1.8; }
-.network-basic-help-content p { margin: 0 0 12px; }
-.network-basic-warning { color: #a45d16; }
-.network-basic-help-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; padding: 0; border: 0; }
-.network-basic-help-mode legend { width: 100%; margin: 0 0 9px; color: var(--linkg-color-text); font-size: 13px; font-weight: 600; }
-.network-basic-help-mode label { display: flex; gap: 10px; align-items: center; padding: 11px 12px; border: 1px solid var(--linkg-color-border); border-radius: 6px; background: var(--linkg-color-surface); cursor: pointer; }
-.network-basic-help-mode label:has(input:checked) { border-color: var(--linkg-color-primary); background: var(--linkg-color-primary-soft); }
-.network-basic-help-mode input { flex: none; accent-color: var(--linkg-color-primary); }
-.network-basic-help-mode strong, .network-basic-help-mode small { display: block; line-height: 1.5; }
-.network-basic-help-mode strong { color: var(--linkg-color-text); font-size: 13px; }
-.network-basic-help-mode small { color: var(--linkg-color-text-secondary); font-size: 11px; font-weight: 400; }
-.network-basic-help-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin-bottom: 12px; }
-.network-basic-help-fields label { display: flex; flex-direction: column; gap: 4px; }
-.network-basic-help-fields small { display: block; font-size: 11px; line-height: 1.5; color: var(--linkg-color-text-muted); }
-.network-basic-help-fields input {
-    width: 100%;
-    min-width: 0;
-    padding: 7px 9px;
-    border: 1px solid var(--linkg-color-border);
-    border-radius: 5px;
-    color: var(--linkg-color-text);
-    background: var(--linkg-color-surface);
-}
-#networkBasicCommands details { border-top: 1px solid var(--linkg-color-border-light); padding-bottom: 10px; }
-#networkBasicCommands summary { padding: 10px 0; font-size: 13px; }
-#networkBasicCommands pre { overflow-x: auto; padding: 12px; border-radius: 5px; background: #f4f6fa; line-height: 1.8; margin: 0 0 8px; }
-.network-basic-route-cleanup { margin: 12px 0 0 0; padding: 0 12px 10px; border: 1px solid var(--linkg-color-border-light); border-radius: 6px; }
-#networkBasicCommands .network-basic-route-cleanup summary { font-size: 12px; color: var(--linkg-color-text-secondary); }
-.network-basic-route-cleanup p { margin: 0 0 9px; font-size: 12px; color: var(--linkg-color-text-muted); }
-.network-basic-copy-buffer { position: fixed; top: -10000px; left: -10000px; }
 .network-basic-page input:disabled { cursor: not-allowed; }
 .network-basic-page [hidden] { display: none; }
 
@@ -510,7 +441,7 @@
     .network-basic-form-footer { padding: 14px 16px; }
 }
 @media (max-width: 770px) {
-    .network-basic-dhcp, .network-basic-help-fields, .network-basic-help-mode { grid-template-columns: 1fr; }
+    .network-basic-dhcp { grid-template-columns: 1fr; }
     .network-basic-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .network-basic-summary-value { font-size: 18px; }
     .network-basic-node-description { flex-basis: 175px; }
