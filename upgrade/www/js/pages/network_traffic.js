@@ -558,7 +558,7 @@
                 {
                     configData = null;
                     field("trafficRulesList").replaceChildren(
-                        createEmptyState("配置读取失败", "点击“重新读取”后重试")
+                        createEmptyState("配置读取失败", "点击“刷新”后重试")
                     );
                     field("trafficRulesList").setAttribute("aria-busy", "false");
                 }
@@ -662,7 +662,7 @@
                     configData = null;
                     setMessage(
                         "配置已提交，但回读确认失败：" + error.message +
-                        "。请重新读取确认设备状态",
+                        "。请点击“刷新”确认设备状态",
                         "is-error"
                     );
                 }
@@ -670,12 +670,12 @@
                 {
                     /**
                      * 请求超时、连接中断或响应损坏时，前端无法判断设备是否已经提交。
-                     * 锁定当前快照，要求重新读取后再继续编辑，避免基于旧状态覆盖配置。
+                     * 锁定当前快照，要求刷新后再继续编辑，避免基于旧状态覆盖配置。
                      */
                     configData = null;
                     setMessage(
                         "应用请求失败，无法确认设备状态：" + error.message +
-                        "。请重新读取后确认",
+                        "。请点击“刷新”后确认",
                         "is-error"
                     );
                 }
@@ -696,6 +696,16 @@
         loadConfig(sessionSerial);
     }
 
+    function handleHelpOutsideClick(event)
+    {
+        const help = field("trafficRulesHelp");
+
+        if (help && help.open && !help.contains(event.target))
+        {
+            help.open = false;
+        }
+    }
+
     function mount()
     {
         if (mounted)
@@ -710,6 +720,7 @@
         configData = null;
 
         field("trafficRulesReloadButton").addEventListener("click", reloadConfig);
+        document.addEventListener("click", handleHelpOutsideClick);
         field("trafficRulesAddButton").addEventListener("click", addRule);
         field("trafficRulesResetButton").addEventListener("click", resetConfig);
         field("trafficRulesForm").addEventListener("submit", applyConfig);
@@ -732,6 +743,7 @@
         sessionSerial++;
 
         field("trafficRulesReloadButton").removeEventListener("click", reloadConfig);
+        document.removeEventListener("click", handleHelpOutsideClick);
         field("trafficRulesAddButton").removeEventListener("click", addRule);
         field("trafficRulesResetButton").removeEventListener("click", resetConfig);
         field("trafficRulesForm").removeEventListener("submit", applyConfig);
