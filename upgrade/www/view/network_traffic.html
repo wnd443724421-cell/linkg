@@ -1,7 +1,51 @@
 <div class="page traffic-rules-page">
     <div class="page-header traffic-rules-page-header">
         <div>
-            <h1 class="page-title">流量规则</h1>
+            <div class="traffic-rules-title-row">
+                <h1 class="page-title">流量规则</h1>
+                <details class="traffic-rules-help">
+                    <summary class="traffic-rules-help-trigger"
+                        aria-label="查看流量规则说明"
+                        title="查看业务分类说明">?</summary>
+                    <div class="traffic-rules-help-popover" role="region" aria-label="流量规则说明">
+                        <h2>为什么要区分业务类型？</h2>
+                        <p class="traffic-rules-help-intro">
+                            LinkG 根据协议和端口识别业务，将不同流量分开排队，并按业务类别进行处理。
+                        </p>
+
+                        <div class="traffic-rules-help-item">
+                            <span class="traffic-rules-help-tag is-realtime">实时</span>
+                            <div>
+                                <strong>实时业务</strong>
+                                <p>遥控指令、飞控状态、遥测等对时延敏感的数据。LinkG 会优先处理，尽量减少排队等待，降低视频大流量对控制通信的影响。</p>
+                            </div>
+                        </div>
+
+                        <div class="traffic-rules-help-item">
+                            <span class="traffic-rules-help-tag is-video">视频</span>
+                            <div>
+                                <strong>视频业务</strong>
+                                <p>摄像头视频码流等持续传输的数据。单独分类后使用视频业务的队列和链路策略，不与实时控制数据混为一类。</p>
+                            </div>
+                        </div>
+
+                        <div class="traffic-rules-help-item">
+                            <span class="traffic-rules-help-tag is-data">普通</span>
+                            <div>
+                                <strong>普通数据</strong>
+                                <p>未命中实时或视频规则的流量，自动归为普通数据，无需单独添加规则。</p>
+                            </div>
+                        </div>
+
+                        <div class="traffic-rules-help-note">
+                            <strong>如何配置：</strong>选择业务程序实际使用的 TCP/UDP 协议和端口范围；报文源端口或目标端口命中范围即可分类。
+                        </div>
+                        <div class="traffic-rules-help-note is-muted">
+                            <strong>内置分类：</strong>Ping（ICMP）和 SSH（TCP 22）已自动归为实时业务，无需重复添加。
+                        </div>
+                    </div>
+                </details>
+            </div>
             <p class="page-description">按协议与端口将业务归类为实时或视频流量，未匹配的流量按普通数据处理</p>
         </div>
 
