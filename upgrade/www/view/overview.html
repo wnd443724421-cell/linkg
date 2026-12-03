@@ -116,11 +116,14 @@
     <section class="page-card overview-section">
         <div class="page-card-header overview-card-header">
             <h2 class="page-card-title">组网状态</h2>
-            <span id="overviewNodesCount" class="overview-card-meta">--</span>
+            <div class="overview-card-actions">
+                <span id="overviewNodesCount" class="overview-card-meta">--</span>
+                <a class="overview-card-link" href="#/switch/status">查看详情</a>
+            </div>
         </div>
 
         <div class="overview-table-wrap">
-            <table class="overview-node-table" aria-label="对端节点、链路业务分配和本机收发速率">
+            <table class="overview-node-table" aria-label="对端节点、链路可用状态和本机收发速率">
                 <colgroup>
                     <col class="node-col-id">
                     <col class="node-col-ip">
@@ -135,8 +138,8 @@
                         <th>节点编号</th>
                         <th>虚拟 IP</th>
                         <th>关系</th>
-                        <th title="本机到该节点的 Wi-Fi 通路及发送业务分配">Wi-Fi 链路</th>
-                        <th title="本机到该节点的 5G 通路及发送业务分配">5G 链路</th>
+                        <th title="本机到该节点的 Wi-Fi 通路是否可用">Wi-Fi 链路</th>
+                        <th title="本机到该节点的 5G 通路是否可用">5G 链路</th>
                         <th>发往该节点</th>
                         <th>来自该节点</th>
                     </tr>

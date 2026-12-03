@@ -217,14 +217,13 @@
     }
 
     /**
-     * 将发送业务分配放到对应链路，单发模式只标记主链路。
+     * 显示本机到该节点的链路可用状态。
      */
     function renderNodeLinkCell(cell, node, access)
     {
         cell.className = "overview-node-link";
-        const plan = node.plan;
         const available = node[access === "wifi" ? "wifi_path" : "cellular_path"];
-        const signature = JSON.stringify([node.relation, available, plan]);
+        const signature = JSON.stringify([node.relation, available]);
         if (cell.dataset.linkSignature === signature) { return; }
 
         const fragment = document.createDocumentFragment();
@@ -240,51 +239,6 @@
             state.classList.add(available === true ? "is-available" : "is-unavailable");
         }
         fragment.appendChild(state);
-
-        if (node.relation === "direct")
-        {
-            const tags = document.createElement("div");
-            tags.className = "overview-link-services";
-            tags.title = "本机发往该节点的业务分配";
-            const services = [];
-            let complete = plan != null && plan.valid === true && plan.classes != null;
-            [["realtime", "实时"], ["video", "视频"], ["data", "数据"]].forEach(function (entry) {
-                const current = complete ? plan.classes[entry[0]] : null;
-                if (current == null)
-                {
-                    complete = false;
-                    return;
-                }
-                if (current.mode !== "single" && current.mode !== "redundant" && current.mode !== "none")
-                {
-                    complete = false;
-                    return;
-                }
-                const redundant = current.mode === "redundant" &&
-                    (current.primary_link === "wifi" || current.primary_link === "cellular") &&
-                    (current.secondary_link === "wifi" || current.secondary_link === "cellular") &&
-                    current.primary_link !== current.secondary_link;
-                if ((current.mode === "single" || current.mode === "redundant") &&
-                    (current.primary_link === access || (redundant && current.secondary_link === access)))
-                {
-                    services.push({label: entry[1], redundant: redundant});
-                }
-            });
-            const allSame = complete && services.length === 3 &&
-                services.every(function (service) { return service.redundant === services[0].redundant; });
-            const displayed = allSame ? [{label: "全部业务", redundant: services[0].redundant}] : services;
-            displayed.forEach(function (service) {
-                const tag = document.createElement("span");
-                tag.className = "overview-service";
-                tag.textContent = service.label + (service.redundant ? " · 冗余" : "");
-                tags.appendChild(tag);
-            });
-            if (displayed.length === 0)
-            {
-                tags.textContent = complete ? "暂无承载业务" : "等待业务分配";
-            }
-            fragment.appendChild(tags);
-        }
 
         cell.replaceChildren(fragment);
         cell.dataset.linkSignature = signature;

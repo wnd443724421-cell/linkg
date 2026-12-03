@@ -155,7 +155,7 @@
     .overview-status-row { grid-template-columns: 84px minmax(0, 1fr); }
 }
 
-/* 链路状态与业务分配。 */
+/* 链路可用状态。 */
 .overview-node-table td.overview-node-link {
     padding: 10px 12px;
     white-space: normal;
@@ -163,21 +163,11 @@
 .overview-link-state { color: var(--linkg-color-text-secondary); font-size: 12px; }
 .overview-link-state.is-available { color: var(--linkg-color-success); }
 .overview-link-state.is-unavailable { color: var(--linkg-color-text-secondary); }
-.overview-link-services {
+.overview-card-actions {
     display: flex;
-    justify-content: center;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 5px;
-    color: var(--linkg-color-text-secondary);
-    font-size: 12px;
-}
-.overview-service {
-    padding: 1px 6px;
-    border-radius: var(--linkg-radius-small);
-    color: var(--linkg-color-primary);
-    background: var(--linkg-color-primary-soft);
-    line-height: 20px;
+    gap: 16px;
 }
 .overview-card-header { flex-wrap: wrap; }
 @media (max-width: 700px) {
