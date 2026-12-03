@@ -169,7 +169,32 @@
 .switch-status-path-online { color: var(--linkg-color-success); }
 .switch-status-path-offline { color: var(--linkg-color-danger); }
 
-.switch-status-peer-table th:first-child { width: 18%; }
+.switch-status-peer-table {
+    --switch-status-peer-border: #d3dae3;
+}
+.switch-status-peer-table thead th {
+    border-bottom: 1px solid var(--switch-status-peer-border);
+    color: var(--linkg-color-heading);
+    font-weight: var(--linkg-weight-title);
+}
+.switch-status-peer-table tr > * + * {
+    border-left: 1px solid var(--switch-status-peer-border);
+}
+.switch-status-peer-table tbody th,
+.switch-status-peer-table tbody td {
+    border-bottom: 1px solid var(--switch-status-peer-border);
+    background: var(--linkg-color-surface);
+}
+.switch-status-peer-table tbody tr:last-child > * { border-bottom: 0; }
+.switch-status-peer-table th:first-child {
+    width: 12%;
+    text-align: center;
+}
+.switch-status-peer-table tbody th[scope="row"] {
+    color: var(--linkg-color-heading);
+    font-weight: var(--linkg-weight-title);
+    vertical-align: middle;
+}
 .switch-status-peer-table td { vertical-align: top; }
 .switch-status-peer-table .switch-status-services { min-height: 0; margin-top: 6px; }
 .switch-status-peer-table .switch-status-peer-loss {
