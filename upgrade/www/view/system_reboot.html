@@ -1,35 +1,28 @@
 <div class="page system-action-page" id="systemReboot">
     <div class="page-header">
-        <div>
         <h1 class="page-title">重启设备</h1>
-        <p class="page-description">根据需要重启 LinkG 服务或整个 Linux 系统。重启过程中管理界面与业务连接会短暂中断。</p>
-        </div>
         <button id="systemRebootReload" class="page-refresh-button" type="button"><span class="page-refresh-icon" aria-hidden="true">↻</span>刷新</button>
     </div>
 
     <p id="systemRebootStatus" class="system-action-notice" role="status" aria-live="polite">正在读取设备状态…</p>
 
     <section class="page-card system-action-card" aria-labelledby="systemRebootServiceTitle">
-        <div class="page-card-header">
-            <h2 id="systemRebootServiceTitle" class="page-card-title">重启 LinkG 服务</h2>
-        </div>
-        <div class="page-card-body">
-            <p class="system-action-description">重新加载已保存配置，重新初始化 Wi-Fi、5G、组网及其他 LinkG 服务，不重启 Linux 系统。</p>
-            <div class="system-action-controls">
-                <button id="systemRebootServices" class="system-action-button system-action-button-primary" type="button" disabled>重启 LinkG</button>
+        <div class="page-card-body system-reboot-row">
+            <div>
+                <h2 id="systemRebootServiceTitle" class="page-card-title">软件重启</h2>
+                <p class="system-action-description">仅重启 LinkG 服务。</p>
             </div>
+            <button id="systemRebootServices" class="system-action-button system-action-button-primary" type="button" disabled>软件重启</button>
         </div>
     </section>
 
     <section class="page-card system-action-card page-section" aria-labelledby="systemRebootSystemTitle">
-        <div class="page-card-header">
-            <h2 id="systemRebootSystemTitle" class="page-card-title">重启整机</h2>
-        </div>
-        <div class="page-card-body">
-            <p class="system-action-description">重启 Linux 操作系统，重新加载内核、驱动与 LinkG 服务。业务中断时间通常长于仅重启服务。</p>
-            <div class="system-action-controls">
-                <button id="systemRebootSystem" class="system-action-button" type="button" disabled>重启整机</button>
+        <div class="page-card-body system-reboot-row">
+            <div>
+                <h2 id="systemRebootSystemTitle" class="page-card-title">系统重启</h2>
+                <p class="system-action-description">重启整个设备。</p>
             </div>
+            <button id="systemRebootSystem" class="system-action-button" type="button" disabled>系统重启</button>
         </div>
     </section>
 

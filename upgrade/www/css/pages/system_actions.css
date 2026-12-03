@@ -2,6 +2,16 @@
 .system-action-page { max-width: 960px; padding-bottom: 8px; }
 .system-action-page [hidden] { display: none !important; }
 .system-action-card .page-card-body { padding: 20px; }
+#systemReboot .system-reboot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 20px;
+}
+#systemReboot .system-reboot-row .system-action-description { margin: 4px 0 0; }
+#systemReboot .system-reboot-row .system-action-button { flex: none; margin-left: auto; }
 .system-action-description { font-size: 13px; line-height: 1.8; color: var(--linkg-color-text-secondary); }
 .system-action-notice {
     margin-bottom: 16px;
@@ -49,5 +59,6 @@
 .system-action-button:focus-visible { outline: 2px solid var(--linkg-color-primary); outline-offset: 2px; }
 @media (max-width: 700px) {
     .system-action-card .page-card-body { padding: 16px; }
+    #systemReboot .system-reboot-row { padding: 14px 16px; }
     .system-action-controls { justify-content: flex-start; }
 }

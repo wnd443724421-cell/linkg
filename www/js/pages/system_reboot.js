@@ -14,6 +14,7 @@
     {
         const element = field("Status");
         element.textContent = message;
+        element.hidden = message === "";
         element.classList.toggle("is-error", kind === "error");
         element.classList.toggle("is-success", kind === "success");
         element.classList.toggle("is-warning", kind === "warning");
@@ -33,7 +34,7 @@
         if (!root) { return; }
         if (typeof state.connected === "boolean") { connected = state.connected; }
         if (state.message) { status(state.message, state.kind); }
-        else if (!state.busy && connected) { status("设备已连接，可选择重启 LinkG 服务或整机。"); }
+        else if (!state.busy && connected) { status(""); }
         controls();
     }
 
@@ -55,7 +56,7 @@
             connected = true;
             if (!LinkGSystemApi.getRestartState().busy)
             {
-                status("设备已连接，可选择重启 LinkG 服务或整机。");
+                status("");
             }
         }
         catch (error)
