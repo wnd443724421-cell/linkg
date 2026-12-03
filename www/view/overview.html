@@ -107,20 +107,19 @@
 
     </div>
 
-    <!-- 组网节点 -->
+    <!-- 组网状态 -->
     <section class="page-card overview-section">
         <div class="page-card-header overview-card-header">
-            <h2 class="page-card-title">组网节点</h2>
+            <h2 class="page-card-title">组网状态</h2>
             <span id="overviewNodesCount" class="overview-card-meta">--</span>
         </div>
 
         <div class="overview-table-wrap">
-            <table class="overview-node-table" aria-label="组网节点、三类发送计划和实时收发速率">
+            <table class="overview-node-table" aria-label="对端节点、链路业务分配和本机收发速率">
                 <colgroup>
                     <col class="node-col-id">
                     <col class="node-col-ip">
                     <col class="node-col-relation">
-                    <col class="node-col-link">
                     <col class="node-col-path">
                     <col class="node-col-path">
                     <col class="node-col-rate">
@@ -131,16 +130,15 @@
                         <th>节点编号</th>
                         <th>虚拟 IP</th>
                         <th>关系</th>
-                        <th title="分别展示实时、视频、数据业务的模式与主备链路">三类发送计划</th>
-                        <th>Wi-Fi</th>
-                        <th>蜂窝</th>
-                        <th title="发送速率">TX <span class="overview-table-unit">发送</span></th>
-                        <th title="接收速率">RX <span class="overview-table-unit">接收</span></th>
+                        <th title="本机到该节点的 Wi-Fi 通路及发送业务分配">Wi-Fi 链路</th>
+                        <th title="本机到该节点的 5G 通路及发送业务分配">5G 链路</th>
+                        <th>发往该节点</th>
+                        <th>来自该节点</th>
                     </tr>
                 </thead>
 
                 <tbody id="overviewNodesBody">
-                    <tr><td colspan="8" class="overview-table-empty">正在读取节点信息…</td></tr>
+                    <tr><td colspan="7" class="overview-table-empty">正在读取节点信息…</td></tr>
                 </tbody>
             </table>
         </div>

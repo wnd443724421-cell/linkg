@@ -217,115 +217,77 @@
     }
 
     /**
-     * 将接入类型转换为显示名称。
+     * 将发送业务分配放到对应链路，单发模式只标记主链路。
      */
-    function formatPlanAccess(access)
+    function renderNodeLinkCell(cell, node, access)
     {
-        if (access === "wifi")
-        {
-            return "Wi-Fi";
-        }
-
-        if (access === "cellular")
-        {
-            return "5G";
-        }
-
-        return "无";
-    }
-
-    /**
-     * 格式化单类业务的模式与主备链路。
-     */
-    function formatClassPath(plan)
-    {
-        if (plan == null)
-        {
-            return "--";
-        }
-
-        if (plan.mode === "none")
-        {
-            return "无可用链路";
-        }
-
-        if (plan.mode === "single")
-        {
-            return formatPlanAccess(plan.primary_link) + " 单发" +
-                ((plan.secondary_link === "wifi" || plan.secondary_link === "cellular") ?
-                    " · 备用 " + formatPlanAccess(plan.secondary_link) : " · 无备用");
-        }
-
-        if (plan.mode === "redundant")
-        {
-            return formatPlanAccess(plan.primary_link) + " + " +
-                formatPlanAccess(plan.secondary_link) + " 双发";
-        }
-
-        return "未知模式";
-    }
-
-    /**
-     * 概览直接展示三类完整发送计划，不折叠成全局主链路摘要。
-     */
-    function renderNodePlanCell(cell, node)
-    {
+        cell.className = "overview-node-link";
         const plan = node.plan;
-        const entries = [["realtime", "实时"], ["video", "视频"], ["data", "数据"]];
-        let signature;
-
-        cell.className = "overview-node-plan";
-
-        if (node.relation !== "direct" || plan == null || plan.valid !== true || plan.classes == null ||
-            entries.some(function (entry) { return plan.classes[entry[0]] == null; }))
-        {
-            cell.textContent = node.relation === "direct" ? "计划尚未建立" : "--";
-            cell.dataset.planSignature = "";
-            return;
-        }
-
-        signature = entries.map(function (entry) {
-            const current = plan.classes[entry[0]];
-            return entry[0] + ":" + current.mode + ":" + current.primary_link + ":" + current.secondary_link;
-        }).join("|");
-
-        if (cell.dataset.planSignature === signature)
-        {
-            return;
-        }
+        const available = node[access === "wifi" ? "wifi_path" : "cellular_path"];
+        const signature = JSON.stringify([node.relation, available, plan]);
+        if (cell.dataset.linkSignature === signature) { return; }
 
         const fragment = document.createDocumentFragment();
-
-        entries.forEach(function (entry) {
-            const row = document.createElement("div");
-            const label = document.createElement("span");
-            const value = document.createElement("span");
-
-            row.className = "overview-plan-row";
-            label.className = "overview-plan-class";
-            value.className = "overview-plan-value";
-            label.textContent = entry[1];
-            value.textContent = formatClassPath(plan.classes[entry[0]]);
-            row.appendChild(label);
-            row.appendChild(value);
-            fragment.appendChild(row);
-        });
-
-        cell.replaceChildren(fragment);
-        cell.dataset.planSignature = signature;
-    }
-
-    /**
-     * 格式化指定组网节点Path可用状态。
-     */
-    function formatPathAvailable(node, key)
-    {
+        const state = document.createElement("span");
+        state.className = "overview-link-state";
         if (node.relation !== "direct")
         {
-            return "--";
+            state.textContent = node.relation === "via_ap" ? "经 AP 中转" : "暂无链路信息";
+        }
+        else
+        {
+            state.textContent = available === true ? "可用" : "不可用";
+            state.classList.add(available === true ? "is-available" : "is-unavailable");
+        }
+        fragment.appendChild(state);
+
+        if (node.relation === "direct")
+        {
+            const tags = document.createElement("div");
+            tags.className = "overview-link-services";
+            tags.title = "本机发往该节点的业务分配";
+            const services = [];
+            let complete = plan != null && plan.valid === true && plan.classes != null;
+            [["realtime", "实时"], ["video", "视频"], ["data", "数据"]].forEach(function (entry) {
+                const current = complete ? plan.classes[entry[0]] : null;
+                if (current == null)
+                {
+                    complete = false;
+                    return;
+                }
+                if (current.mode !== "single" && current.mode !== "redundant" && current.mode !== "none")
+                {
+                    complete = false;
+                    return;
+                }
+                const redundant = current.mode === "redundant" &&
+                    (current.primary_link === "wifi" || current.primary_link === "cellular") &&
+                    (current.secondary_link === "wifi" || current.secondary_link === "cellular") &&
+                    current.primary_link !== current.secondary_link;
+                if ((current.mode === "single" || current.mode === "redundant") &&
+                    (current.primary_link === access || (redundant && current.secondary_link === access)))
+                {
+                    services.push({label: entry[1], redundant: redundant});
+                }
+            });
+            const allSame = complete && services.length === 3 &&
+                services.every(function (service) { return service.redundant === services[0].redundant; });
+            const displayed = allSame ? [{label: "全部业务", redundant: services[0].redundant}] : services;
+            displayed.forEach(function (service) {
+                const tag = document.createElement("span");
+                tag.className = "overview-service";
+                tag.textContent = service.label + (service.redundant ? " · 冗余" : "");
+                tags.appendChild(tag);
+            });
+            if (displayed.length === 0)
+            {
+                tags.textContent = complete ? "暂无承载业务" : "等待业务分配";
+            }
+            fragment.appendChild(tags);
         }
 
-        return node[key] === true ? "可用" : "不可用";
+        cell.replaceChildren(fragment);
+        cell.dataset.linkSignature = signature;
     }
 
     /**
@@ -364,8 +326,8 @@
         if (node.relation !== "direct" || node.traffic == null)
         {
             return {
-                tx: "--",
-                rx: "--"
+                tx: node.relation === "via_ap" ? "未单独统计" : "暂无数据",
+                rx: node.relation === "via_ap" ? "未单独统计" : "暂无数据"
             };
         }
 
@@ -391,8 +353,8 @@
         });
 
         return {
-            tx: txRate == null ? "--" : formatTrafficRate(txRate),
-            rx: rxRate == null ? "--" : formatTrafficRate(rxRate)
+            tx: txRate == null ? "采样中" : formatTrafficRate(txRate),
+            rx: rxRate == null ? "采样中" : formatTrafficRate(rxRate)
         };
     }
 
@@ -454,71 +416,30 @@
     /**
      * 更新一个组网节点表格行。
      */
-    function updateNodeRow(row, node, traffic, wifiAvailable, cellularAvailable)
+    function updateNodeRow(row, node, traffic)
     {
-        const values = [
-            String(node.node_id),
-            node.virtual_ip || "--",
-            formatNodeRelation(node),
-            "",
-            wifiAvailable,
-            cellularAvailable,
-            traffic.tx,
-            traffic.rx
-        ];
-
-        const classes = [
-            "overview-node-id",
-            "",
-            "",
-            "",
-            wifiAvailable === "可用" ? "overview-path-available" : "overview-path-unavailable",
-            cellularAvailable === "可用" ? "overview-path-available" : "overview-path-unavailable",
-            "overview-node-rate",
-            "overview-node-rate"
-        ];
-
+        const values = [String(node.node_id), node.virtual_ip || "--", formatNodeRelation(node), "", "", traffic.tx, traffic.rx];
         values.forEach(function (value, index) {
             const cell = row.cells[index];
-
-            if (index === 3)
+            if (index === 3 || index === 4)
             {
-                renderNodePlanCell(cell, node);
+                renderNodeLinkCell(cell, node, index === 3 ? "wifi" : "cellular");
                 return;
             }
-
-            if (cell.textContent !== value)
-            {
-                cell.textContent = value;
-            }
-
-            cell.className = classes[index];
+            if (cell.textContent !== value) { cell.textContent = value; }
+            cell.className = index === 0 ? "overview-node-id" : index >= 5 ? "overview-node-rate" : "";
         });
-
-        row.classList.toggle("is-local", node.relation === "local");
     }
 
     /**
-     * 创建一个新的组网节点表格行。
+     * 创建一个对端节点行。
      */
-    function createNodeRow(node, traffic, wifiAvailable, cellularAvailable)
+    function createNodeRow(node, traffic)
     {
         const row = document.createElement("tr");
-
         row.dataset.nodeId = String(node.node_id);
-
-        appendTableCell(row, String(node.node_id), "overview-node-id");
-        appendTableCell(row, node.virtual_ip || "--");
-        appendTableCell(row, formatNodeRelation(node));
-        appendTableCell(row, "");
-        renderNodePlanCell(row.cells[3], node);
-        appendTableCell(row, wifiAvailable, wifiAvailable === "可用" ? "overview-path-available" : "overview-path-unavailable");
-        appendTableCell(row, cellularAvailable, cellularAvailable === "可用" ? "overview-path-available" : "overview-path-unavailable");
-        appendTableCell(row, traffic.tx, "overview-node-rate");
-        appendTableCell(row, traffic.rx, "overview-node-rate");
-
-        row.classList.toggle("is-local", node.relation === "local");
-
+        for (let index = 0; index < 7; index++) { appendTableCell(row, ""); }
+        updateNodeRow(row, node, traffic);
         return row;
     }
 
@@ -621,25 +542,23 @@
             return;
         }
 
-        sortedNodes = sortNodes(nodes);
+        sortedNodes = sortNodes(nodes.filter(function (node) { return node.relation !== "local"; }));
         existingRows = getExistingNodeRows(body);
 
         sortedNodes.forEach(function (node, index) {
             const key = String(node.node_id);
             const traffic = getNodeTrafficRate(node, nowMs);
-            const wifiAvailable = formatPathAvailable(node, "wifi_path");
-            const cellularAvailable = formatPathAvailable(node, "cellular_path");
             let row = existingRows.get(key);
 
             activeNodeIds.add(node.node_id);
 
             if (row == null)
             {
-                row = createNodeRow(node, traffic, wifiAvailable, cellularAvailable);
+                row = createNodeRow(node, traffic);
             }
             else
             {
-                updateNodeRow(row, node, traffic, wifiAvailable, cellularAvailable);
+                updateNodeRow(row, node, traffic);
             }
 
             if (body.children[index] !== row)
@@ -658,16 +577,18 @@
         {
             const row = document.createElement("tr");
 
-            appendTableCell(row, "暂无组网节点", "overview-table-empty");
+            appendTableCell(row, "暂无对端节点", "overview-table-empty");
 
-            row.cells[0].colSpan = 8;
+            row.cells[0].colSpan = 7;
 
             body.appendChild(row);
         }
 
         cleanupNodeTrafficSamples(activeNodeIds);
 
-        setText("overviewNodesCount", nodes.length + " 个节点");
+        const local = nodes.find(function (node) { return node.relation === "local"; });
+        const localText = local == null ? "" : "本机 " + local.node_id + (local.virtual_ip ? " · " + local.virtual_ip : "") + "　";
+        setText("overviewNodesCount", localText + sortedNodes.length + " 个对端");
     }
 
     /**
@@ -714,7 +635,7 @@
 
             appendTableCell(row, "暂时无法获取节点信息，正在重试…", "overview-table-empty");
 
-            row.cells[0].colSpan = 8;
+            row.cells[0].colSpan = 7;
 
             nodesBody.replaceChildren(row);
         }
