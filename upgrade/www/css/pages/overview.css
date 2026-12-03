@@ -4,7 +4,7 @@
 .page-header + .overview-section { margin-top: 0; }
 .overview-device-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .overview-device-item { min-width: 0; padding: 20px; }
 .overview-device-item + .overview-device-item {
@@ -30,6 +30,7 @@
 }
 .overview-device-value.is-role { color: var(--linkg-color-primary); }
 #overviewDeviceUptime { font-size: 22px; }
+.overview-device-value.is-ip { font-size: 20px; }
 .overview-status-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -182,6 +183,7 @@
 @media (max-width: 700px) {
     .overview-status-grid { grid-template-columns: minmax(0, 1fr); }
     .overview-device-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .overview-device-item:nth-child(3) { border-left: 0; }
+    .overview-device-item:nth-child(odd) { border-left: 0; }
+    .overview-device-item:last-child { grid-column: 1 / -1; }
     .overview-card-meta { white-space: normal; }
 }

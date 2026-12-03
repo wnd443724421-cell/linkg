@@ -587,8 +587,8 @@
         cleanupNodeTrafficSamples(activeNodeIds);
 
         const local = nodes.find(function (node) { return node.relation === "local"; });
-        const localText = local == null ? "" : "本机 " + local.node_id + (local.virtual_ip ? " · " + local.virtual_ip : "") + "　";
-        setText("overviewNodesCount", localText + sortedNodes.length + " 个对端");
+        setText("overviewDeviceVirtualIp", local != null && local.virtual_ip ? local.virtual_ip : "--");
+        setText("overviewNodesCount", sortedNodes.length + " 个对端");
     }
 
     /**
@@ -602,6 +602,7 @@
 
         setText("overviewDeviceRole", "--");
         setText("overviewDeviceNodeId", "--");
+        setText("overviewDeviceVirtualIp", "--");
         setText("overviewDeviceNetworkNodeCount", "--");
         setText("overviewDeviceUptime", "--");
 
