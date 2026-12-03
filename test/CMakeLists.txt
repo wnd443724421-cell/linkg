@@ -261,6 +261,22 @@ target_include_directories(test_at_apn PRIVATE
     "${LINKG_ROOT}/infra/config"
 )
 
+add_linkg_logic_test(test_at_rf
+    unit/test_at_rf.c
+    "${LINKG_ROOT}/service/at/at_dispatch.c"
+    "${LINKG_ROOT}/service/at/at_response.c"
+    "${LINKG_ROOT}/service/at/handlers/at_handler_rf_test.c"
+    "${LINKG_ROOT}/service/network/network_diagnostic_submit.c"
+)
+target_include_directories(test_at_rf PRIVATE
+    "${LINKG_ROOT}/service/at"
+    "${LINKG_ROOT}/service/web/speedtest"
+    "${LINKG_ROOT}/include/linkg/service/network"
+    "${LINKG_ROOT}/include/linkg/core/upgrade"
+    "${LINKG_ROOT}/include/linkg/service/uart"
+)
+
+
 add_linkg_logic_test(test_cellular_apn_select unit/test_cellular_apn_select.c)
 target_include_directories(test_cellular_apn_select PRIVATE
     "${LINKG_ROOT}/modules/cellular"

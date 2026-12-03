@@ -217,6 +217,20 @@ int _linkg_at_handler_ssh(const linkg_at_request_context_t *context, linkg_at_fo
     return -EINVAL;
 }
 
+/**
+ * @brief 提供射频测试Handler替身，避免APN测试依赖射频维护模块。
+ */
+int _linkg_at_handler_rf_test(const linkg_at_request_context_t *context, linkg_at_form_t form, const char *arguments, char *data, size_t data_size)
+{
+    (void)context;
+    (void)form;
+    (void)arguments;
+    (void)data;
+    (void)data_size;
+
+    return -EINVAL;
+}
+
 /****************************** 测试辅助 ******************************/
 
 /**

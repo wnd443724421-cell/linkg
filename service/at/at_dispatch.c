@@ -30,6 +30,7 @@ static const linkg_at_command_entry_t g_at_commands[] =
     {"AT+FACTORY",  LINKG_AT_FORM_SET,                                            _linkg_at_handler_factory,  false},
     {"AT+APN",      LINKG_AT_FORM_SET | LINKG_AT_FORM_QUERY | LINKG_AT_FORM_TEST, _linkg_at_handler_apn,      false},
     {"AT+CELLULAR", LINKG_AT_FORM_SET | LINKG_AT_FORM_TEST,                       _linkg_at_handler_cellular, false},
+    {"AT+RFTEST",   LINKG_AT_FORM_EXEC | LINKG_AT_FORM_SET,                       _linkg_at_handler_rf_test,  true},
     {"AT+SSH",      LINKG_AT_FORM_SET | LINKG_AT_FORM_QUERY | LINKG_AT_FORM_TEST, _linkg_at_handler_ssh,      true},
     {NULL,          0U,                                                           NULL,                       false}
 };

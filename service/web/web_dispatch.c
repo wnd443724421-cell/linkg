@@ -15,6 +15,7 @@
 
 #include "linkg_json.h"
 #include "linkg_config.h"
+#include "linkg_diagnostic_submit.h"
 #include "linkg_lifecycle.h"
 #include "linkg_network_scan.h"
 #include "linkg_rf_test.h"
@@ -68,9 +69,6 @@ static const linkg_web_command_entry_t g_web_commands[] =
     {LINKG_WEB_CMD_WIFI_SCAN_START,      _linkg_web_handler_wifi_scan_start},
     {LINKG_WEB_CMD_WIFI_SCAN_GET,        _linkg_web_handler_wifi_scan_get},
     {LINKG_WEB_CMD_WIFI_SCAN_STOP,       _linkg_web_handler_wifi_scan_stop},
-    {LINKG_WEB_CMD_RF_TEST_START,         _linkg_web_handler_rf_test_start},
-    {LINKG_WEB_CMD_RF_TEST_GET,           _linkg_web_handler_rf_test_get},
-    {LINKG_WEB_CMD_RF_TEST_STOP,          _linkg_web_handler_rf_test_stop},
     {LINKG_WEB_CMD_INVALID,               NULL}
 };
 
@@ -204,7 +202,7 @@ int _linkg_web_dispatch_request(const char *request, size_t request_length, char
          cmd == LINKG_WEB_CMD_CONFIG_IMPORT ||
          cmd == LINKG_WEB_CMD_SYSTEM_REBOOT || cmd == LINKG_WEB_CMD_SYSTEM_FACTORY_RESET ||
          cmd == LINKG_WEB_CMD_UART_DIAG_START || cmd == LINKG_WEB_CMD_SPEEDTEST_START ||
-         cmd == LINKG_WEB_CMD_WIFI_SCAN_START || cmd == LINKG_WEB_CMD_RF_TEST_START))
+         cmd == LINKG_WEB_CMD_WIFI_SCAN_START))
     {
         cJSON_Delete(root);
         ret = _linkg_web_response_error(cmd, "服务正在停止或重启，请稍后重新连接", response);
@@ -225,7 +223,7 @@ int _linkg_web_dispatch_request(const char *request, size_t request_length, char
          cmd == LINKG_WEB_CMD_CONFIG_IMPORT || cmd == LINKG_WEB_CMD_UPGRADE_START ||
          cmd == LINKG_WEB_CMD_SYSTEM_REBOOT || cmd == LINKG_WEB_CMD_SYSTEM_FACTORY_RESET ||
          cmd == LINKG_WEB_CMD_UART_DIAG_START || cmd == LINKG_WEB_CMD_SPEEDTEST_START ||
-         cmd == LINKG_WEB_CMD_WIFI_SCAN_START || cmd == LINKG_WEB_CMD_RF_TEST_START))
+         cmd == LINKG_WEB_CMD_WIFI_SCAN_START))
     {
         cJSON_Delete(root);
         ret = _linkg_web_response_error(cmd, "无线诊断或恢复中，请等待任务结束", response);
@@ -243,7 +241,7 @@ int _linkg_web_dispatch_request(const char *request, size_t request_length, char
         cmd == LINKG_WEB_CMD_NETWORK_BASIC_RESTART ||
         cmd == LINKG_WEB_CMD_DEVICE_ROLE_SET || cmd == LINKG_WEB_CMD_DEVICE_RESTART ||
         cmd == LINKG_WEB_CMD_CONFIG_IMPORT || cmd == LINKG_WEB_CMD_WIFI_SCAN_START ||
-        cmd == LINKG_WEB_CMD_RF_TEST_START || cmd == LINKG_WEB_CMD_SYSTEM_REBOOT || cmd == LINKG_WEB_CMD_SYSTEM_FACTORY_RESET)
+        cmd == LINKG_WEB_CMD_SYSTEM_REBOOT || cmd == LINKG_WEB_CMD_SYSTEM_FACTORY_RESET)
     {
         ret = linkg_config_transaction_begin();
         if (ret == 0)
@@ -262,6 +260,33 @@ int _linkg_web_dispatch_request(const char *request, size_t request_length, char
         else
         {
             ret = _linkg_web_response_error(cmd, "配置正在应用，请稍后再保存", response);
+        }
+    }
+    else if (cmd == LINKG_WEB_CMD_UPGRADE_START || cmd == LINKG_WEB_CMD_UART_DIAG_START ||
+             cmd == LINKG_WEB_CMD_SPEEDTEST_START)
+    {
+        // 与AT射频任务串行提交，不持有UART后台需要的配置事务锁。
+        ret = linkg_diagnostic_submit_begin();
+        if (ret == 0)
+        {
+            if (linkg_lifecycle_is_exit_requested() || linkg_config_import_pending())
+            {
+                ret = _linkg_web_response_error(cmd, "服务正在停止或重启，请稍后重新连接", response);
+            }
+            else if (linkg_network_scan_active() || linkg_rf_test_active())
+            {
+                ret = _linkg_web_response_error(cmd, "无线诊断或恢复中，请等待任务结束", response);
+            }
+            else
+            {
+                ret = handler(param, response);
+            }
+
+            linkg_diagnostic_submit_end();
+        }
+        else
+        {
+            ret = _linkg_web_response_error(cmd, "设备正在提交维护任务，请稍后重试", response);
         }
     }
     else

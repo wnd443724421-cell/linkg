@@ -71,6 +71,7 @@ int _linkg_at_handler_basic(const linkg_at_request_context_t *context, linkg_at_
 int _linkg_at_handler_factory(const linkg_at_request_context_t *context, linkg_at_form_t form, const char *arguments, char *data, size_t data_size);
 int _linkg_at_handler_apn(const linkg_at_request_context_t *context, linkg_at_form_t form, const char *arguments, char *data, size_t data_size);
 int _linkg_at_handler_cellular(const linkg_at_request_context_t *context, linkg_at_form_t form, const char *arguments, char *data, size_t data_size);
+int _linkg_at_handler_rf_test(const linkg_at_request_context_t *context, linkg_at_form_t form, const char *arguments, char *data, size_t data_size);
 int _linkg_at_handler_ssh(const linkg_at_request_context_t *context, linkg_at_form_t form, const char *arguments, char *data, size_t data_size);
 
 #endif // LINKG_AT_INTERNAL_H
