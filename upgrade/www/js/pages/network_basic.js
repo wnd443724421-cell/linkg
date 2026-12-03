@@ -9,6 +9,31 @@
     let timer = null;
 
     function field(name) { return root.querySelector("#networkBasic" + name); }
+    function handleNatHelpOutsideClick(event)
+    {
+        if (!root) { return; }
+
+        const help = field("NatHelp");
+        if (help && help.open && !help.contains(event.target))
+        {
+            help.open = false;
+        }
+    }
+    function handleIndependentChoiceClick(event)
+    {
+        const choice = field("IndependentChoice");
+        const input = field("IndependentMode");
+
+        if (!choice || !input || input.disabled ||
+            event.target.closest("label") || event.target.closest(".network-basic-nat-help"))
+        {
+            return;
+        }
+
+        input.checked = true;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        input.dispatchEvent(new Event("change", {bubbles: true}));
+    }
     function text(name, value) { field(name).textContent = value; }
     function status(message, error)
     {
@@ -479,6 +504,8 @@
             data = null;
             busy = false;
             connected = false;
+            document.addEventListener("click", handleNatHelpOutsideClick);
+            field("IndependentChoice").addEventListener("click", handleIndependentChoiceClick);
             field("ReloadButton").addEventListener("click", load);
             field("SaveButton").addEventListener("click", save);
             field("RestartButton").addEventListener("click", restart);
@@ -493,6 +520,11 @@
         },
         unmount: function () {
             generation++;
+            document.removeEventListener("click", handleNatHelpOutsideClick);
+            if (root)
+            {
+                field("IndependentChoice").removeEventListener("click", handleIndependentChoiceClick);
+            }
             clearTimeout(timer);
             timer = null;
             root = null;

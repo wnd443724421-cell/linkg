@@ -80,10 +80,48 @@
                 <fieldset class="network-basic-choice-group">
                     <legend>接入方式</legend>
                     <div class="network-basic-choice-options">
-                        <label class="network-basic-choice">
+                        <div id="networkBasicIndependentChoice" class="network-basic-choice">
                             <input id="networkBasicIndependentMode" type="radio" name="networkBasicAccessMode" checked disabled>
-                            <span><strong>NAT 映射</strong><small>本地设备使用独立网段，通过组网映射地址访问。</small></span>
-                        </label>
+                            <div class="network-basic-choice-copy">
+                                <div class="network-basic-choice-title">
+                                    <label for="networkBasicIndependentMode"><strong>NAT 映射</strong></label>
+                                    <details id="networkBasicNatHelp" class="network-basic-nat-help">
+                                        <summary class="network-basic-nat-help-trigger"
+                                            aria-label="查看 NAT 映射说明"
+                                            title="查看 NAT 映射说明"
+                                            aria-controls="networkBasicNatHelpContent">?</summary>
+                                        <div id="networkBasicNatHelpContent" class="network-basic-nat-help-popover"
+                                            role="region" aria-label="NAT 双向地址映射说明">
+                                            <h4>双向地址映射</h4>
+                                            <p class="network-basic-nat-help-intro">
+                                                LinkG 在本地接入网络与组网网络之间进行双向地址映射。
+                                            </p>
+                                            <div class="network-basic-nat-help-directions">
+                                                <p><strong>本地访问组网：</strong>将本地设备的源地址映射为对应的组网地址。</p>
+                                                <p><strong>组网访问本地：</strong>将目标组网地址映射为本地设备的实际地址。</p>
+                                            </div>
+                                            <p class="network-basic-nat-help-return">
+                                                返回流量由 LinkG 自动执行反向转换，无需修改本地设备的 IP 配置。
+                                            </p>
+                                            <div class="network-basic-nat-help-example">
+                                                <div class="network-basic-nat-help-endpoint">
+                                                    <span>本地实际地址</span>
+                                                    <strong>192.168.1.10</strong>
+                                                </div>
+                                                <span class="network-basic-nat-help-arrow" aria-hidden="true">↔</span>
+                                                <div class="network-basic-nat-help-endpoint">
+                                                    <span>组网映射地址</span>
+                                                    <strong>172.28.2.10</strong>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </details>
+                                </div>
+                                <label class="network-basic-choice-description" for="networkBasicIndependentMode">
+                                    <small>本地设备使用独立网段，通过组网映射地址访问。</small>
+                                </label>
+                            </div>
+                        </div>
                         <label class="network-basic-choice">
                             <input id="networkBasicDirectMode" type="radio" name="networkBasicAccessMode" disabled>
                             <span><strong>路由转发</strong><small>本地设备使用本节点的组网子网，通过路由转发实现通信。</small></span>
