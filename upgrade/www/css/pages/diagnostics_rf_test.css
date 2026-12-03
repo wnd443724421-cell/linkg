@@ -3,7 +3,6 @@
 .rf-test-page .rf-grid input,.rf-test-page .rf-grid select { width:100%; box-sizing:border-box; padding:10px; border:1px solid #cbd5e1; border-radius:6px; background:transparent; color:inherit; font:inherit; }
 .rf-test-page .rf-grid input[readonly] { opacity:.75; }
 .rf-test-page .rf-grid small,.rf-test-page .rf-notice { font-size:13px; line-height:1.6; }
-.rf-test-page .rf-confirm { display:flex; gap:8px; align-items:center; margin:14px 0; }
 .rf-test-page .rf-actions { display:flex; gap:12px; }
 .rf-test-page .rf-message { line-height:1.6; overflow-wrap:anywhere; }
 .rf-test-page progress { width:100%; }

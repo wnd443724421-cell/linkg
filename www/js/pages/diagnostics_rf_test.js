@@ -93,8 +93,8 @@
         field("rfValidation").textContent = r ? "标称信道范围：" + frequency(r.actual-r.width.khz/2) + "～" + frequency(r.actual+r.width.khz/2) + " MHz" : "请选择有效频段、带宽及中心频率（最多三位小数）。";
         const active = !!(status && status.active);
         const locked = busy || active || !loaded || !!(status && status.recovery_active);
-        ["rfRat","rfBand","rfBw","rfFreq","rfDuration","rfConfirm"].forEach(id => { field(id).disabled = locked; });
-        field("rfStart").disabled = locked || !r || !field("rfConfirm").checked || !status || !status.instance;
+        ["rfRat","rfBand","rfBw","rfFreq","rfDuration"].forEach(id => { field(id).disabled = locked; });
+        field("rfStart").disabled = locked || !r || !status || !status.instance;
         field("rfStop").disabled = busy || !loaded || !active || CLEANUP_STATES.includes(status.state);
         field("rfMeterFrequency").textContent = active ? (status.actual_khz ? frequency(status.actual_khz)+" MHz" : "--") : r ? frequency(r.actual)+" MHz" : "--";
         field("rfMeterBw").textContent = active ? (status.bandwidth_khz ? status.bandwidth_khz/1000+" MHz" : "--") : r ? r.width.khz/1000+" MHz" : "--";
@@ -108,7 +108,6 @@
         if (changed || !bands.length)
         {
             bands = data.bands;
-            field("rfConfirm").checked = false;
             updateBands();
         }
         if (data.active && (changed || jobChanged))
@@ -186,7 +185,7 @@
         catch (error) { if (token === session && root) { message = error.message; } }
         finally
         {
-            if (token === session && root) { busy = false; loaded = false; field("rfConfirm").checked = false; update(); }
+            if (token === session && root) { busy = false; loaded = false; update(); }
         }
     }
     async function stop()
@@ -206,7 +205,6 @@
         field("rfBand").addEventListener("change", updateWidths);
         field("rfBw").addEventListener("change", update);
         field("rfFreq").addEventListener("input", update);
-        field("rfConfirm").addEventListener("change", update);
         field("rfStart").addEventListener("click", start);
         field("rfStop").addEventListener("click", stop);
         update();
