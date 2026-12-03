@@ -24,7 +24,7 @@
         const choice = field("IndependentChoice");
         const input = field("IndependentMode");
 
-        if (!choice || !input || input.disabled ||
+        if (!choice || !input || input.disabled || event.target === input || input.checked ||
             event.target.closest("label") || event.target.closest(".network-basic-nat-help"))
         {
             return;

@@ -720,6 +720,13 @@
     font-weight: 700;
 }
 .network-basic-nat-help-return { margin-top: 9px; }
+.network-basic-nat-help-example-label {
+    display: block;
+    margin-top: 9px;
+    color: var(--network-muted);
+    font-size: 11px;
+    line-height: 1.4;
+}
 .network-basic-nat-help-example {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
