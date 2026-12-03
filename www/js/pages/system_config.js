@@ -2,8 +2,8 @@
     "use strict";
 
     const FILE_MAX = 64 * 1024;
-    const FILE_LABEL = "配置文件";
-    const FILE_HINT = "LinkG 备份 · JSON · 最大 64 KiB";
+    const FILE_LABEL = "未选择文件";
+    const FILE_HINT = "";
     const REQUEST_MAX = 128 * 1024;
     const RECONNECT_MS = 1500;
     const RECONNECT_DEADLINE_MS = 75000;

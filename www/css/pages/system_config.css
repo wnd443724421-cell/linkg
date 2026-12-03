@@ -38,7 +38,7 @@
 .config-file-info { min-width: 0; }
 .config-file-info strong {
     display: block;
-    margin-bottom: 3px;
+    margin-bottom: 0;
     color: var(--linkg-color-text);
     font-size: 13px;
     font-weight: 600;
@@ -51,7 +51,9 @@
     line-height: 1.6;
     overflow-wrap: anywhere;
 }
-.config-file-info .config-file-note { font-size: 12px; }
+.config-file-info .config-file-note { margin-top: 3px; font-size: 12px; }
+.config-file-info .config-file-note:empty { display: none; }
+.config-file-export-header { border-bottom: 0; flex-wrap: wrap; }
 .config-file-input {
     position: absolute;
     width: 1px;

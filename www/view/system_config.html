@@ -8,33 +8,30 @@
 
     <section class="page-card config-file-section" aria-labelledby="configFileImportTitle">
         <div class="page-card-header">
-            <h2 id="configFileImportTitle" class="page-card-title">导入配置</h2>
+            <h2 id="configFileImportTitle" class="page-card-title">导入用户配置</h2>
         </div>
         <div class="config-file-body">
             <div class="config-file-picker">
                 <div class="config-file-info">
-                    <strong id="configFileName">配置文件</strong>
-                    <p id="configFileSummary" class="config-file-note">LinkG 备份 · JSON · 最大 64 KiB</p>
+                    <strong id="configFileName">未选择文件</strong>
+                    <p id="configFileSummary" class="config-file-note"></p>
                 </div>
                 <input id="configFileInput" class="config-file-input" type="file" accept=".json,application/json"
                     aria-describedby="configFileSummary" disabled>
                 <label for="configFileInput" class="config-file-button">选择文件</label>
             </div>
             <div class="config-file-footer">
-                <p class="config-file-note">导入会覆盖当前配置并重启 LinkG 服务。</p>
-                <button id="configFileImport" class="config-file-button config-file-primary" type="button" disabled>导入并重启服务</button>
+                <p class="config-file-note">导入将覆盖当前配置。</p>
+                <button id="configFileImport" class="config-file-button config-file-primary" type="button" disabled>导入并重启</button>
             </div>
             <a id="configFileTarget" class="config-file-target" hidden>访问导入后的管理地址</a>
         </div>
     </section>
 
     <section class="page-card config-file-section" aria-labelledby="configFileExportTitle">
-        <div class="page-card-header">
-            <h2 id="configFileExportTitle" class="page-card-title">导出配置</h2>
-        </div>
-        <div class="config-file-body config-file-footer">
-            <p class="config-file-note">备份包含 Wi-Fi 密码、SIM PIN 等敏感信息，请妥善保管。</p>
-            <button id="configFileExport" class="config-file-button" type="button" disabled>下载备份</button>
+        <div class="page-card-header config-file-export-header">
+            <h2 id="configFileExportTitle" class="page-card-title">导出用户配置</h2>
+            <button id="configFileExport" class="config-file-button" type="button" disabled>导出配置</button>
         </div>
     </section>
 </div>
