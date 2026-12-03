@@ -93,10 +93,10 @@
 .traffic-rule-row.has-error { border-color: rgba(220, 38, 38, 0.48); }
 .traffic-rule-legend {
     padding: 0 5px;
-    color: var(--linkg-color-text-secondary);
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
+    color: var(--linkg-color-label);
+    font-weight: var(--linkg-weight-label);
 }
 .traffic-rule-fields {
     display: grid;
@@ -116,8 +116,9 @@
     gap: 6px;
 }
 .traffic-rule-field > span {
-    color: var(--linkg-color-text-secondary);
-    font-size: 12px;
+    font-size: 13px;
+    color: var(--linkg-color-label);
+    font-weight: var(--linkg-weight-label);
 }
 .traffic-rule-field input,
 .traffic-rule-field select {
@@ -128,13 +129,16 @@
     border-radius: var(--linkg-radius-medium);
     outline: none;
     background: #fff;
-    color: var(--linkg-color-text);
     font-size: 13px;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }
 .traffic-rule-field input {
     font-variant-numeric: tabular-nums;
     appearance: textfield;
     -moz-appearance: textfield;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }
 .traffic-rule-field input::-webkit-inner-spin-button,
 .traffic-rule-field input::-webkit-outer-spin-button { margin: 0; appearance: none; }
@@ -220,14 +224,14 @@
     .traffic-rules-list,
     .traffic-rules-footer { padding-right: 16px; padding-left: 16px; }
     .traffic-rule-fields {
-        grid-template-columns:
+    grid-template-columns:
             minmax(112px, 1.1fr)
             minmax(80px, 0.7fr)
             minmax(96px, 1fr)
             minmax(96px, 1fr)
             54px;
-        gap: 10px;
-    }
+    gap: 10px;
+}
 }
 @media (max-width: 920px) {
     .traffic-rules-page-header { flex-direction: column; gap: 10px; }
@@ -298,10 +302,10 @@
 }
 .traffic-rules-help-popover h2 {
     margin: 0;
-    color: var(--linkg-color-text);
     font-size: 14px;
-    font-weight: 600;
     line-height: 1.5;
+    color: var(--linkg-color-heading);
+    font-weight: var(--linkg-weight-title);
 }
 .traffic-rules-help-intro {
     margin: 5px 0 12px;
@@ -324,7 +328,7 @@
     min-height: 23px;
     margin-top: 1px;
     border-radius: 4px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
 }
 .traffic-rules-help-tag.is-realtime {
@@ -357,7 +361,7 @@
     padding-top: 10px;
     border-top: 1px solid var(--linkg-color-border-light);
     color: var(--linkg-color-text-secondary);
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.65;
 }
 .traffic-rules-help-note strong {
@@ -372,7 +376,7 @@
 }
 @media (max-width: 620px) {
     .traffic-rules-help-popover {
-        left: 0;
-        width: min(380px, calc(100vw - 36px));
-    }
+    left: 0;
+    width: min(380px, calc(100vw - 36px));
+}
 }

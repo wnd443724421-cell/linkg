@@ -151,7 +151,7 @@
         field("rfMessage").textContent = (data.recovery_active ? "" : message) || (errors.length ? errors.join("；") :
             data.state === "restoring" ? "正在恢复蜂窝：" + (RESTORE_STAGES[data.restore_stage] || "初始化") :
             data.active ? "任务在设备后台运行，关闭页面后仍由设备到期停止并恢复。" :
-            data.job_id ? "上次测试：" + (data.rat === 2 ? "n" : "B") + data.band + " / " + frequency(data.actual_khz) + " MHz / " + data.bandwidth_khz/1000 + " MHz" : "请确认测试通路后启动。");
+            data.job_id ? "上次测试：" + (data.rat === 2 ? "n" : "B") + data.band + " / " + frequency(data.actual_khz) + " MHz / " + data.bandwidth_khz/1000 + " MHz" : "");
         update();
     }
     async function refresh(token)

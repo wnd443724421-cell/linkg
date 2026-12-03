@@ -99,6 +99,41 @@
     text-overflow: ellipsis;
 }
 
+.header-restart-button {
+    flex: none;
+    min-height: 32px;
+    margin-left: 12px;
+    padding: 0 12px;
+    border: 1px solid var(--linkg-color-border);
+    border-radius: var(--linkg-radius-medium);
+    color: var(--linkg-color-text);
+    background: var(--linkg-color-surface);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.header-restart-button:hover:not(:disabled) {
+    border-color: var(--linkg-color-primary);
+    color: var(--linkg-color-primary);
+}
+.header-restart-button:disabled {
+    color: var(--linkg-color-text-muted);
+    cursor: default;
+}
+
+.header-restart-feedback {
+    flex: none;
+    margin-left: 10px;
+    color: var(--linkg-color-text-secondary);
+    font-size: 12px;
+    white-space: nowrap;
+}
+.header-restart-feedback.is-success { color: var(--linkg-color-success); }
+.header-restart-feedback.is-error { color: var(--linkg-color-danger); }
+.header-restart-feedback.is-warning { color: var(--linkg-color-warning); }
+.header-restart-feedback[hidden] { display: none; }
+
 /****************************** 主体 ******************************/
 
 .app-body {
@@ -340,34 +375,6 @@
 /* 紧凑设备管理框架，保留原有导航与路由结构。 */
 .brand-name { letter-spacing: -0.4px; }
 .runtime-text { font-size: 13px; font-variant-numeric: tabular-nums; }
-
-.header-restart-button {
-    flex: none;
-    height: 30px;
-    margin-left: 14px;
-    padding: 0 12px;
-    border: 1px solid var(--linkg-color-primary);
-    border-radius: var(--linkg-radius-medium);
-    background: var(--linkg-color-primary);
-    color: #fff;
-    font-size: 12px;
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: pointer;
-}
-.header-restart-button:hover:not(:disabled) { background: var(--linkg-color-primary-hover); }
-.header-restart-button:disabled { opacity: .55; cursor: not-allowed; }
-.header-restart-feedback {
-    flex: none;
-    margin-left: 10px;
-    color: var(--linkg-color-text-secondary);
-    font-size: 12px;
-    white-space: nowrap;
-}
-.header-restart-feedback.is-success { color: var(--linkg-color-success); }
-.header-restart-feedback.is-error { color: var(--linkg-color-danger); }
-.header-restart-feedback.is-warning { color: var(--linkg-color-warning); }
-.header-restart-feedback[hidden] { display: none; }
 .menu-box { padding: 16px 10px 24px; }
 @media (max-width: 1100px) {
     .page-content { padding: 24px 20px 32px; }
@@ -415,11 +422,13 @@
     }
 }
 @media (max-width: 480px) {
-    .header-brand { padding: 0 10px; }
-    .header-runtime { padding: 0 10px; }
+    .header-brand { flex: 0 1 auto; padding: 0 10px; }
+    .header-runtime { min-width: 120px; padding: 0 10px; }
+    .brand-name { min-width: 0; font-size: 18px; }
+    .brand-product { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .runtime-indicator { margin-right: 5px; }
     .header-restart-button { margin-left: 8px; padding: 0 8px; }
     .header-restart-feedback { display: none; }
-    .brand-name { font-size: 18px; }
     .page-content { padding: 14px 10px 24px; }
     .page-header, .page-card-header { flex-wrap: wrap; gap: 10px; }
     .page-header-actions, .page-actions { max-width: 100%; flex-wrap: wrap; }

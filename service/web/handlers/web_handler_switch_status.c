@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "linkg_cellular.h"
 #include "linkg_json.h"
 #include "linkg_link.h"
 #include "linkg_link_manager.h"
@@ -974,12 +975,13 @@ error:
 }
 
 /**
- * @brief 向JSON对象写入STA Cellular备用状态。
+ * @brief 向JSON对象写入STA Cellular状态及本机蜂窝信号。
  */
 static int _linkg_web_switch_status_json_add_sta_cellular(cJSON *parent, const linkg_switch_sta_cellular_status_t *source, uint64_t collected_us)
 {
-    cJSON *object;
-    int    ret;
+    linkg_cellular_status_snapshot_t snapshot;
+    cJSON                           *object;
+    int                              ret;
 
     object = cJSON_CreateObject();
     if (object == NULL)
@@ -1006,6 +1008,39 @@ static int _linkg_web_switch_status_json_add_sta_cellular(cJSON *parent, const l
     }
 
     ret = _linkg_web_switch_status_json_add_uint64(object, "age_ms", _linkg_web_switch_status_age_ms(collected_us, source->updated_us));
+    if (ret != LINKG_JSON_OK)
+    {
+        goto error;
+    }
+
+    if (linkg_cellular_get_status(&snapshot) == 0 && snapshot.network.serving_cell.rsrp_valid)
+    {
+        ret = linkg_json_add_int(object, "rsrp_dbm", snapshot.network.serving_cell.rsrp_dbm);
+        if (ret != LINKG_JSON_OK)
+        {
+            goto error;
+        }
+    }
+
+    ret = _linkg_web_switch_status_json_add_probes(object, source->probe, collected_us);
+    if (ret != LINKG_JSON_OK)
+    {
+        goto error;
+    }
+
+    ret = _linkg_web_switch_status_json_add_traffic(object, &source->traffic, collected_us);
+    if (ret != LINKG_JSON_OK)
+    {
+        goto error;
+    }
+
+    ret = _linkg_web_switch_status_json_add_loss(object, "uplink_loss", &source->uplink_loss, collected_us);
+    if (ret != LINKG_JSON_OK)
+    {
+        goto error;
+    }
+
+    ret = _linkg_web_switch_status_json_add_loss(object, "downlink_loss", &source->downlink_loss, collected_us);
     if (ret != LINKG_JSON_OK)
     {
         goto error;

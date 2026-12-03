@@ -103,8 +103,12 @@ typedef struct
 
 typedef struct
 {
-    bool     available;  // 当前Peer Cellular Path及网络状态可用
-    uint64_t updated_us; // 最近一次Cellular备用状态更新时间
+    bool                          available;                          // 当前Peer Cellular Path及网络状态可用
+    uint64_t                      updated_us;                         // 最近一次Cellular可用性观测时间
+    linkg_switch_status_probe_t   probe[LINKG_TRANSPORT_CLASS_COUNT]; // 三类业务各自的Probe状态
+    linkg_switch_status_traffic_t traffic;                            // 当前Peer Cellular Path收发速率
+    linkg_switch_status_loss_t    uplink_loss;                        // STA到AP Cellular上行丢包
+    linkg_switch_status_loss_t    downlink_loss;                      // AP到STA Cellular下行丢包
 } linkg_switch_sta_cellular_status_t;
 
 /****************************** STA计划同步诊断 ******************************/

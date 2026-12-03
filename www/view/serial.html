@@ -16,6 +16,8 @@
         <span id="serialReadState">正在读取配置…</span>
     </div>
 
+    <div id="serialTabs" class="serial-tabs" role="tablist" aria-label="串口选择"></div>
+
     <form id="serialForm" novalidate>
         <div id="serialPorts" class="serial-ports" aria-busy="true"></div>
         <div class="serial-footer">
@@ -30,13 +32,10 @@
     <template id="serialPortTemplate">
         <section class="page-card serial-port">
             <div class="page-card-header serial-card-header">
-                <button class="serial-toggle" data-action="toggle" type="button" aria-expanded="false">
-                    <span class="serial-toggle-icon" aria-hidden="true"></span>
-                    <span class="serial-heading">
-                        <span class="page-card-title" data-role="title"></span>
-                        <span class="serial-status" data-role="status">正在查询…</span>
-                    </span>
-                </button>
+                <div class="serial-heading">
+                    <h2 class="page-card-title" data-role="title"></h2>
+                    <span class="serial-status" data-role="status">正在查询…</span>
+                </div>
                 <div class="serial-rate" data-role="rates" hidden>
                     <span class="serial-rate-item"><span class="serial-rate-label">UART RX</span><strong data-role="uartRxRate"></strong></span>
                     <span class="serial-rate-item"><span class="serial-rate-label">UART TX</span><strong data-role="uartTxRate"></strong></span>

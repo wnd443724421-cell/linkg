@@ -13,67 +13,6 @@
 
     <section class="page-card wifi-section">
         <div class="page-card-header">
-            <h2 class="page-card-title">运行状态</h2>
-            <span id="wifiLocalAge" class="wifi-card-note">约每 2 秒更新</span>
-        </div>
-        <div id="wifiStatusEmpty" class="wifi-empty" aria-live="polite">
-            <strong id="wifiStatusEmptyTitle">正在读取 Wi-Fi 状态…</strong>
-            <span id="wifiStatusEmptyText">请稍候</span>
-        </div>
-        <div id="wifiStatusBody" hidden>
-            <div class="wifi-summary">
-                <div class="wifi-summary-item">
-                    <span class="wifi-label">设备角色</span>
-                    <strong id="wifiRole">--</strong>
-                </div>
-                <div class="wifi-summary-item">
-                    <span class="wifi-label">接口状态</span>
-                    <strong id="wifiInterfaceState">--</strong>
-                </div>
-                <div class="wifi-summary-item">
-                    <span class="wifi-label">已连接对端</span>
-                    <strong id="wifiConnectedCount">--</strong>
-                </div>
-                <div class="wifi-summary-item">
-                    <span class="wifi-label">工作模式</span>
-                    <strong id="wifiWorkMode">--</strong>
-                </div>
-            </div>
-            <div class="wifi-status-grid">
-                <div class="wifi-status-block">
-                    <h3>本机无线</h3>
-                    <dl class="wifi-detail-list">
-                        <div><dt>MAC 地址</dt><dd id="wifiLocalMac">--</dd></div>
-                        <div><dt>工作频率</dt><dd id="wifiFrequency">--</dd></div>
-                        <div><dt>信道</dt><dd id="wifiChannel">--</dd></div>
-                        <div><dt>信道噪声</dt><dd id="wifiNoise">--</dd></div>
-                        <div><dt>芯片温度</dt><dd id="wifiTemperature">--</dd></div>
-                    </dl>
-                </div>
-                <div class="wifi-status-block">
-                    <h3>无线参数</h3>
-                    <dl class="wifi-detail-list">
-                        <div><dt>带宽</dt><dd id="wifiBandwidth">--</dd></div>
-                        <div><dt>协议模式</dt><dd id="wifiProtocolModeStatus">--</dd></div>
-                        <div><dt>速率控制</dt><dd id="wifiRateMode">--</dd></div>
-                        <div><dt>配置档位</dt><dd id="wifiConfiguredRate">--</dd></div>
-                        <div><dt>当前档位</dt><dd id="wifiCurrentRate">--</dd></div>
-                    </dl>
-                </div>
-            </div>
-            <div class="wifi-peers-head">
-                <div>
-                    <h3 id="wifiPeersTitle">对端状态</h3>
-                    <p>RSSI、PHY 速率与驱动累计统计均按本机视角显示</p>
-                </div>
-                <span id="wifiPeersMeta">--</span>
-            </div>
-            <div id="wifiPeers" class="wifi-peers"></div>
-        </div>
-    </section>
-
-    <section class="page-card wifi-section">
-        <div class="page-card-header">
             <h2 class="page-card-title">Wi-Fi 配置</h2>
             <span id="wifiConfigRole" class="wifi-role-tag">--</span>
         </div>
@@ -215,5 +154,66 @@
                 </div>
             </div>
         </form>
+    </section>
+
+    <section class="page-card wifi-section">
+        <div class="page-card-header">
+            <h2 class="page-card-title">运行状态</h2>
+            <span id="wifiLocalAge" class="wifi-card-note">约每 2 秒更新</span>
+        </div>
+        <div id="wifiStatusEmpty" class="wifi-empty" aria-live="polite">
+            <strong id="wifiStatusEmptyTitle">正在读取 Wi-Fi 状态…</strong>
+            <span id="wifiStatusEmptyText">请稍候</span>
+        </div>
+        <div id="wifiStatusBody" hidden>
+            <div class="wifi-summary">
+                <div class="wifi-summary-item">
+                    <span class="wifi-label">设备角色</span>
+                    <strong id="wifiRole">--</strong>
+                </div>
+                <div class="wifi-summary-item">
+                    <span class="wifi-label">接口状态</span>
+                    <strong id="wifiInterfaceState">--</strong>
+                </div>
+                <div class="wifi-summary-item">
+                    <span class="wifi-label">已连接对端</span>
+                    <strong id="wifiConnectedCount">--</strong>
+                </div>
+                <div class="wifi-summary-item">
+                    <span class="wifi-label">工作模式</span>
+                    <strong id="wifiWorkMode">--</strong>
+                </div>
+            </div>
+            <div class="wifi-status-grid">
+                <div class="wifi-status-block">
+                    <h3>本机无线</h3>
+                    <dl class="wifi-detail-list">
+                        <div><dt>MAC 地址</dt><dd id="wifiLocalMac">--</dd></div>
+                        <div><dt>工作频率</dt><dd id="wifiFrequency">--</dd></div>
+                        <div><dt>信道</dt><dd id="wifiChannel">--</dd></div>
+                        <div><dt>信道噪声</dt><dd id="wifiNoise">--</dd></div>
+                        <div><dt>芯片温度</dt><dd id="wifiTemperature">--</dd></div>
+                    </dl>
+                </div>
+                <div class="wifi-status-block">
+                    <h3>无线参数</h3>
+                    <dl class="wifi-detail-list">
+                        <div><dt>带宽</dt><dd id="wifiBandwidth">--</dd></div>
+                        <div><dt>协议模式</dt><dd id="wifiProtocolModeStatus">--</dd></div>
+                        <div><dt>速率控制</dt><dd id="wifiRateMode">--</dd></div>
+                        <div><dt>配置档位</dt><dd id="wifiConfiguredRate">--</dd></div>
+                        <div><dt>当前档位</dt><dd id="wifiCurrentRate">--</dd></div>
+                    </dl>
+                </div>
+            </div>
+            <div class="wifi-peers-head">
+                <div>
+                    <h3 id="wifiPeersTitle">对端状态</h3>
+                    <p>RSSI、PHY 速率与驱动累计统计均按本机视角显示</p>
+                </div>
+                <span id="wifiPeersMeta">--</span>
+            </div>
+            <div id="wifiPeers" class="wifi-peers"></div>
+        </div>
     </section>
 </div>

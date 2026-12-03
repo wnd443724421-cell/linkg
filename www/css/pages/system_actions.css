@@ -13,30 +13,19 @@
     line-height: 1.7;
     overflow-wrap: anywhere;
 }
-.system-action-notice.is-error { color: #a63e21; background: #fff3ed; }
+.system-action-notice.is-error { color: var(--linkg-color-danger); background: #fff3ed; }
 .system-action-notice.is-success { color: var(--linkg-color-success); background: #eef8f3; }
-.system-action-notice.is-warning { color: #9a5b12; background: #fff6e9; }
+.system-action-notice.is-warning { color: var(--linkg-color-warning); background: #fff6e9; }
 .system-action-warning {
     margin-top: 14px;
     padding: 12px 14px;
     border: 1px solid #f4d7aa;
     border-radius: var(--linkg-radius-medium);
     background: #fff9ed;
-    color: #98551e;
+    color: var(--linkg-color-warning);
     font-size: 13px;
     line-height: 1.7;
 }
-.system-action-confirm {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    margin: 20px 0 0;
-    color: var(--linkg-color-text);
-    font-size: 13px;
-    line-height: 1.7;
-    cursor: pointer;
-}
-.system-action-confirm input { margin-top: 4px; accent-color: var(--linkg-color-primary); }
 .system-action-controls { display: flex; justify-content: flex-end; margin-top: 20px; }
 .system-action-footer { display: flex; justify-content: flex-end; margin-top: 16px; }
 .system-action-button {

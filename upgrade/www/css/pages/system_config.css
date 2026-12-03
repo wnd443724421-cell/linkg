@@ -1,22 +1,108 @@
-.config-file-page { max-width: 1080px; margin: 0 auto; }
-.config-file-page .page-card { margin-top: 18px; }
-.config-file-body { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 20px; }
-.config-file-body p { line-height: 1.7; }
-.config-file-note { color: var(--linkg-color-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
-.config-file-status { margin-top: 16px; color: var(--linkg-color-text-secondary); overflow-wrap: anywhere; }
+.config-file-page { max-width: 960px; }
+.config-file-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.config-file-section + .config-file-section { margin-top: var(--page-space); }
+.config-file-section .page-card-title { font-size: 15px; color: var(--linkg-color-heading); font-weight: var(--linkg-weight-title); }
+.config-file-body { padding: 16px 20px; }
+.config-file-status {
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--linkg-color-border);
+    border-radius: var(--linkg-radius-medium);
+    color: var(--linkg-color-text-secondary);
+    background: var(--linkg-color-surface);
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
 .config-file-status.is-error { color: var(--linkg-color-danger); }
 .config-file-status.is-success { color: var(--linkg-color-success); }
 .config-file-status.is-warning { color: var(--linkg-color-warning); }
-.config-file-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; max-width: 100%; font-weight: 500; }
-.config-file-picker input { max-width: 100%; font-weight: normal; }
-.config-file-confirm { display: flex; align-items: flex-start; gap: 8px; line-height: 1.6; }
-.config-file-confirm input { flex: none; margin-top: 5px; }
-.config-file-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-.config-file-button { min-height: 36px; padding: 7px 16px; border: 1px solid var(--linkg-color-border); border-radius: 5px; background: var(--linkg-color-surface); cursor: pointer; }
-.config-file-primary { background: var(--linkg-color-primary); color: #fff; border-color: var(--linkg-color-primary); }
-.config-file-button:disabled { opacity: 0.5; cursor: not-allowed; }
-.config-file-target { color: var(--linkg-color-primary); text-decoration: underline; overflow-wrap: anywhere; }
+.config-file-picker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--linkg-color-border-light);
+    border-radius: var(--linkg-radius-medium);
+    background: var(--linkg-color-background);
+}
+.config-file-info { min-width: 0; }
+.config-file-info strong {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--linkg-color-text);
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.config-file-note {
+    margin: 0;
+    color: var(--linkg-color-text-secondary);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.config-file-info .config-file-note { font-size: 12px; }
+.config-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.config-file-input:focus-visible + label {
+    outline: 2px solid var(--linkg-color-primary);
+    outline-offset: 2px;
+}
+.config-file-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.config-file-picker + .config-file-footer { margin-top: 12px; }
+.config-file-button {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 7px 14px;
+    border: 1px solid var(--linkg-color-border);
+    border-radius: var(--linkg-radius-medium);
+    background: var(--linkg-color-surface);
+    color: var(--linkg-color-text);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.config-file-primary {
+    border-color: var(--linkg-color-primary);
+    background: var(--linkg-color-primary);
+    color: #fff;
+}
+.config-file-button:disabled,
+.config-file-input:disabled + label { opacity: 0.5; cursor: default; }
+.config-file-target:not([hidden]) {
+    display: inline-block;
+    margin-top: 10px;
+    color: var(--linkg-color-primary);
+    font-size: 13px;
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+}
 @media (max-width: 480px) {
-    .config-file-body { padding: 16px; }
-    .config-file-picker { align-items: flex-start; flex-direction: column; }
+    .config-file-body { padding: 14px 16px; }
+    .config-file-footer > .config-file-button { margin-left: auto; }
 }

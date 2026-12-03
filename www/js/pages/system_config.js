@@ -2,6 +2,8 @@
     "use strict";
 
     const FILE_MAX = 64 * 1024;
+    const FILE_LABEL = "配置文件";
+    const FILE_HINT = "LinkG 备份 · JSON · 最大 64 KiB";
     const REQUEST_MAX = 128 * 1024;
     const RECONNECT_MS = 1500;
     const RECONNECT_DEADLINE_MS = 75000;
@@ -21,6 +23,7 @@
     {
         const node = field("Status");
         node.textContent = message;
+        node.hidden = message === "";
         for (const value of ["error", "success", "warning"])
         {
             node.classList.toggle("is-" + value, kind === value);
@@ -32,8 +35,7 @@
         if (!root) { return; }
         field("Export").disabled = busy || !connected;
         field("Input").disabled = busy || !connected;
-        field("Confirm").disabled = busy || !connected || content === null;
-        field("Import").disabled = busy || !connected || content === null || !field("Confirm").checked;
+        field("Import").disabled = busy || !connected || content === null;
         field("Refresh").disabled = busy;
     }
 
@@ -53,7 +55,7 @@
             }
             instance = response.data.instance;
             connected = true;
-            status("设备已连接，可导出当前配置或导入备份文件。");
+            status("");
         }
         catch (error)
         {
@@ -73,9 +75,10 @@
         const serial = generation;
         const file = field("Input").files[0];
         content = null;
-        field("Confirm").checked = false;
         field("Target").hidden = true;
-        field("Summary").textContent = "尚未选择文件，最大 64 KiB。";
+        field("Name").textContent = file ? file.name : FILE_LABEL;
+        field("Summary").textContent = FILE_HINT;
+        if (connected) { status(""); }
         if (!file) { controls(); return; }
         busy = true;
         controls();
@@ -94,9 +97,9 @@
             const bytes = new TextEncoder().encode(JSON.stringify({cmd: 1032, param: {content: text, instance: instance, confirm: true}}));
             if (bytes.length > REQUEST_MAX) { throw new Error("文件编码后的请求过大，请减少多余空白后重试"); }
             content = text;
-            field("Summary").textContent = file.name + " · " + file.size + " 字节 · 角色 " + String(parsed.device.role) +
-                                           " · 节点 " + String(parsed.network.node_id) + " · 串口配置 " + parsed.uart.length + " 项";
-            status("文件已读取，业务参数将在导入时由设备完整校验。");
+            field("Summary").textContent = "节点 ID " + String(parsed.network.node_id) +
+                                           " · " + String(parsed.device.role).toUpperCase();
+            status("");
         }
         catch (error)
         {
@@ -131,7 +134,7 @@
             link.click();
             link.remove();
             setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-            status("配置备份已生成，浏览器已开始下载。", "success");
+            status("备份文件已开始下载。", "success");
         }
         catch (error)
         {
@@ -175,8 +178,8 @@
                     busy = false;
                     content = null;
                     field("Input").value = "";
-                    field("Summary").textContent = "尚未选择文件，最大 64 KiB。";
-                    field("Confirm").checked = false;
+                    field("Name").textContent = FILE_LABEL;
+                    field("Summary").textContent = FILE_HINT;
                     const matches = exported.data && JSON.stringify(stable(exported.data.config)) === JSON.stringify(stable(expected));
                     status(matches ? "LinkG 服务已重新连接，导入配置回读一致。" :
                            "服务已重新连接，但当前配置与导入目标不一致，请检查配置及设备日志。", matches ? "success" : "warning");
@@ -203,7 +206,7 @@
 
     async function importConfig()
     {
-        if (busy || !connected || content === null || !field("Confirm").checked) { return; }
+        if (busy || !connected || content === null) { return; }
         const serial = generation;
         const oldInstance = instance;
         busy = true;
@@ -222,14 +225,13 @@
             field("Target").href = target.href;
             field("Target").textContent = "管理地址：" + response.data.management_ip;
             field("Target").hidden = false;
-            status("配置已保存，正在重载 LinkG 服务。连接可能暂时中断，请等待配置回读确认。", "warning");
+            status("配置已保存，等待 LinkG 服务重连。", "warning");
             monitor(serial, oldInstance, response.data.expected_config);
         }
         catch (error)
         {
             if (!valid(serial)) { return; }
             busy = false;
-            field("Confirm").checked = false;
             status("导入未完成确认：" + error.message + "。连接中断时请先检查设备，避免重复操作。", "error");
             controls();
         }
@@ -246,7 +248,6 @@
         content = null;
         field("Export").addEventListener("click", exportConfig);
         field("Input").addEventListener("change", chooseFile);
-        field("Confirm").addEventListener("change", controls);
         field("Import").addEventListener("click", importConfig);
         field("Refresh").addEventListener("click", refresh);
         refresh();

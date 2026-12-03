@@ -1,4 +1,4 @@
-/* 串口页面：折叠式串口卡片与清晰的规则分区。 */
+/* 串口页面：页签切换与转发规则。 */
 .serial-page [hidden] { display: none !important; }
 .serial-header, .serial-card-header, .serial-route-header, .serial-footer {
     display: flex;
@@ -28,36 +28,8 @@
     min-height: 76px;
     padding: 14px 20px;
 }
-.serial-toggle {
-    grid-column: 1;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--linkg-color-text);
-    text-align: left;
-    cursor: pointer;
-}
-.serial-toggle:focus-visible {
-    outline: 2px solid var(--linkg-color-primary);
-    outline-offset: 4px;
-    border-radius: 3px;
-}
-.serial-toggle-icon {
-    width: 8px;
-    height: 8px;
-    flex: 0 0 8px;
-    border-right: 2px solid var(--linkg-color-text-muted);
-    border-bottom: 2px solid var(--linkg-color-text-muted);
-    transform: rotate(-45deg);
-    transition: transform 0.18s ease;
-}
-.serial-port.is-expanded .serial-toggle-icon { transform: rotate(45deg); }
 .serial-heading { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.serial-heading .page-card-title { font-size: 16px; }
+.serial-heading .page-card-title { font-size: 16px; color: var(--linkg-color-heading); font-weight: var(--linkg-weight-title); }
 .serial-status { font-size: 12px; line-height: 1.4; color: var(--linkg-color-text-secondary); }
 .serial-rate {
     grid-column: 2;
@@ -81,9 +53,9 @@
     white-space: nowrap;
 }
 .serial-rate-label {
-    color: var(--linkg-color-text-secondary);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: 13px;
+    color: var(--linkg-color-label);
+    font-weight: var(--linkg-weight-label);
 }
 .serial-rate-item strong {
     color: var(--linkg-color-text);
@@ -101,10 +73,9 @@
 }
 .serial-enable input { accent-color: var(--linkg-color-primary); }
 .serial-body { padding: 18px 20px 20px; }
-.serial-port:not(.is-expanded) .serial-body { display: none; }
 .serial-physical { display: grid; grid-template-columns: 1.1fr 1.4fr 1fr 1fr 1.1fr; gap: 12px; }
 .serial-field { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.serial-field > span { font-size: 14px; color: var(--linkg-color-text-secondary); }
+.serial-field > span { font-size: 13px; color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
 .serial-field select, .serial-field input {
     width: 100%;
     min-width: 0;
@@ -113,9 +84,10 @@
     border: 1px solid var(--linkg-color-border);
     border-radius: var(--linkg-radius-medium);
     background: var(--linkg-color-surface);
-    color: var(--linkg-color-text);
     font-size: 14px;
     font-variant-numeric: tabular-nums;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }
 .serial-field select:disabled, .serial-field input:disabled {
     opacity: 1;
@@ -134,8 +106,8 @@
     padding-bottom: 10px;
     border-bottom: 1px solid var(--linkg-color-border-light);
 }
-.serial-route-header h3 { margin: 0; font-size: 15px; font-weight: 600; }
-.serial-route-header h3 span { margin-left: 6px; font-weight: 400; color: var(--linkg-color-text-muted); }
+.serial-route-header h3 { margin: 0; font-size: 15px; color: var(--linkg-color-heading); font-weight: var(--linkg-weight-title); }
+.serial-route-header h3 span { margin-left: 6px; font-weight: 400; color: var(--linkg-color-text-secondary); }
 .serial-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .serial-routes { display: grid; gap: 12px; margin-top: 12px; }
 .serial-route {
@@ -148,9 +120,9 @@
 }
 .serial-route legend {
     padding: 0 7px;
-    color: var(--linkg-color-text);
-    font-size: 14px;
-    font-weight: 600;
+    font-size: 13px;
+    color: var(--linkg-color-label);
+    font-weight: var(--linkg-weight-label);
 }
 .serial-route-fields {
     display: grid;
@@ -177,7 +149,7 @@
 .serial-primary { background: var(--linkg-color-primary); border-color: var(--linkg-color-primary); color: #fff; }
 .serial-primary:hover:not(:disabled) { background: var(--linkg-color-primary-hover); color: #fff; }
 .serial-remove:hover:not(:disabled) { border-color: var(--linkg-color-danger); color: var(--linkg-color-danger); }
-.serial-empty { padding: 18px 10px; font-size: 14px; color: var(--linkg-color-text-muted); text-align: center; }
+.serial-empty { padding: 18px 10px; font-size: 14px; color: var(--linkg-color-text-secondary); text-align: center; }
 .serial-counters {
     margin: 12px 0 0;
     color: var(--linkg-color-text-secondary);
@@ -200,63 +172,63 @@
     body.serial-active { min-width: 0; }
     body.serial-active .app-main { margin-left: 0; }
     body.serial-active .app-sidebar {
-        z-index: 120;
-        visibility: hidden;
-        transform: translateX(-100%);
-        transition: transform 0.18s ease, visibility 0s linear 0.18s;
-    }
+    z-index: 120;
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform 0.18s ease, visibility 0s linear 0.18s;
+}
     body.serial-active.serial-menu-open .app-sidebar {
-        visibility: visible;
-        transform: translateX(0);
-        box-shadow: 8px 0 24px rgba(31, 41, 55, 0.16);
-        transition-delay: 0s;
-    }
+    visibility: visible;
+    transform: translateX(0);
+    box-shadow: 8px 0 24px rgba(31, 41, 55, 0.16);
+    transition-delay: 0s;
+}
     .serial-mobile-menu { display: inline-flex; align-items: center; }
     .serial-menu-backdrop:not([hidden]) {
-        position: fixed;
-        z-index: 110;
-        top: var(--linkg-header-height);
-        right: 0;
-        bottom: 0;
-        left: 0;
-        display: block;
-        width: 100%;
-        height: auto;
-        background: rgba(31, 41, 55, 0.28);
-    }
+    position: fixed;
+    z-index: 110;
+    top: var(--linkg-header-height);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: block;
+    width: 100%;
+    height: auto;
+    background: rgba(31, 41, 55, 0.28);
+}
 }
 @media (max-width: 900px) {
     .serial-card-header {
-        grid-template-columns: minmax(0, 1fr) auto;
-        row-gap: 10px;
-    }
-    .serial-toggle {
-        grid-column: 1;
-        grid-row: 1;
-    }
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 10px;
+}
+    .serial-heading {
+    grid-column: 1;
+    grid-row: 1;
+}
     .serial-enable {
-        grid-column: 2;
-        grid-row: 1;
-    }
+    grid-column: 2;
+    grid-row: 1;
+}
     .serial-rate {
-        grid-column: 1 / -1;
-        grid-row: 2;
-        justify-self: center;
-    }
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+}
 }
 @media (max-width: 700px) {
     .serial-header, .serial-footer { align-items: flex-start; flex-direction: column; }
     .serial-card-header {
-        grid-template-columns: minmax(0, 1fr) auto;
-        row-gap: 10px;
-        padding: 14px;
-    }
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 10px;
+    padding: 14px;
+}
     .serial-rate {
-        grid-column: 1 / -1;
-        grid-row: 2;
-        justify-self: center;
-        text-align: center;
-    }
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    text-align: center;
+}
     .serial-physical, .serial-route-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .serial-body { padding: 14px; }
     .serial-route-header { align-items: flex-start; flex-direction: column; gap: 10px; }
@@ -265,6 +237,46 @@
     .serial-physical, .serial-route-fields { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
-    body.serial-active .app-sidebar,
-    .serial-toggle-icon { transition: none; }
+    body.serial-active .app-sidebar { transition: none; }
 }
+
+.serial-tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    margin-bottom: 10px;
+}
+.serial-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    gap: 8px;
+    min-height: 42px;
+    padding: 8px 20px;
+    border: 1px solid var(--linkg-color-border);
+    border-radius: var(--linkg-radius-medium);
+    background: var(--linkg-color-surface);
+    color: var(--linkg-color-text);
+    font-size: 14px;
+    cursor: pointer;
+}
+.serial-tab::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--linkg-color-text-muted);
+}
+.serial-tab.is-running::before { background: var(--linkg-color-success); }
+.serial-tab[aria-selected="true"] {
+    background: var(--linkg-color-primary);
+    border-color: var(--linkg-color-primary);
+    color: #fff;
+}
+.serial-tab-state { font-size: 12px; }
+.serial-tab-state::before { content: "（"; }
+.serial-tab-state::after { content: "）"; }
+.serial-heading { grid-column: 1; }
+.serial-rate-item strong { font-weight: var(--linkg-weight-normal); }
+.serial-port .serial-status { display: none; }

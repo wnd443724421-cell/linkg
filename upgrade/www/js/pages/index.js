@@ -460,7 +460,7 @@
 
         button.disabled = !headerConnected || state.busy;
         button.textContent = state.busy ?
-            (state.phase === "waiting" ? "正在重启…" : "处理中…") : "重启 LinkG";
+            (state.phase === "waiting" ? "正在重启…" : "处理中…") : "软件重启";
         button.title = state.message || "重启 LinkG 服务，不重启 Linux 系统";
 
         if (feedback == null) { return; }

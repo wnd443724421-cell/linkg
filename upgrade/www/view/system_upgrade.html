@@ -72,7 +72,7 @@
         <div class="upgrade-card-heading">
             <div>
                 <h3>上传升级包</h3>
-                <p>选择设备对应的 LinkG .tar.gz 升级包。上传完成后，需要再次确认才会开始安装。</p>
+                <p>选择设备对应的 LinkG .tar.gz 升级包。上传完成后，点击「开始升级」进行安装。</p>
             </div>
             <span class="upgrade-limit">最大 64 MiB</span>
         </div>
@@ -110,15 +110,9 @@
             上传成功只表示升级包已保存到设备，尚未开始安装。
         </p>
 
-        <div class="upgrade-confirm-panel" id="upgradeConfirmPanel" hidden>
-            <div class="upgrade-confirm-copy">
-                <label class="upgrade-confirm" for="upgradeConfirm">
-                    <input type="checkbox" id="upgradeConfirm" disabled>
-                    <span>我已确认开始安装。</span>
-                </label>
-                <p>安装期间请保持设备供电。候选版本提交后设备将自动重启，Web 连接会暂时中断。</p>
-            </div>
-            <button type="button" class="btn btn-primary" id="upgradeStart" disabled>确认并开始升级</button>
+        <div class="upgrade-start-panel" id="upgradeStartPanel" hidden>
+            <p>安装期间请保持设备供电。候选版本提交后设备将自动重启，Web 连接会暂时中断。</p>
+            <button type="button" class="btn btn-primary" id="upgradeStart" disabled>开始升级</button>
         </div>
     </section>
 

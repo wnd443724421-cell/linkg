@@ -103,7 +103,7 @@
             kind: ""
         });
 
-        if (!window.confirm("确定要重启" + label + "吗？\n业务与管理连接会暂时中断。"))
+        if (isSystem && !window.confirm("确定要重启" + label + "吗？\n业务与管理连接会暂时中断。"))
         {
             publishRestartState({
                 busy: false,

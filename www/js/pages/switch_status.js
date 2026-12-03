@@ -1,39 +1,18 @@
 (function () {
     "use strict";
 
-    /****************************** 常量 ******************************/
-
     const LINKG_SWITCH_STATUS_REFRESH_INTERVAL_MS = 1000;
-    const LINKG_SWITCH_STATUS_RECENT_AGE_MS = 2000;
-    const SWITCH_STATUS_BADGE_CLASSES = ["is-neutral", "is-online", "is-warning", "is-offline", "is-primary"];
-    const SWITCH_STATUS_VALUE_CLASSES = ["switch-status-path-online", "switch-status-path-offline", "switch-status-maintenance-active"];
-    const SWITCH_STATUS_PROBE_FIELDS = {
-        realtime: {
-            state: "switchStatusProbeRealtimeState",
-            rtt: "switchStatusProbeRealtimeRtt"
-        },
-        video: {
-            state: "switchStatusProbeVideoState",
-            rtt: "switchStatusProbeVideoRtt"
-        },
-        data: {
-            state: "switchStatusProbeDataState",
-            rtt: "switchStatusProbeDataRtt"
-        }
-    };
-
-    /****************************** 运行状态 ******************************/
+    const TRAFFIC_CLASSES = [
+        { key: "realtime", label: "实时业务", probeId: "ProbeRealtime" },
+        { key: "video", label: "视频业务", probeId: "ProbeVideo" },
+        { key: "data", label: "普通数据", probeId: "ProbeData" }
+    ];
 
     let refreshTimer = null;
     let activeRequestSession = null;
     let sessionSerial = 0;
     let mounted = false;
 
-    /****************************** DOM辅助 ******************************/
-
-    /**
-     * 设置指定元素文本。
-     */
     function setText(id, value)
     {
         const element = document.getElementById(id);
@@ -45,57 +24,16 @@
         }
     }
 
-    /**
-     * 设置带语义颜色的文本。
-     */
-    function setStateText(id, value, className)
-    {
-        const element = document.getElementById(id);
-
-        if (element == null)
-        {
-            return;
-        }
-
-        SWITCH_STATUS_VALUE_CLASSES.forEach(function (name) {
-            element.classList.remove(name);
-        });
-
-        if (className)
-        {
-            element.classList.add(className);
-        }
-
-        setText(id, value);
-    }
-
-    /**
-     * 设置状态徽标。
-     */
-    function setBadge(id, text, state)
-    {
-        const element = document.getElementById(id);
-
-        if (element == null)
-        {
-            return;
-        }
-
-        SWITCH_STATUS_BADGE_CLASSES.forEach(function (name) {
-            element.classList.remove(name);
-        });
-
-        element.classList.add(state || "is-neutral");
-        element.textContent = String(text);
-    }
-
-    /**
-     * 显示当前设备角色对应的页面分区。
-     */
     function showRoleSection(role)
     {
+        const summary = document.getElementById("switchStatusSummary");
         const staSection = document.getElementById("switchStatusStaSection");
         const apSection = document.getElementById("switchStatusApSection");
+
+        if (summary != null)
+        {
+            summary.hidden = role !== "sta" && role !== "ap";
+        }
 
         if (staSection != null)
         {
@@ -108,9 +46,14 @@
         }
     }
 
-    /**
-     * 设置页面刷新状态。
-     */
+    function setPeerSummary(text)
+    {
+        const peer = document.getElementById("switchStatusPeerSummary");
+
+        setText("switchStatusPeerSummary", text);
+        peer.hidden = text === "";
+    }
+
     function setRefreshState(text, state, busy)
     {
         const indicator = document.getElementById("switchStatusRefreshIndicator");
@@ -134,275 +77,9 @@
         }
     }
 
-    /**
-     * 向表格行追加纯文本单元格。
-     */
-    function appendTableCell(row, text, className)
-    {
-        const cell = document.createElement("td");
-
-        cell.textContent = String(text);
-
-        if (className)
-        {
-            cell.className = className;
-        }
-
-        row.appendChild(cell);
-
-        return cell;
-    }
-
-    /****************************** 格式化辅助 ******************************/
-
-    /**
-     * 判断数值是否为有效非负数。
-     */
     function isNonNegativeNumber(value)
     {
         return Number.isFinite(value) && value >= 0;
-    }
-
-    /**
-     * 格式化设备角色。
-     */
-    function formatRole(role)
-    {
-        if (role === "ap")
-        {
-            return "AP";
-        }
-
-        if (role === "sta")
-        {
-            return "STA";
-        }
-
-        return "--";
-    }
-
-    /**
-     * 格式化接入类型。
-     */
-    function formatAccess(access)
-    {
-        if (access === "wifi")
-        {
-            return "Wi-Fi";
-        }
-
-        if (access === "cellular")
-        {
-            return "5G";
-        }
-
-        if (access === "none")
-        {
-            return "无";
-        }
-
-        return "未知";
-    }
-
-    /**
-     * 格式化发送模式。
-     */
-    function formatPlanMode(mode)
-    {
-        if (mode === "none")
-        {
-            return "无可用链路";
-        }
-
-        if (mode === "single")
-        {
-            return "单链路";
-        }
-
-        if (mode === "redundant")
-        {
-            return "双链路冗余";
-        }
-
-        return "未知";
-    }
-
-    /**
-     * 格式化发送计划中的单个链路。
-     */
-    function formatPlanLink(link, includeId)
-    {
-        let text;
-
-        if (link == null || link.configured !== true)
-        {
-            return "无";
-        }
-
-        text = formatAccess(link.access);
-
-        if (includeId && Number.isInteger(link.link_id))
-        {
-            text += "（Link " + link.link_id + "）";
-        }
-
-        return text;
-    }
-
-    /**
-     * 格式化完整发送计划。
-     */
-    function formatClassPlan(plan)
-    {
-        if (plan == null || plan.valid !== true)
-        {
-            return "--";
-        }
-
-        if (plan.mode === "none")
-        {
-            return "无可用链路";
-        }
-
-        if (plan.mode === "single")
-        {
-            return "单链路 · " + formatPlanLink(plan.primary, false);
-        }
-
-        if (plan.mode === "redundant")
-        {
-            return "双链路 · " + formatPlanLink(plan.primary, false) + " + " + formatPlanLink(plan.secondary, false);
-        }
-
-        return "未知计划";
-    }
-
-    /**
-     * 按稳定业务顺序格式化完整Peer计划，使用文本绑定展示。
-     */
-    function formatPlanClasses(plan, formatter)
-    {
-        if (plan == null || plan.valid !== true || plan.classes == null)
-        {
-            return "--";
-        }
-
-        return [["realtime", "实时"], ["video", "视频"], ["data", "数据"]]
-            .map(function (entry)
-            {
-                const current = plan.classes[entry[0]];
-                return entry[1] + "：" + (current != null ? formatter(current) : "--");
-            })
-            .join("；");
-    }
-
-    /**
-     * 格式化完整Peer三类业务发送计划。
-     */
-    function formatPlan(plan)
-    {
-        return formatPlanClasses(plan, formatClassPlan);
-    }
-
-    /**
-     * 合并一致的业务计划，运行概况只显示紧凑摘要。
-     */
-    function formatPlanSummary(plan)
-    {
-        if (plan == null || plan.valid !== true || plan.classes == null)
-        {
-            return "--";
-        }
-
-        const classes = [plan.classes.realtime, plan.classes.video, plan.classes.data];
-        if (classes.some(function (current) { return current == null || current.valid !== true; }))
-        {
-            return "--";
-        }
-
-        const signature = function (current) {
-            return [current.mode, current.primary && current.primary.link_id, current.secondary && current.secondary.link_id].join(":");
-        };
-
-        return classes.every(function (current) { return signature(current) === signature(classes[0]); }) ? "全部 · " + formatClassPlan(classes[0]) : "按业务配置";
-    }
-
-    /**
-     * 判断完整Peer计划是否至少存在一类可发送业务。
-     */
-    function hasActivePlan(plan)
-    {
-        return plan != null && plan.valid === true && plan.classes != null &&
-            ["realtime", "video", "data"].some(function (key)
-            {
-                return plan.classes[key] != null && plan.classes[key].mode !== "none";
-            });
-    }
-
-    /**
-     * 格式化状态距今时间。
-     */
-    function formatAge(ageMs)
-    {
-        if (!isNonNegativeNumber(ageMs))
-        {
-            return "--";
-        }
-
-        if (ageMs < LINKG_SWITCH_STATUS_RECENT_AGE_MS)
-        {
-            return "刚刚";
-        }
-
-        if (ageMs < 60000)
-        {
-            return Math.floor(ageMs / 1000) + " 秒前";
-        }
-
-        if (ageMs < 3600000)
-        {
-            return Math.floor(ageMs / 60000) + " 分钟前";
-        }
-
-        if (ageMs < 86400000)
-        {
-            return Math.floor(ageMs / 3600000) + " 小时前";
-        }
-
-        return Math.floor(ageMs / 86400000) + " 天前";
-    }
-
-    /**
-     * 格式化持续时间。
-     */
-    function formatDuration(durationMs)
-    {
-        if (!isNonNegativeNumber(durationMs))
-        {
-            return "--";
-        }
-
-        if (durationMs < 1000)
-        {
-            return Math.floor(durationMs) + " ms";
-        }
-
-        if (durationMs < 60000)
-        {
-            return (durationMs / 1000).toFixed(durationMs < 10000 ? 1 : 0) + " 秒";
-        }
-
-        if (durationMs < 3600000)
-        {
-            return Math.floor(durationMs / 60000) + " 分 " + Math.floor((durationMs % 60000) / 1000) + " 秒";
-        }
-
-        if (durationMs < 86400000)
-        {
-            return Math.floor(durationMs / 3600000) + " 小时 " + Math.floor((durationMs % 3600000) / 60000) + " 分";
-        }
-
-        return Math.floor(durationMs / 86400000) + " 天 " + Math.floor((durationMs % 86400000) / 3600000) + " 小时";
     }
 
     /**
@@ -431,24 +108,6 @@
         }
 
         return Math.floor(bitsPerSecond) + " bit/s";
-    }
-
-    /**
-     * 格式化PHY速率。
-     */
-    function formatPhyRate(kilobitsPerSecond)
-    {
-        if (!isNonNegativeNumber(kilobitsPerSecond))
-        {
-            return "--";
-        }
-
-        if (kilobitsPerSecond >= 1000)
-        {
-            return (kilobitsPerSecond / 1000).toFixed(1) + " Mbit/s";
-        }
-
-        return Math.floor(kilobitsPerSecond) + " Kbit/s";
     }
 
     /**
@@ -497,428 +156,281 @@
             String(date.getSeconds()).padStart(2, "0") + " 更新";
     }
 
-    /****************************** Maintenance渲染 ******************************/
-
     /**
-     * 渲染一组Maintenance状态。
+     * 按接入方式汇总当前发送计划。单链路的备用路径不承载业务。
      */
-    function renderMaintenance(prefix, maintenance)
+    function summarizePlan(plan)
     {
-        if (maintenance == null || typeof maintenance.active !== "boolean")
+        const services = { wifi: [], cellular: [] };
+        let complete = true;
+
+        for (const traffic of TRAFFIC_CLASSES)
         {
-            setBadge(prefix + "Badge", "--", "is-neutral");
-            setText(prefix + "State", "--");
-            setText(prefix + "Access", "--");
-            setText(prefix + "Id", "--");
-            setText(prefix + "Duration", "--");
-            return;
-        }
+            const current = plan != null && plan.valid === true && plan.classes != null ? plan.classes[traffic.key] : null;
 
-        if (!maintenance.active)
-        {
-            setBadge(prefix + "Badge", "未维护", "is-online");
-            setText(prefix + "State", "正常");
-            setText(prefix + "Access", "--");
-            setText(prefix + "Id", "--");
-            setText(prefix + "Duration", "--");
-            return;
-        }
-
-        setBadge(prefix + "Badge", "维护中", "is-warning");
-        setText(prefix + "State", "已启动");
-        setText(prefix + "Access", formatAccess(maintenance.access));
-        setText(prefix + "Id", Number.isInteger(maintenance.message_id) ? "#" + maintenance.message_id : "--");
-        setText(prefix + "Duration", formatDuration(maintenance.elapsed_ms));
-    }
-
-    /****************************** STA渲染 ******************************/
-
-    /**
-     * 渲染STA发送计划和观测概况。
-     */
-    function renderStaPlan(sta)
-    {
-        const peerPresent = sta.peer_present === true;
-        const observationValid = peerPresent && sta.observation_valid === true;
-        const plan = sta.plan;
-
-        if (!peerPresent)
-        {
-            setBadge("switchStatusStaObservationBadge", "未连接", "is-offline");
-        }
-        else if (!observationValid)
-        {
-            setBadge("switchStatusStaObservationBadge", "等待观测", "is-warning");
-        }
-        else
-        {
-            setBadge("switchStatusStaObservationBadge", "观测有效", "is-online");
-        }
-
-        setText("switchStatusStaPeerNode", peerPresent && Number.isInteger(sta.peer_node_id) ? "节点 " + sta.peer_node_id : "未连接");
-        setText("switchStatusStaObservationAge", observationValid ? formatAge(sta.observation_age_ms) : "--");
-        const sync = sta.plan_sync;
-        const syncLabels = {local: "本地计划，未确认", syncing: "正在同步", confirmed: "AP 已确认", rejected: "最近事务被拒绝", uncertain: "远端结果未确认"};
-        const state = peerPresent && sync != null ? sync.state : null;
-
-        setStateText("switchStatusStaPlanSyncState", syncLabels[state] || "--", state === "confirmed" ? "switch-status-path-online" : "");
-        setText("switchStatusStaPlanSyncRecovery",
-            state == null ? "--" :
-            state === "confirmed" ? "最近事务确认成功" :
-            state === "syncing" ? "等待 AP 应答" :
-            state === "uncertain" ? "结果未知，可能重试" :
-            state === "rejected" ? "最近事务被拒绝，可能重试" :
-            "当前仅维护本地计划");
-
-        const recoveryElement = document.getElementById("switchStatusStaPlanSyncRecovery");
-        if (recoveryElement != null)
-        {
-            recoveryElement.title = state === "uncertain" ?
-                "超时不代表 AP 未应用计划；当前接口不公开恢复重试次数。" :
-                state === "rejected" ?
-                "最近事务被 AP 拒绝；当前接口不公开恢复重试次数。" : "";
-        }
-        [["realtime", "Realtime"], ["video", "Video"], ["data", "Data"]].forEach(function (entry) {
-            const current = plan != null && plan.valid === true && plan.classes != null ? plan.classes[entry[0]] : null;
-            const valid = current != null && current.valid === true;
-            const prefix = "switchStatusSta" + entry[1];
-
-            setText(prefix + "Mode", valid ? formatPlanMode(current.mode) : "--");
-            setText(prefix + "Primary", valid ? formatPlanLink(current.primary, true) : "--");
-            setText(prefix + "Secondary", valid ? formatPlanLink(current.secondary, true) : "--");
-        });
-    }
-
-    /**
-     * 渲染STA链路可用状态。
-     */
-    function renderStaLinks(sta)
-    {
-        const wifi = sta.wifi;
-        const cellular = sta.cellular;
-        const wifiValid = sta.observation_valid === true && wifi != null;
-        const cellularValid = cellular != null && cellular.status_valid === true;
-
-        if (!wifiValid)
-        {
-            setBadge("switchStatusStaWifiBadge", "未知", "is-neutral");
-            setText("switchStatusStaWifiAvailability", "--");
-            setText("switchStatusStaWifiAge", "尚无有效观测");
-        }
-        else
-        {
-            setBadge("switchStatusStaWifiBadge", wifi.available === true ? "可用" : "不可用", wifi.available === true ? "is-online" : "is-offline");
-            setText("switchStatusStaWifiAvailability", wifi.available === true ? "Path 可用" : "Path 不可用");
-            setText("switchStatusStaWifiAge", wifi.radio_valid === true ? "状态更新：" + formatAge(wifi.status_age_ms) : "状态尚未形成");
-        }
-
-        if (!cellularValid)
-        {
-            setBadge("switchStatusStaCellularBadge", "未知", "is-neutral");
-            setText("switchStatusStaCellularAvailability", "--");
-            setText("switchStatusStaCellularAge", "尚无有效状态");
-        }
-        else
-        {
-            setBadge("switchStatusStaCellularBadge", cellular.available === true ? "可用" : "不可用", cellular.available === true ? "is-online" : "is-offline");
-            setText("switchStatusStaCellularAvailability", cellular.available === true ? "Path 可用" : "Path 不可用");
-            setText("switchStatusStaCellularAge", "状态更新：" + formatAge(cellular.age_ms));
-        }
-    }
-
-    /**
-     * 渲染STA Wi-Fi无线状态。
-     */
-    function renderStaWifiRadio(wifi)
-    {
-        const radioValid = wifi != null && wifi.radio_valid === true;
-        const statisticsValid = radioValid && wifi.statistics_valid === true;
-        const narrowMode = radioValid && wifi.work_mode === "narrow";
-
-        setText("switchStatusStaWifiStatisticsAge", statisticsValid ? "统计更新：" + formatAge(wifi.statistics_age_ms) : "统计尚未形成");
-        setText("switchStatusStaWifiConnected", radioValid ? (wifi.connected === true ? "已关联" : "未关联") : "--");
-        setText("switchStatusStaWifiRssi", statisticsValid && Number.isFinite(wifi.rssi_dbm) ? wifi.rssi_dbm + " dBm" : "--");
-        setText("switchStatusStaWifiNoise", radioValid && wifi.noise_valid === true && Number.isFinite(wifi.noise_dbm) ? wifi.noise_dbm + " dBm" : "--");
-        setText("switchStatusStaWifiInactive", statisticsValid ? formatDuration(wifi.inactive_ms) : "--");
-        setText("switchStatusStaWifiTxPhy", statisticsValid ? formatPhyRate(wifi.tx_phy_kbps) : "--");
-        setText("switchStatusStaWifiRxPhy", statisticsValid ? formatPhyRate(wifi.rx_phy_kbps) : "--");
-        setText("switchStatusStaWifiWorkMode", radioValid ? (wifi.work_mode === "wide" ? "宽带" : (narrowMode ? "窄带" : "未知")) : "--");
-        setText("switchStatusStaWifiBandwidth", radioValid && isNonNegativeNumber(wifi.bandwidth_mhz) && wifi.bandwidth_mhz > 0 ? wifi.bandwidth_mhz + " MHz" : "--");
-        setText("switchStatusStaWifiNarrowMode", narrowMode ? (wifi.narrow_mode === "adaptive" ? "自适应" : (wifi.narrow_mode === "fixed" ? "固定档位" : "未知")) : (radioValid ? "不适用" : "--"));
-        setText("switchStatusStaWifiRateLevel", narrowMode && wifi.rate_level_valid === true && Number.isInteger(wifi.rate_level) ? "档位 " + wifi.rate_level : (radioValid && !narrowMode ? "不适用" : "--"));
-        setText("switchStatusStaWifiTemperature", radioValid && wifi.temperature_valid === true && Number.isFinite(wifi.temperature_c) ? wifi.temperature_c + " ℃" : "--");
-    }
-
-    /**
-     * 渲染STA业务流量。
-     */
-    function renderStaTraffic(traffic)
-    {
-        const valid = traffic != null && traffic.valid === true;
-
-        setText("switchStatusStaTrafficTxRate", valid ? formatBitRate(traffic.tx_bps) : "--");
-        setText("switchStatusStaTrafficRxRate", valid ? formatBitRate(traffic.rx_bps) : "--");
-        setText("switchStatusStaTrafficTxPps", valid && isNonNegativeNumber(traffic.tx_pps) ? Math.floor(traffic.tx_pps) + " packet/s" : "--");
-        setText("switchStatusStaTrafficRxPps", valid && isNonNegativeNumber(traffic.rx_pps) ? Math.floor(traffic.rx_pps) + " packet/s" : "--");
-    }
-
-    /**
-     * 渲染STA单向丢包状态。
-     */
-    function renderStaLoss(prefix, loss)
-    {
-        const valid = loss != null && loss.valid === true;
-
-        setText(prefix + "Loss", valid ? formatLoss(loss.loss_permille) : "--");
-        setText(prefix + "Samples", valid && Number.isInteger(loss.sample_packets) ? loss.sample_packets + " 包" : "--");
-    }
-
-    /**
-     * 清空全部Probe显示。
-     */
-    function clearStaProbes()
-    {
-        Object.keys(SWITCH_STATUS_PROBE_FIELDS).forEach(function (key) {
-            const fields = SWITCH_STATUS_PROBE_FIELDS[key];
-
-            setStateText(fields.state, "--", "");
-            setText(fields.rtt, "--");
-        });
-    }
-
-    /**
-     * 渲染STA业务Probe状态。
-     */
-    function renderStaProbes(probes)
-    {
-        clearStaProbes();
-
-        if (!Array.isArray(probes))
-        {
-            return;
-        }
-
-        probes.forEach(function (probe) {
-            const fields = probe == null ? null : SWITCH_STATUS_PROBE_FIELDS[probe.class];
-
-            if (fields == null || probe.valid !== true)
+            if (current == null || current.valid !== true)
             {
-                return;
+                complete = false;
+                continue;
             }
 
-            setStateText(fields.state, probe.reachable === true ? "可达" : "不可达", probe.reachable === true ? "switch-status-path-online" : "switch-status-path-offline");
-            setText(fields.rtt, probe.reachable === true ? formatRtt(probe.rtt_us) : "--");
-        });
+            if (current.mode === "none")
+            {
+                continue;
+            }
+
+            const primary = current.primary;
+            const secondary = current.secondary;
+            if (primary == null || primary.configured !== true ||
+                (primary.access !== "wifi" && primary.access !== "cellular") ||
+                (current.mode !== "single" && current.mode !== "redundant"))
+            {
+                complete = false;
+                continue;
+            }
+
+            const redundant = current.mode === "redundant" &&
+                secondary != null && secondary.configured === true &&
+                secondary.link_id !== primary.link_id &&
+                (secondary.access === "wifi" || secondary.access === "cellular");
+
+            const service = { label: traffic.label, redundant: redundant };
+            services[primary.access].push(service);
+
+            if (redundant && secondary.access !== primary.access)
+            {
+                services[secondary.access].push(service);
+            }
+        }
+
+        return { services: services, complete: complete };
     }
 
-    /**
-     * 渲染完整STA角色状态。
-     */
+    function renderServices(container, plan, access)
+    {
+        const fragment = document.createDocumentFragment();
+        const services = plan.services[access];
+
+        if (services.length === 0)
+        {
+            const empty = document.createElement("span");
+            empty.className = "switch-status-service-empty";
+            empty.textContent = plan.complete ? "暂无承载业务" : "暂无业务分配";
+            fragment.appendChild(empty);
+        }
+
+        for (const service of services)
+        {
+            const tag = document.createElement("span");
+            tag.className = "switch-status-service";
+            tag.textContent = service.label;
+
+            if (service.redundant)
+            {
+                tag.classList.add("is-redundant");
+                tag.textContent += " · 冗余";
+            }
+
+            fragment.appendChild(tag);
+        }
+
+        container.replaceChildren(fragment);
+    }
+
+    function renderLinkBadge(badge, valid, available)
+    {
+        badge.textContent = valid ? (available ? "可用" : "不可用") : "待观测";
+        badge.classList.toggle("is-online", valid && available);
+        badge.classList.toggle("is-offline", valid && !available);
+    }
+
+    function renderLoss(element, loss)
+    {
+        const valid = loss != null && loss.valid === true && isNonNegativeNumber(loss.loss_permille);
+        element.textContent = valid ? formatLoss(loss.loss_permille) : "0.0%";
+        element.title = valid && Number.isInteger(loss.sample_packets) ?
+            "约 250 ms 统计窗口 · " + loss.sample_packets + " 包" : "";
+
+        return valid;
+    }
+
+    function renderLinkProbes(prefix, probes)
+    {
+        const results = new Map();
+        let hasResult = false;
+
+        if (Array.isArray(probes))
+        {
+            for (const probe of probes)
+            {
+                if (probe != null && probe.valid === true)
+                {
+                    results.set(probe.class, probe);
+                }
+            }
+        }
+
+        for (const traffic of TRAFFIC_CLASSES)
+        {
+            const probe = results.get(traffic.key);
+            const reachable = probe != null && probe.reachable === true;
+            const state = document.getElementById(prefix + traffic.probeId + "State");
+
+            hasResult = hasResult || probe != null;
+            state.textContent = probe == null ? "--" : (reachable ? "可达" : "不可达");
+            state.classList.toggle("switch-status-path-online", reachable);
+            state.classList.toggle("switch-status-path-offline", probe != null && !reachable);
+            setText(prefix + traffic.probeId + "Rtt", reachable ? formatRtt(probe.rtt_us) : "--");
+        }
+
+        return hasResult;
+    }
+
+    function renderLinkDetails(prefix, link, signal)
+    {
+        const signalValid = Number.isFinite(signal);
+        const traffic = link.traffic;
+        const trafficValid = traffic != null && traffic.valid === true &&
+            (isNonNegativeNumber(traffic.tx_bps) || isNonNegativeNumber(traffic.rx_bps));
+
+        setText(prefix + "Signal", signalValid ? signal + " dBm" : "--");
+        setText(prefix + "TrafficTxRate", trafficValid ? formatBitRate(traffic.tx_bps) : "--");
+        setText(prefix + "TrafficRxRate", trafficValid ? formatBitRate(traffic.rx_bps) : "--");
+        const uplinkValid = renderLoss(document.getElementById(prefix + "UplinkLoss"), link.uplink_loss);
+        const downlinkValid = renderLoss(document.getElementById(prefix + "DownlinkLoss"), link.downlink_loss);
+        const hasMetrics = signalValid || trafficValid || uplinkValid || downlinkValid;
+        const hasProbes = renderLinkProbes(prefix, link.probes);
+
+        document.getElementById(prefix + "Metrics").hidden = !hasMetrics;
+        document.getElementById(prefix + "Probes").hidden = !hasProbes;
+        document.getElementById(prefix + "Details").hidden = !hasMetrics && !hasProbes;
+    }
+
     function renderSta(sta)
     {
         if (sta == null || typeof sta.peer_present !== "boolean" || sta.wifi == null || sta.cellular == null)
         {
-            throw new Error("STA切换状态数据无效");
+            throw new Error("STA 切换状态数据无效");
         }
 
-        renderStaPlan(sta);
-        renderStaLinks(sta);
-        renderStaWifiRadio(sta.wifi);
-        renderStaTraffic(sta.wifi.traffic);
-        renderStaLoss("switchStatusStaUplink", sta.wifi.uplink_loss);
-        renderStaLoss("switchStatusStaDownlink", sta.wifi.downlink_loss);
-        renderStaProbes(sta.wifi.probes);
-        renderMaintenance("switchStatusRemoteMaintenance", sta.remote_maintenance);
-    }
+        const wifi = sta.wifi;
+        const cellular = sta.cellular;
+        const plan = summarizePlan(sta.peer_present ? sta.plan : null);
+        const wifiValid = sta.observation_valid === true;
+        const cellularValid = cellular.status_valid === true;
+        const wifiAvailable = wifi.available === true;
+        const cellularAvailable = cellular.available === true;
+        const rssi = wifi.radio_valid === true && wifi.statistics_valid === true ? wifi.rssi_dbm : null;
+        let overall = "等待连接 AP";
 
-    /****************************** AP渲染 ******************************/
-
-    /**
-     * 格式化AP对端Maintenance状态。
-     */
-    function formatPeerMaintenance(maintenance)
-    {
-        if (maintenance == null || typeof maintenance.active !== "boolean")
+        if (sta.peer_present)
         {
-            return "--";
-        }
-
-        if (!maintenance.active)
-        {
-            return "未维护";
-        }
-
-        return formatAccess(maintenance.access) + " · #" + maintenance.message_id;
-    }
-
-    /**
-     * 渲染AP直连STA表格。
-     */
-    function renderApPeers(ap)
-    {
-        const body = document.getElementById("switchStatusApPeersBody");
-        const peers = ap.peers;
-        const fragment = document.createDocumentFragment();
-
-        if (body == null)
-        {
-            return;
-        }
-
-        if (!Array.isArray(peers))
-        {
-            throw new Error("AP对端状态数据无效");
-        }
-
-        setText("switchStatusApPeerCount", peers.length + " 个直连 STA");
-
-        if (peers.length === 0)
-        {
-            const row = document.createElement("tr");
-            const cell = appendTableCell(row, "暂无直连 STA", "switch-status-table-empty");
-
-            cell.colSpan = 7;
-            body.replaceChildren(row);
-            return;
-        }
-
-        peers.forEach(function (peer) {
-            const row = document.createElement("tr");
-            const pathValid = peer.path_status_valid === true;
-            const wifiAvailable = pathValid && peer.wifi_path_available === true;
-            const cellularAvailable = pathValid && peer.cellular_path_available === true;
-            const loss = peer.wifi_uplink_loss;
-            const maintenance = peer.remote_maintenance;
-            let maintenanceCell;
-
-            appendTableCell(row, Number.isInteger(peer.node_id) ? peer.node_id : "--", "");
-            const planCell = appendTableCell(row, "", "switch-status-peer-plans");
-            [["realtime", "实时"], ["video", "视频"], ["data", "数据"]].forEach(function (entry) {
-                const current = peer.plan != null && peer.plan.valid === true && peer.plan.classes != null ? peer.plan.classes[entry[0]] : null;
-                const line = document.createElement("div");
-                const backup = current != null && current.valid === true && current.mode === "single" ? "（备 " + formatPlanLink(current.secondary, false) + "）" : "";
-
-                line.textContent = entry[1] + "：" + formatClassPlan(current) + backup;
-                line.title = current != null && current.valid === true ? "主链路：" + formatPlanLink(current.primary, true) + "；备用 / 冗余链路：" + formatPlanLink(current.secondary, true) : "--";
-                planCell.appendChild(line);
-            });
-            appendTableCell(row, pathValid ? (wifiAvailable ? "可用" : "不可用") : "--", pathValid ? (wifiAvailable ? "switch-status-path-online" : "switch-status-path-offline") : "");
-            appendTableCell(row, pathValid ? (cellularAvailable ? "可用" : "不可用") : "--", pathValid ? (cellularAvailable ? "switch-status-path-online" : "switch-status-path-offline") : "");
-            appendTableCell(row, loss != null && loss.valid === true ? formatLoss(loss.loss_permille) + " · " + loss.sample_packets + " 包" : "--", "");
-
-            maintenanceCell = appendTableCell(row, formatPeerMaintenance(maintenance), maintenance != null && maintenance.active === true ? "switch-status-maintenance-active" : "");
-
-            if (maintenance != null && maintenance.active === true)
+            if (!wifiValid)
             {
-                maintenanceCell.title = "已持续 " + formatDuration(maintenance.elapsed_ms);
+                overall = "等待链路观测";
             }
+            else if (!wifiAvailable && !(cellularValid && cellularAvailable))
+            {
+                overall = "无可用链路";
+            }
+            else if (plan.services.wifi.length === 0 && plan.services.cellular.length === 0)
+            {
+                overall = "等待业务分配";
+            }
+            else
+            {
+                overall = "已连接";
+            }
+        }
 
-            appendTableCell(row, pathValid ? formatAge(peer.path_age_ms) : "--", "");
-            fragment.appendChild(row);
-        });
+        setText("switchStatusOverall", overall);
+        setPeerSummary(sta.peer_present && Number.isInteger(sta.peer_node_id) ? "AP 节点 " + sta.peer_node_id : "");
 
-        body.replaceChildren(fragment);
+        renderLinkBadge(document.getElementById("switchStatusStaWifiBadge"), wifiValid, wifiAvailable);
+        renderLinkBadge(document.getElementById("switchStatusStaCellularBadge"), cellularValid, cellularAvailable);
+        renderServices(document.getElementById("switchStatusStaWifiServices"), plan, "wifi");
+        renderServices(document.getElementById("switchStatusStaCellularServices"), plan, "cellular");
+        renderLinkDetails("switchStatusWifi", wifi, rssi);
+        renderLinkDetails("switchStatusCellular", cellular, cellular.rsrp_dbm);
     }
 
-    /**
-     * 渲染完整AP角色状态。
-     */
+    function appendPeerLink(row, plan, access, valid, available)
+    {
+        const cell = row.insertCell();
+        const badge = document.createElement("span");
+        const services = document.createElement("div");
+
+        badge.className = "switch-status-badge";
+        services.className = "switch-status-services";
+        renderLinkBadge(badge, valid, available);
+        renderServices(services, plan, access);
+        cell.append(badge, services);
+
+        return cell;
+    }
+
     function renderAp(ap)
     {
         if (ap == null || !Number.isInteger(ap.peer_count) || !Array.isArray(ap.peers))
         {
-            throw new Error("AP切换状态数据无效");
+            throw new Error("AP 切换状态数据无效");
         }
 
-        renderApPeers(ap);
+        const body = document.getElementById("switchStatusApPeersBody");
+        const fragment = document.createDocumentFragment();
+
+        setText("switchStatusOverall", ap.peer_count > 0 ? "已连接" : "等待 STA 接入");
+        setPeerSummary(ap.peer_count > 0 ? ap.peer_count + " 个 STA" : "");
+
+        if (ap.peers.length === 0)
+        {
+            const row = document.createElement("tr");
+            const cell = row.insertCell();
+
+            cell.colSpan = 3;
+            cell.className = "switch-status-table-empty";
+            cell.textContent = "暂无直连 STA";
+            fragment.appendChild(row);
+        }
+
+        for (const peer of ap.peers)
+        {
+            const row = document.createElement("tr");
+            const node = document.createElement("th");
+            const plan = summarizePlan(peer.plan);
+            const valid = peer.path_status_valid === true;
+            const loss = peer.wifi_uplink_loss;
+
+            node.scope = "row";
+            node.textContent = Number.isInteger(peer.node_id) ? peer.node_id : "--";
+            row.appendChild(node);
+
+            const wifi = appendPeerLink(row, plan, "wifi", valid, peer.wifi_path_available === true);
+            appendPeerLink(row, plan, "cellular", valid, peer.cellular_path_available === true);
+
+            if (loss != null && loss.valid === true)
+            {
+                const metric = document.createElement("div");
+                const value = document.createElement("span");
+
+                metric.className = "switch-status-peer-loss";
+                metric.append("上行丢包率 ", value);
+                renderLoss(value, loss);
+                wifi.appendChild(metric);
+            }
+
+            fragment.appendChild(row);
+        }
+
+        body.replaceChildren(fragment);
     }
 
-    /****************************** 公共状态渲染 ******************************/
-
-    /**
-     * 渲染公共运行概况。
-     */
-    function renderSummary(data)
-    {
-        const localMaintenance = data.local_maintenance;
-        let overall;
-        let peerSummary;
-        let planSummary;
-
-        if (data.role === "sta")
-        {
-            const sta = data.sta;
-
-            peerSummary = sta.peer_present === true && Number.isInteger(sta.peer_node_id) ? "AP 节点 " + sta.peer_node_id : "未连接 AP";
-            planSummary = formatPlanSummary(sta.plan);
-
-            if (localMaintenance.active === true)
-            {
-                overall = "本机维护中";
-            }
-            else if (sta.remote_maintenance != null && sta.remote_maintenance.active === true)
-            {
-                overall = "对端维护中";
-            }
-            else if (sta.peer_present !== true)
-            {
-                overall = "等待直连 AP";
-            }
-            else if (sta.observation_valid !== true)
-            {
-                overall = "等待链路观测";
-            }
-            else if (!hasActivePlan(sta.plan))
-            {
-                overall = "无可用链路";
-            }
-            else if (sta.plan_sync != null && sta.plan_sync.state !== "confirmed")
-            {
-                overall = sta.plan_sync.state === "rejected" ? "计划被 AP 拒绝" : sta.plan_sync.state === "uncertain" ? "计划结果未确认" : sta.plan_sync.state === "syncing" ? "计划同步中" : "本地计划运行中";
-            }
-            else
-            {
-                overall = "运行正常";
-            }
-        }
-        else
-        {
-            const ap = data.ap;
-
-            peerSummary = ap.peer_count + " 个 STA";
-            planSummary = ap.peer_count > 0 ? (ap.peer_count === 1 ? formatPlanSummary(ap.peers[0].plan) : ap.peer_count + " 个对端 · 按业务配置") : "--";
-            overall = localMaintenance.active === true ? "本机维护中" : (ap.peer_count > 0 ? "运行正常" : "等待 STA 接入");
-        }
-
-        setText("switchStatusRole", formatRole(data.role));
-        setText("switchStatusOverall", overall);
-        setText("switchStatusPeerSummary", peerSummary);
-        setText("switchStatusPlanSummary", planSummary);
-    }
-
-    /**
-     * 渲染完整Switch状态响应。
-     */
     function renderStatus(data)
     {
-        if (data == null || (data.role !== "sta" && data.role !== "ap") || data.local_maintenance == null)
+        if (data == null || (data.role !== "sta" && data.role !== "ap"))
         {
             throw new Error("切换状态响应数据无效");
         }
-
-        if (data.role === "sta" && data.sta == null)
-        {
-            throw new Error("切换状态缺少STA数据");
-        }
-
-        if (data.role === "ap" && data.ap == null)
-        {
-            throw new Error("切换状态缺少AP数据");
-        }
-
-        showRoleSection(data.role);
-        renderSummary(data);
-        renderMaintenance("switchStatusLocalMaintenance", data.local_maintenance);
 
         if (data.role === "sta")
         {
@@ -928,6 +440,9 @@
         {
             renderAp(data.ap);
         }
+
+        setText("switchStatusRole", data.role === "sta" ? "STA" : "AP");
+        showRoleSection(data.role);
     }
 
     /****************************** 页面刷新 ******************************/

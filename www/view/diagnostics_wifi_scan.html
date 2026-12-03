@@ -7,9 +7,9 @@
         <div class="page-card-header"><h2 class="page-card-title">扫描控制</h2><span class="scan-hint">5 个信道 · 20 轮采样</span></div>
         <div class="page-card-body">
             <p class="scan-notice">扫描会暂时中断本机 Wi-Fi 通信，完成或取消后自动恢复原配置。通过 Wi-Fi 组网地址访问时，页面可能暂时断开，请等待自动重连。</p>
-            <div class="scan-actions">
-                <label class="scan-confirm"><input id="scanConfirm" type="checkbox"> 我已确认可以暂时中断 Wi-Fi 通信</label>
-                <div class="scan-buttons"><button id="scanStart" class="scan-button primary" type="button" disabled>开始扫描</button><button id="scanStop" class="scan-button" type="button" disabled>取消扫描</button></div>
+            <div class="scan-buttons">
+                <button id="scanStart" class="scan-button primary" type="button" disabled>开始扫描</button>
+                <button id="scanStop" class="scan-button" type="button" disabled>取消扫描</button>
             </div>
             <div class="scan-progress-row"><strong id="scanState">正在获取状态</strong><span id="scanRounds" class="scan-hint">0 / 20 轮</span></div>
             <progress id="scanProgress" value="0" max="20" aria-label="扫描进度"></progress>

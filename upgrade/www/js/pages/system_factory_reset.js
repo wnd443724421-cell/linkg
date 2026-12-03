@@ -26,8 +26,7 @@
     function controls()
     {
         if (!root) { return; }
-        field("Confirm").disabled = busy || !connected;
-        field("Start").disabled   = busy || !connected || !field("Confirm").checked;
+        field("Start").disabled  = busy || !connected;
         field("Reload").disabled  = busy;
     }
 
@@ -108,12 +107,7 @@
 
     async function restore()
     {
-        if (busy || !connected || !instance || !field("Confirm").checked) { return; }
-
-        if (!window.confirm("确认恢复出厂设置？\n\n全部用户配置将被出厂默认值覆盖，随后设备会整机重启。此操作不可撤销。"))
-        {
-            return;
-        }
+        if (busy || !connected || !instance) { return; }
 
         const serial = generation;
         const oldInstance = instance;
@@ -144,7 +138,6 @@
         }
 
         if (!valid(serial)) { return; }
-        field("Confirm").checked = false;
         status("请求已提交，等待设备重启。若管理地址改变，请按出厂配置重新连接。", "warning");
         monitor(serial, oldInstance);
     }
@@ -156,8 +149,6 @@
             if (!root) { return; }
             generation++;
             instance = null; busy = false; connected = false;
-            field("Confirm").checked = false;
-            field("Confirm").addEventListener("change", controls);
             field("Start").addEventListener("click", restore);
             field("Reload").addEventListener("click", refresh);
             controls();

@@ -142,6 +142,7 @@ typedef struct
     linkg_switch_observation_state_t     state;                              // 该Peer Cellular路径可用性：可用/不可用/未知
     uint32_t                             link_id;                            // 当前Cellular Link运行实例
     linkg_switch_probe_observation_t     probe[LINKG_TRANSPORT_CLASS_COUNT]; // 三业务周期Probe结果
+    linkg_switch_traffic_observation_t   traffic;                            // 当前Cellular Path收发速率样本
     linkg_switch_path_loss_observation_t loss;                               // 双向Wire及队列溢出样本
     uint64_t                             updated_us;                         // 当前Cellular可用性评估完成时间
 } linkg_switch_cellular_observation_t;

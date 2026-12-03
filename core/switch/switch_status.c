@@ -52,7 +52,7 @@ static void _linkg_switch_status_copy_probe(linkg_switch_status_probe_t *destina
 }
 
 /**
- * @brief 复制Wi-Fi业务流量观测状态。
+ * @brief 复制Path业务流量观测状态。
  */
 static void _linkg_switch_status_copy_traffic(linkg_switch_status_traffic_t *destination, const linkg_switch_traffic_observation_t *source)
 {
@@ -162,12 +162,23 @@ static void _linkg_switch_status_copy_sta_wifi(linkg_switch_sta_wifi_status_t *d
 }
 
 /**
- * @brief 复制STA当前Cellular备用观测状态。
+ * @brief 复制STA当前Cellular观测状态。
  */
 static void _linkg_switch_status_copy_sta_cellular(linkg_switch_sta_cellular_status_t *destination, const linkg_switch_cellular_observation_t *source)
 {
+    uint32_t index;
+
     destination->available  = source->state == LINKG_SWITCH_OBSERVATION_USABLE;
     destination->updated_us = source->updated_us;
+
+    for (index = 0U; index < LINKG_TRANSPORT_CLASS_COUNT; index++)
+    {
+        _linkg_switch_status_copy_probe(&destination->probe[index], &source->probe[index]);
+    }
+
+    _linkg_switch_status_copy_traffic(&destination->traffic, &source->traffic);
+    _linkg_switch_status_copy_loss(&destination->uplink_loss, &source->loss.uplink);
+    _linkg_switch_status_copy_loss(&destination->downlink_loss, &source->loss.downlink);
 }
 
 /**

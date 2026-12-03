@@ -26,6 +26,7 @@
     let externalJob = null;
     let rateSamples = new Map();
     let rateJob = null;
+    let selectedPort = null;
 
     /****************************** 页面辅助 ******************************/
 
@@ -118,10 +119,35 @@
 
     /****************************** 配置渲染 ******************************/
 
-    function setCardExpanded(card, expanded)
+    function selectPort(number)
     {
-        card.classList.toggle("is-expanded", expanded);
-        card.querySelector('[data-action="toggle"]').setAttribute("aria-expanded", expanded ? "true" : "false");
+        selectedPort = Number(number);
+        cards().forEach(function (card) {
+            card.hidden = Number(card.dataset.uart) !== selectedPort;
+        });
+        field("serialTabs").querySelectorAll('[role="tab"]').forEach(function (tab) {
+            const selected = Number(tab.dataset.uart) === selectedPort;
+            tab.setAttribute("aria-selected", String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+        });
+    }
+
+    function handleTabClick(event)
+    {
+        const tab = event.target.closest('[role="tab"]');
+        if (tab != null) { selectPort(tab.dataset.uart); }
+    }
+
+    function handleTabKeydown(event)
+    {
+        const tabs = Array.from(field("serialTabs").querySelectorAll('[role="tab"]'));
+        const index = tabs.indexOf(event.target);
+        if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) { return; }
+        event.preventDefault();
+        let next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 :
+            (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        selectPort(tabs[next].dataset.uart);
+        tabs[next].focus();
     }
 
     function updateRouteFields(row)
@@ -225,10 +251,6 @@
             const count = rows(card).length;
 
             card.querySelectorAll("input, select, button").forEach(function (element) {
-                if (element.matches('[data-action="toggle"]'))
-                {
-                    return;
-                }
                 element.disabled = !enabled || !present;
             });
             control(card, "present").disabled = !enabled;
@@ -265,6 +287,7 @@
         }
 
         const fragment = document.createDocumentFragment();
+        const tabs = document.createDocumentFragment();
 
         data.ports.forEach(function (capability) {
             const card = field("serialPortTemplate").content.firstElementChild.cloneNode(true);
@@ -273,9 +296,22 @@
 
             card.dataset.uart = capability.uart_num;
             role(card, "title").textContent = "UART " + capability.uart_num;
-            role(card, "body").id = "serialBody" + capability.uart_num;
-            card.querySelector('[data-action="toggle"]').setAttribute("aria-controls", role(card, "body").id);
-            setCardExpanded(card, Number(capability.uart_num) === 0);
+            card.id = "serialPanel" + capability.uart_num;
+            card.setAttribute("role", "tabpanel");
+            card.setAttribute("aria-labelledby", "serialTab" + capability.uart_num);
+            const tab = document.createElement("button");
+            tab.id = "serialTab" + capability.uart_num;
+            tab.type = "button";
+            tab.className = "serial-tab";
+            tab.dataset.uart = capability.uart_num;
+            tab.setAttribute("role", "tab");
+            tab.setAttribute("aria-controls", card.id);
+            tab.textContent = "UART " + capability.uart_num;
+            const state = document.createElement("span");
+            state.className = "serial-tab-state";
+            state.textContent = stored == null ? "未启用" : "待查询";
+            tab.appendChild(state);
+            tabs.appendChild(tab);
             role(card, "portError").id = "serialPortError" + capability.uart_num;
             control(card, "type").setAttribute("aria-describedby", "serialPortError" + capability.uart_num);
             card.querySelector('[data-action="add"]').setAttribute("aria-label", "新增 UART " + capability.uart_num + " 转发规则");
@@ -295,6 +331,9 @@
 
         config = data;
         field("serialPorts").replaceChildren(fragment);
+        field("serialTabs").replaceChildren(tabs);
+        const active = data.ports.find(function (port) { return Number(port.uart_num) === selectedPort; }) || data.ports[0];
+        selectPort(active == null ? null : active.uart_num);
         field("serialPorts").setAttribute("aria-busy", "false");
         updateControls();
         validate(false);
@@ -431,6 +470,7 @@
         });
         if (focus && invalid != null)
         {
+            selectPort(invalid.closest('.serial-port').dataset.uart);
             invalid.focus();
         }
 
@@ -450,7 +490,7 @@
 
         if (event.target.dataset.field === "present" && event.type === "change" && event.target.checked)
         {
-            setCardExpanded(card, true);
+            selectPort(card.dataset.uart);
         }
         if (event.target.dataset.field === "type")
         {
@@ -512,11 +552,6 @@
         const card = button.closest(".serial-port");
         const action = button.dataset.action;
 
-        if (action === "toggle")
-        {
-            setCardExpanded(card, !card.classList.contains("is-expanded"));
-            return;
-        }
         if (!editable())
         {
             return;
@@ -798,6 +833,12 @@
             role(card, "status").textContent = remoteApplying ? "应用中" :
                 (port == null ? (persisted == null ? "未启用" : "未启动") :
                  (port.device_open ? "运行中" : "未就绪"));
+            const tab = document.getElementById("serialTab" + number);
+            if (tab != null)
+            {
+                tab.querySelector(".serial-tab-state").textContent = role(card, "status").textContent;
+                tab.classList.toggle("is-running", port != null && port.device_open === true);
+            }
             role(card, "rates").hidden = port == null;
             role(card, "uartRxRate").textContent = port == null ? "" : speed == null ? "采样中…" : formatRate(speed[0]);
             role(card, "uartTxRate").textContent = port == null ? "" : speed == null ? "采样中…" : formatRate(speed[1]);
@@ -945,6 +986,9 @@
         observedJob = externalJob = null;
         rateSamples = new Map();
         rateJob = null;
+        selectedPort = null;
+        field("serialTabs").addEventListener("click", handleTabClick);
+        field("serialTabs").addEventListener("keydown", handleTabKeydown);
         field("serialMenu").addEventListener("click", toggleMenu);
         field("serialMenuBackdrop").addEventListener("click", closeMenu);
         field("serialReload").addEventListener("click", reload);
@@ -964,6 +1008,8 @@
         {
             return;
         }
+        field("serialTabs").removeEventListener("click", handleTabClick);
+        field("serialTabs").removeEventListener("keydown", handleTabKeydown);
         field("serialMenu").removeEventListener("click", toggleMenu);
         field("serialMenuBackdrop").removeEventListener("click", closeMenu);
         field("serialReload").removeEventListener("click", reload);

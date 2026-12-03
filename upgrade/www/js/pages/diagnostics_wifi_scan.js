@@ -32,13 +32,12 @@
         return typeof number === "number" && Number.isFinite(number) ? number.toFixed(1) + suffix : "未测得";
     }
 
-    /** 根据后台任务和确认状态同步操作按钮。 */
+    /** 根据后台任务状态同步操作按钮。 */
     function buttons()
     {
         const active = status && status.active;
-        field("scanStart").disabled = busy || !loaded || active || !instance || !field("scanConfirm").checked;
+        field("scanStart").disabled = busy || !loaded || active || !instance;
         field("scanStop").disabled = busy || !active || status.state === "restoring";
-        field("scanConfirm").disabled = busy || active;
     }
 
     /** 绘制五个固定信道和按频率排序的AP列表。 */
@@ -46,11 +45,7 @@
     {
         status = data;
         if (data.active) { actionMessage = ""; }
-        if (data.instance && instance !== data.instance)
-        {
-            if (instance) { field("scanConfirm").checked = false; }
-            instance = data.instance;
-        }
+        if (data.instance) { instance = data.instance; }
         field("scanState").textContent = STATES[data.state] || "未知状态";
         field("scanRounds").textContent = data.rounds + " / " + data.total_rounds + " 轮";
         field("scanProgress").value = data.rounds;
@@ -61,7 +56,7 @@
             data.state === "failed" ? "扫描未完成（" + data.scan_error + "），Wi-Fi 服务已恢复。已取得的数据仍供参考。" :
             data.state === "restoring" ? "测量已结束，正在清理扫描资源并按原配置启动 Wi-Fi，请继续等待。" :
             data.active ? "扫描在设备后台执行；离开页面不会停止任务。取消后也需等待 Wi-Fi 恢复。" :
-            data.job_id ? "已按原配置启动 Wi-Fi 服务，对端重新关联可能还需要片刻；扫描不会自动修改信道。" : "确认后开始扫描，结果保留到下一次扫描或应用重启。");
+            data.job_id ? "已按原配置启动 Wi-Fi 服务，对端重新关联可能还需要片刻；扫描不会自动修改信道。" : "结果保留到下一次扫描或应用重启。");
         const body = field("scanChannels");
         body.replaceChildren();
         data.channels.forEach(function (channel) {
@@ -144,7 +139,7 @@
         if (token === session && root) { timer = setTimeout(function () { refresh(token); }, 1000); }
     }
 
-    /** 提交经确认的任务，提交响应丢失时通过状态查询恢复。 */
+    /** 提交扫描任务，提交响应丢失时通过状态查询恢复。 */
     async function start()
     {
         if (field("scanStart").disabled) { return; }
@@ -159,7 +154,7 @@
         }
         finally
         {
-            if (token === session && root) { busy = false; field("scanConfirm").checked = false; buttons(); }
+            if (token === session && root) { busy = false; buttons(); }
         }
     }
 
@@ -189,7 +184,6 @@
         busy = false;
         actionMessage = "";
         status = null;
-        field("scanConfirm").addEventListener("change", buttons);
         field("scanStart").addEventListener("click", start);
         field("scanStop").addEventListener("click", stop);
         LinkGDeviceApi.get().then(function (response) {

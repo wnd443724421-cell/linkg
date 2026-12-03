@@ -19,7 +19,7 @@
     const finalStates = ["idle", "completed", "rolled_back", "failed"];
     const verifyStates = ["rebooting", "testing", "rolling_back", "completed", "rolled_back"];
     const phaseHints = {
-        idle: "设备当前没有正在执行的升级任务。选择升级包并上传后，仍需确认才会开始安装。",
+        idle: "设备当前没有正在执行的升级任务。上传升级包后，点击「开始升级」即可安装。",
         verifying: "设备正在解包并校验升级包，请保持设备供电。",
         installing: "设备正在安装备用版本，请勿断电或关闭设备。",
         flashing: "设备正在处理备用内核，请保持设备供电。",
@@ -149,7 +149,7 @@
             }
 
             setStep("install", uploaded ? "active" : "pending",
-                    uploaded ? "等待确认开始安装" : "等待上传完成");
+                    uploaded ? "等待开始安装" : "等待上传完成");
             setStep("verify", "pending", "等待安装完成");
             return;
         }
@@ -181,7 +181,7 @@
         }
         else if (uploaded)
         {
-            setStep("install", "active", "等待确认开始安装");
+            setStep("install", "active", "等待开始安装");
         }
         else
         {
@@ -356,9 +356,8 @@
         field("File").disabled = blocked;
         field("FilePicker").classList.toggle("is-disabled", blocked);
         field("Upload").disabled = blocked || file === null;
-        field("Confirm").disabled = blocked || !uploaded;
-        field("Start").disabled = blocked || !uploaded || !field("Confirm").checked;
-        field("ConfirmPanel").hidden = !uploaded;
+        field("Start").disabled = blocked || !uploaded;
+        field("StartPanel").hidden = !uploaded;
     }
 
     async function poll(run)
@@ -435,7 +434,6 @@
         file = field("File").files[0] || null;
         uploaded = false;
         lastUploadPercent = 0;
-        field("Confirm").checked = false;
         field("UploadProgress").hidden = true;
 
         if (file && (!/\.tar\.gz$/i.test(file.name) || file.size <= 0 || file.size > MAX_PACKAGE_BYTES))
@@ -450,7 +448,7 @@
             field("FileInfo").textContent = file ?
                 file.name + " · " + formatBytes(file.size) : "尚未选择文件";
             setUploadNotice(
-                file ? "文件已选择。上传完成后，还需要确认才能开始安装。" :
+                file ? "文件已选择。上传完成后可开始安装。" :
                     "上传成功只表示升级包已保存到设备，尚未开始安装。",
                 ""
             );
@@ -531,7 +529,7 @@
 
     async function start()
     {
-        if (working || active || !connected || !uploaded || !field("Confirm").checked) { return; }
+        if (working || active || !connected || !uploaded) { return; }
 
         const run = generation;
         working = true;
@@ -555,7 +553,6 @@
             field("PhaseDot").className = "upgrade-status-dot";
             field("File").value = "";
             field("FileInfo").textContent = "升级任务已接管上传文件。";
-            field("Confirm").checked = false;
             field("InstallPanel").hidden = false;
             field("InstallMessage").textContent = "升级任务已接受，等待设备开始处理";
             field("InstallHint").textContent = "设备已接受升级任务，正在准备校验升级包。请保持设备供电。";
@@ -607,7 +604,6 @@
             field("File").addEventListener("change", selectFile);
             field("Upload").addEventListener("click", upload);
             field("Start").addEventListener("click", start);
-            field("Confirm").addEventListener("change", controls);
 
             controls();
             poll(generation);
@@ -623,7 +619,6 @@
                 field("File").removeEventListener("change", selectFile);
                 field("Upload").removeEventListener("click", upload);
                 field("Start").removeEventListener("click", start);
-                field("Confirm").removeEventListener("change", controls);
             }
 
             root = null;

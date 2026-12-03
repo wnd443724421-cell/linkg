@@ -15,8 +15,8 @@
     line-height: 1.7;
     overflow-wrap: anywhere;
 }
-.device-basic-status.is-warning { background: #fff6e9; color: #9a5b12; }
-.device-basic-status.is-error { background: #fff3ed; color: #a63e21; }
+.device-basic-status.is-warning { background: #fff6e9; color: var(--linkg-color-warning); }
+.device-basic-status.is-error { background: #fff3ed; color: var(--linkg-color-danger); }
 .device-basic-status.is-success { background: #eef8f3; color: var(--linkg-color-success); }
 
 .device-basic-list { margin: 0; padding: 5px 20px; }
@@ -30,15 +30,15 @@
     border-bottom: 1px solid var(--linkg-color-border-light);
 }
 .device-basic-list > div:last-child { border-bottom: 0; }
-.device-basic-list dt { color: var(--linkg-color-text-secondary); font-size: 13px; }
-.device-basic-list dd { margin: 0; color: var(--linkg-color-text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.device-basic-list dt {  font-size: 13px; color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
+.device-basic-list dd { margin: 0;  font-size: 14px;  overflow-wrap: anywhere; color: var(--linkg-color-value); font-weight: var(--linkg-weight-normal); }
 .device-basic-list dd.is-muted { color: var(--linkg-color-text-muted); font-weight: 400; }
 .device-basic-list dd.is-error { color: var(--linkg-color-danger); font-weight: 400; }
 
 .device-basic-role-body { padding: 16px 20px 18px; }
 .device-basic-role-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-bottom: 17px; }
 .device-basic-role-status > div { display: flex; flex-direction: column; gap: 5px; }
-.device-basic-role-status span { color: var(--linkg-color-text-secondary); font-size: 12px; }
+.device-basic-role-status span {  font-size: 13px; color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
 .device-basic-role-status strong { color: var(--linkg-color-text); font-size: 16px; font-weight: 600; }
 .device-basic-role-setting {
     display: flex;
@@ -48,7 +48,7 @@
     border-top: 1px solid var(--linkg-color-border-light);
 }
 .device-basic-role-caption { display: flex; flex: 0 0 210px; flex-direction: column; gap: 5px; }
-.device-basic-label { color: var(--linkg-color-text); font-size: 14px; font-weight: 600; }
+.device-basic-label {  font-size: 13px; color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
 .device-basic-subtitle, .device-basic-role-description, .device-basic-hint {
     color: var(--linkg-color-text-secondary);
     font-size: 12px;
@@ -63,8 +63,9 @@
     border: 1px solid var(--linkg-color-border);
     border-radius: var(--linkg-radius-medium);
     background: var(--linkg-color-surface);
-    color: var(--linkg-color-text);
     font-size: 14px;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }
 .device-basic-select:focus { outline: none; border-color: var(--linkg-color-primary); box-shadow: 0 0 0 3px var(--linkg-color-primary-soft); }
 .device-basic-select:disabled { background: var(--linkg-color-background); cursor: not-allowed; }
@@ -131,13 +132,13 @@
 .device-role-page .device-basic-role-caption {
     flex-basis: 210px;
 }
-.device-role-page .device-basic-label {
-    font-size: 16px;
-}
+.device-role-page .device-basic-label { font-size: 13px; color: var(--linkg-color-heading); font-weight: var(--linkg-weight-title); }
 .device-role-page .device-basic-select {
     width: 300px;
     height: 44px;
     font-size: 16px;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }
 .device-role-page .device-basic-note {
     font-size: 13px;
@@ -146,7 +147,7 @@
     color: var(--linkg-color-success);
 }
 .device-role-page .device-basic-note.is-warning {
-    color: #9a5b12;
+    color: var(--linkg-color-warning);
 }
 .device-role-page .device-basic-note.is-error {
     color: var(--linkg-color-danger);
@@ -157,9 +158,11 @@
 }
 @media (max-width: 560px) {
     .device-role-page .device-basic-role-caption {
-        flex-basis: auto;
-    }
+    flex-basis: auto;
+}
     .device-role-page .device-basic-select {
-        width: 100%;
-    }
+    width: 100%;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
+}
 }

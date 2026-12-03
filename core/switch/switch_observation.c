@@ -619,50 +619,48 @@ static void _linkg_switch_observation_build_probe(const linkg_switch_observation
 /****************************** 差分采样 ******************************/
 
 /**
- * @brief 将Wi-Fi Path累计收发字节与报文数量转换为当前窗口速率。
+ * @brief 将Path累计收发字节与报文数量转换为当前窗口速率。
  *
  * 调用方已经持有Switch锁，采样源无效、计数回退或Link变化时仅重建基线。
  */
-static void _linkg_switch_observation_update_traffic_locked(linkg_switch_sta_peer_runtime_t *runtime, const linkg_switch_observation_raw_t *raw, uint64_t now_us, linkg_switch_traffic_observation_t *traffic)
+static void _linkg_switch_observation_update_traffic_locked(linkg_switch_traffic_sampler_t *sampler, uint32_t link_id, const linkg_path_stats_t *stats, uint64_t now_us, linkg_switch_traffic_observation_t *traffic)
 {
-    linkg_switch_traffic_sampler_t *sampler;
-    uint64_t                        elapsed_us;
-    uint64_t                        tx_bytes_delta;
-    uint64_t                        rx_bytes_delta;
-    uint64_t                        tx_packets_delta;
-    uint64_t                        rx_packets_delta;
+    uint64_t elapsed_us;
+    uint64_t tx_bytes_delta;
+    uint64_t rx_bytes_delta;
+    uint64_t tx_packets_delta;
+    uint64_t rx_packets_delta;
 
     memset(traffic, 0, sizeof(*traffic));
-    sampler = &runtime->wifi_traffic_sampler;
 
-    if (!raw->wifi_path_stats_valid)
+    if (stats == NULL)
     {
         memset(sampler, 0, sizeof(*sampler));
         return;
     }
 
-    if (!sampler->initialized || sampler->link_id != raw->wifi_link_id ||
+    if (!sampler->initialized || sampler->link_id != link_id ||
         now_us <= sampler->sampled_us ||
-        raw->wifi_path_stats.tx_bytes < sampler->tx_bytes ||
-        raw->wifi_path_stats.rx_bytes < sampler->rx_bytes ||
-        raw->wifi_path_stats.tx_packets < sampler->tx_packets ||
-        raw->wifi_path_stats.rx_packets < sampler->rx_packets)
+        stats->tx_bytes < sampler->tx_bytes ||
+        stats->rx_bytes < sampler->rx_bytes ||
+        stats->tx_packets < sampler->tx_packets ||
+        stats->rx_packets < sampler->rx_packets)
     {
         sampler->initialized = true;
-        sampler->link_id     = raw->wifi_link_id;
+        sampler->link_id     = link_id;
         sampler->sampled_us  = now_us;
-        sampler->tx_bytes    = raw->wifi_path_stats.tx_bytes;
-        sampler->rx_bytes    = raw->wifi_path_stats.rx_bytes;
-        sampler->tx_packets  = raw->wifi_path_stats.tx_packets;
-        sampler->rx_packets  = raw->wifi_path_stats.rx_packets;
+        sampler->tx_bytes    = stats->tx_bytes;
+        sampler->rx_bytes    = stats->rx_bytes;
+        sampler->tx_packets  = stats->tx_packets;
+        sampler->rx_packets  = stats->rx_packets;
         return;
     }
 
     elapsed_us       = now_us - sampler->sampled_us;
-    tx_bytes_delta   = raw->wifi_path_stats.tx_bytes - sampler->tx_bytes;
-    rx_bytes_delta   = raw->wifi_path_stats.rx_bytes - sampler->rx_bytes;
-    tx_packets_delta = raw->wifi_path_stats.tx_packets - sampler->tx_packets;
-    rx_packets_delta = raw->wifi_path_stats.rx_packets - sampler->rx_packets;
+    tx_bytes_delta   = stats->tx_bytes - sampler->tx_bytes;
+    rx_bytes_delta   = stats->rx_bytes - sampler->rx_bytes;
+    tx_packets_delta = stats->tx_packets - sampler->tx_packets;
+    rx_packets_delta = stats->rx_packets - sampler->rx_packets;
 
     traffic->valid      = true;
     traffic->tx_pps     = _linkg_switch_observation_u32_saturate(_linkg_switch_observation_scale_ratio(tx_packets_delta, 1000000ULL, elapsed_us));
@@ -672,10 +670,10 @@ static void _linkg_switch_observation_update_traffic_locked(linkg_switch_sta_pee
     traffic->updated_us = now_us;
 
     sampler->sampled_us  = now_us;
-    sampler->tx_bytes    = raw->wifi_path_stats.tx_bytes;
-    sampler->rx_bytes    = raw->wifi_path_stats.rx_bytes;
-    sampler->tx_packets  = raw->wifi_path_stats.tx_packets;
-    sampler->rx_packets  = raw->wifi_path_stats.rx_packets;
+    sampler->tx_bytes    = stats->tx_bytes;
+    sampler->rx_bytes    = stats->rx_bytes;
+    sampler->tx_packets  = stats->tx_packets;
+    sampler->rx_packets  = stats->rx_packets;
 }
 
 /**
@@ -961,7 +959,12 @@ static int _linkg_switch_observation_publish(uint8_t peer_node_id, uint32_t peer
         return -ESTALE;
     }
 
-    _linkg_switch_observation_update_traffic_locked(runtime, raw, window_us, &observation.wifi.traffic);
+    _linkg_switch_observation_update_traffic_locked(&runtime->wifi_traffic_sampler, raw->wifi_link_id,
+                                                   raw->wifi_path_stats_valid ? &raw->wifi_path_stats : NULL,
+                                                   window_us, &observation.wifi.traffic);
+    _linkg_switch_observation_update_traffic_locked(&runtime->cellular_traffic_sampler, raw->cellular_link_id,
+                                                   raw->cellular_path_stats_valid ? &raw->cellular_path_stats : NULL,
+                                                   window_us, &observation.cellular.traffic);
 
     // STA本地RX：AP到STA Wire窗口。
     _linkg_switch_observation_update_wire_locked(&runtime->wifi_downlink_loss_sampler, raw->wifi_link_id,
@@ -1112,6 +1115,7 @@ void linkg_switch_observation_reset_locked(uint8_t peer_node_id)
 
     memset(&runtime->observation, 0, sizeof(runtime->observation));
     memset(&runtime->wifi_traffic_sampler, 0, sizeof(runtime->wifi_traffic_sampler));
+    memset(&runtime->cellular_traffic_sampler, 0, sizeof(runtime->cellular_traffic_sampler));
     memset(&runtime->wifi_downlink_loss_sampler, 0, sizeof(runtime->wifi_downlink_loss_sampler));
     memset(&runtime->wifi_uplink_load_sampler, 0, sizeof(runtime->wifi_uplink_load_sampler));
     memset(&runtime->cellular_downlink_loss_sampler, 0, sizeof(runtime->cellular_downlink_loss_sampler));

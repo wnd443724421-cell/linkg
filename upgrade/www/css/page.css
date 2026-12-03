@@ -9,9 +9,9 @@
 .page-title {
     margin: 0;
     font-size: 22px;
-    font-weight: 600;
     line-height: 1.4;
-    color: var(--linkg-color-text);
+    color: var(--linkg-color-heading);
+    font-weight: var(--linkg-weight-title);
 }
 .page-description {
     margin: 6px 0 0;
@@ -38,9 +38,9 @@
 .page-card-title {
     margin: 0;
     font-size: 14px;
-    font-weight: 600;
     line-height: 1.5;
-    color: var(--linkg-color-text);
+    color: var(--linkg-color-heading);
+    font-weight: var(--linkg-weight-title);
 }
 .page-card-body { padding: 20px; }
 .page-section { margin-top: var(--page-space); }
@@ -73,3 +73,12 @@
     .page-card-header { padding-left: 16px; padding-right: 16px; }
     .page-card-body { padding: 16px; }
 }
+
+/* 所有页面共享的标题、字段名、表头和正文。 */
+.page { font-size: 14px; font-weight: var(--linkg-weight-normal); }
+.page-title { color: var(--linkg-color-heading); font-size: 22px; font-weight: var(--linkg-weight-title); }
+.page-card-title { color: var(--linkg-color-heading); font-size: 14px; font-weight: var(--linkg-weight-title); }
+.page dt, .page th { color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
+.page dd, .page td { font-weight: var(--linkg-weight-normal); }
+.page tbody th { color: var(--linkg-color-value); font-weight: var(--linkg-weight-normal); }
+.page small { color: var(--linkg-color-text-secondary); font-weight: var(--linkg-weight-normal); }

@@ -14,7 +14,8 @@
     display: block;
     margin-bottom: 8px;
     font-size: 13px;
-    color: var(--linkg-color-text-secondary);
+    color: var(--linkg-color-label);
+    font-weight: var(--linkg-weight-label);
 }
 .overview-device-value {
     display: block;
@@ -59,21 +60,22 @@
     border-bottom: 1px solid var(--linkg-color-border-light);
 }
 .overview-status-row:last-child { border-bottom: 0; }
-.overview-status-label { font-size: 13px; color: var(--linkg-color-text-secondary); }
+.overview-status-label { font-size: 13px; color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
 .overview-status-value {
     min-width: 0;
     overflow: hidden;
     font-size: 14px;
-    font-weight: 500;
     font-variant-numeric: tabular-nums;
-    color: var(--linkg-color-text);
     white-space: nowrap;
     text-overflow: ellipsis;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }
 .overview-status-value.is-address {
     font-family: Consolas, "Liberation Mono", monospace;
     font-size: 14px;
-    font-weight: 500;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }
 .overview-internet-state { display: inline-flex; align-items: center; }
 .overview-internet-state::before {
@@ -123,10 +125,10 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--linkg-color-text-secondary);
+    font-size: 13px;
     background: #f8fafc;
+    color: var(--linkg-color-label);
+    font-weight: var(--linkg-weight-label);
 }
 .overview-node-table td { color: var(--linkg-color-text); }
 .overview-node-table th:nth-child(n+4),
@@ -135,7 +137,7 @@
     font-family: Consolas, "Liberation Mono", monospace;
     font-size: 12px;
 }
-.overview-table-unit { margin-left: 4px; font-size: 11px; color: var(--linkg-color-text-secondary); }
+.overview-table-unit { margin-left: 4px; font-size: 12px; color: var(--linkg-color-text-secondary); }
 .overview-node-table tbody tr:last-child td { border-bottom: 0; }
 .overview-node-table tbody tr:hover { background: #f8fafc; }
 .overview-node-table tr.is-local { background: #fcfdff; }
@@ -176,12 +178,14 @@
 
 .overview-plan-class {
     flex: 0 0 30px;
-    font-size: 12px;
-    color: var(--linkg-color-text-secondary);
+    font-size: 13px;
+    color: var(--linkg-color-label);
+    font-weight: var(--linkg-weight-label);
 }
 
 .overview-plan-value {
     min-width: 0;
     font-size: 12px;
-    color: var(--linkg-color-text);
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }

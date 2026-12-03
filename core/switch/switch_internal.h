@@ -45,6 +45,7 @@ typedef struct
 
     // 本地Wi-Fi流量采样
     linkg_switch_traffic_sampler_t       wifi_traffic_sampler;                                         // Wi-Fi业务流量差分采样基线
+    linkg_switch_traffic_sampler_t       cellular_traffic_sampler;                                     // Cellular业务流量差分采样基线
 
     // 本地Wi-Fi质量采样
     linkg_switch_loss_sampler_t          wifi_downlink_loss_sampler;                                   // AP到STA Wi-Fi Wire丢包采样基线

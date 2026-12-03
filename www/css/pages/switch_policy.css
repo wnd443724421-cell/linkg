@@ -94,8 +94,9 @@
     border: 1px solid var(--linkg-color-border);
     border-radius: var(--linkg-radius-medium);
     background: var(--linkg-color-surface);
-    color: var(--linkg-color-text);
     font: inherit;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }
 .switch-policy-number input:disabled { background: var(--linkg-color-background); opacity: 0.65; }
 .switch-policy-number input[aria-invalid="true"] { border-color: var(--linkg-color-danger); }
@@ -118,6 +119,6 @@
 @media (max-width: 600px) {
     .switch-policy-row { gap: 10px; }
     .switch-policy-range { display: block; margin: 4px 0 0; }
-    .switch-policy-number input { width: 75px; }
+    .switch-policy-number input { width: 75px; color: var(--linkg-color-value); font-weight: var(--linkg-weight-normal); }
     .switch-policy-footer { align-items: flex-start; }
 }

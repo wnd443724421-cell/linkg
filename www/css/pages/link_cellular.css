@@ -73,8 +73,9 @@
 .cellular-label {
     display: block;
     margin-bottom: 7px;
-    color: var(--linkg-color-text-secondary);
     font-size: 13px;
+    color: var(--linkg-color-label);
+    font-weight: var(--linkg-weight-label);
 }
 .cellular-summary strong {
     display: block;
@@ -100,9 +101,9 @@
 .cellular-status-block h3,
 .cellular-peers-head h3 {
     margin: 0 0 9px;
-    color: var(--linkg-color-text);
     font-size: 13px;
-    font-weight: 600;
+    color: var(--linkg-color-heading);
+    font-weight: var(--linkg-weight-title);
 }
 .cellular-detail-list { margin: 0; }
 .cellular-detail-list > div {
@@ -114,17 +115,17 @@
     border-bottom: 1px solid var(--linkg-color-border-light);
 }
 .cellular-detail-list > div:last-child { border-bottom: 0; }
-.cellular-detail-list dt { color: var(--linkg-color-text-secondary); font-size: 13px; }
+.cellular-detail-list dt {  font-size: 13px; color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
 .cellular-detail-list dd {
     min-width: 0;
     margin: 0;
     overflow: hidden;
-    color: var(--linkg-color-text);
     font-size: 14px;
-    font-weight: 500;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     text-overflow: ellipsis;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }
 .cellular-detail-list dd.is-address,
 .cellular-detail-list dd.is-apn {
@@ -143,8 +144,8 @@
     padding: 18px 20px 12px;
     border-top: 1px solid var(--linkg-color-border-light);
 }
-.cellular-peers-head h3 { margin-bottom: 2px; }
-.cellular-peers-head p { color: var(--linkg-color-text-muted); font-size: 12px; }
+.cellular-peers-head h3 { margin-bottom: 2px; color: var(--linkg-color-heading); font-weight: var(--linkg-weight-title); }
+.cellular-peers-head p { color: var(--linkg-color-text-secondary); font-size: 12px; }
 .cellular-peers {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -191,8 +192,9 @@
 .cellular-probe + .cellular-probe { border-left: 1px solid var(--linkg-color-border-light); }
 .cellular-probe span {
     display: block;
-    color: var(--linkg-color-text-secondary);
-    font-size: 12px;
+    font-size: 13px;
+    color: var(--linkg-color-label);
+    font-weight: var(--linkg-weight-label);
 }
 .cellular-probe strong {
     display: block;
@@ -290,7 +292,7 @@
     gap: 6px;
 }
 .cellular-field > span,
-.cellular-field > label { color: var(--linkg-color-text-secondary); font-size: 12px; }
+.cellular-field > label {  font-size: 13px; color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
 .cellular-field input,
 .cellular-field select {
     width: 100%;
@@ -300,8 +302,9 @@
     border-radius: var(--linkg-radius-medium);
     outline: none;
     background: #fff;
-    color: var(--linkg-color-text);
     font-size: 13px;
+    color: var(--linkg-color-value);
+    font-weight: var(--linkg-weight-normal);
 }
 .cellular-field input:focus,
 .cellular-field select:focus {
@@ -315,8 +318,8 @@
 }
 .cellular-field small {
     min-height: 17px;
-    color: var(--linkg-color-text-muted);
-    font-size: 11px;
+    color: var(--linkg-color-text-secondary);
+    font-size: 12px;
     line-height: 1.5;
 }
 .cellular-password-wrap { position: relative; }
@@ -393,22 +396,22 @@
     .cellular-page-header { flex-direction: column; gap: 10px; }
     .cellular-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cellular-summary-item:nth-child(3) {
-        border-top: 1px solid var(--linkg-color-border-light);
-        border-left: 0;
-    }
+    border-top: 1px solid var(--linkg-color-border-light);
+    border-left: 0;
+}
     .cellular-summary-item:nth-child(4) { border-top: 1px solid var(--linkg-color-border-light); }
     .cellular-status-grid,
     .cellular-peers,
     .cellular-toggle-grid { grid-template-columns: minmax(0, 1fr); }
     .cellular-toggle-row + .cellular-toggle-row {
-        border-top: 1px solid var(--linkg-color-border-light);
-        border-left: 0;
-    }
+    border-top: 1px solid var(--linkg-color-border-light);
+    border-left: 0;
+}
     .cellular-peers.is-single .cellular-peer { display: block; }
     .cellular-peers.is-single .cellular-peer-head {
-        border-right: 0;
-        border-bottom: 1px solid var(--linkg-color-border-light);
-    }
+    border-right: 0;
+    border-bottom: 1px solid var(--linkg-color-border-light);
+}
 }
 @media (max-width: 720px) {
     .cellular-form-grid { grid-template-columns: minmax(0, 1fr); }
