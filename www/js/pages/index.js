@@ -303,9 +303,9 @@
             return "network/basic";
         }
 
-        if (hash === "#/device/basic")
+        if (hash === "#/device/basic" || hash === "#/device/role")
         {
-            return "device/role";
+            return "network/basic";
         }
 
         if (!hash || hash.indexOf("#/") !== 0)

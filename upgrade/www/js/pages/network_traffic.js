@@ -139,6 +139,13 @@
         element.className = "traffic-rules-message" + (tone ? " " + tone : "");
     }
 
+    function showEditMessage()
+    {
+        setMessage(getRuleRows().length >= TRAFFIC_RULE_MAX ?
+            "已达到 " + TRAFFIC_RULE_MAX + " 条规则上限，可修改或删除现有规则" :
+            "修改规则后点击应用配置", "");
+    }
+
     function createEmptyState(title, text)
     {
         const container = document.createElement("div");
@@ -421,7 +428,10 @@
             (configData == null ? "--" : String(rows.length)) +
             " / " + TRAFFIC_RULE_MAX + " 条";
         field("trafficRulesReloadButton").disabled = configBusy || applying;
-        field("trafficRulesAddButton").disabled = !editable || rows.length >= TRAFFIC_RULE_MAX;
+        ["trafficRulesAddButton", "trafficRulesFooterAddButton"].forEach(function (id) {
+            field(id).disabled = !editable || rows.length >= TRAFFIC_RULE_MAX;
+            field(id).title = rows.length >= TRAFFIC_RULE_MAX ? "最多只能配置 " + TRAFFIC_RULE_MAX + " 条规则" : "";
+        });
         field("trafficRulesResetButton").disabled = !editable || !hasConfigChanges();
         field("trafficRulesApplyButton").disabled = !editable || !hasConfigChanges();
 
@@ -441,7 +451,7 @@
 
         clearAllErrors();
         updateControls();
-        setMessage("修改规则后点击应用配置", "");
+        showEditMessage();
     }
 
     function addRule()
@@ -474,8 +484,10 @@
         list.appendChild(row);
         renumberRules();
         updateControls();
-        setMessage("修改规则后点击应用配置", "");
-        row.querySelector("[data-field=\"start\"]").focus();
+        showEditMessage();
+        const startInput = row.querySelector("[data-field=\"start\"]");
+        startInput.focus({preventScroll: true});
+        startInput.scrollIntoView({block: "center", inline: "nearest"});
     }
 
     function handleListClick(event)
@@ -501,7 +513,7 @@
         }
 
         clearAllErrors();
-        setMessage("修改规则后点击应用配置", "");
+        showEditMessage();
     }
 
     function resetConfig()
@@ -548,7 +560,7 @@
             parsed = normalizeConfigData(response.data);
             configData = parsed;
             renderRules(parsed.traffic_rules);
-            setMessage("修改规则后点击应用配置", "");
+            showEditMessage();
         }
         catch (error)
         {
@@ -722,6 +734,7 @@
         field("trafficRulesReloadButton").addEventListener("click", reloadConfig);
         document.addEventListener("click", handleHelpOutsideClick);
         field("trafficRulesAddButton").addEventListener("click", addRule);
+        field("trafficRulesFooterAddButton").addEventListener("click", addRule);
         field("trafficRulesResetButton").addEventListener("click", resetConfig);
         field("trafficRulesForm").addEventListener("submit", applyConfig);
         field("trafficRulesList").addEventListener("click", handleListClick);
@@ -745,6 +758,7 @@
         field("trafficRulesReloadButton").removeEventListener("click", reloadConfig);
         document.removeEventListener("click", handleHelpOutsideClick);
         field("trafficRulesAddButton").removeEventListener("click", addRule);
+        field("trafficRulesFooterAddButton").removeEventListener("click", addRule);
         field("trafficRulesResetButton").removeEventListener("click", resetConfig);
         field("trafficRulesForm").removeEventListener("submit", applyConfig);
         field("trafficRulesList").removeEventListener("click", handleListClick);

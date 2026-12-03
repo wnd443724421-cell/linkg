@@ -718,7 +718,7 @@
                 uncertain = error.confirmed !== true;
                 message(error.confirmed === true ?
                     "配置被后端拒绝：" + error.message + "。草稿已保留，请修正后重试。" :
-                    "提交结果未确认：" + error.message + "。草稿已保留，请等待状态更新后刷新配置。", "is-error");
+                    "提交结果未确认：" + error.message + "。草稿已保留，请等待状态更新后刷新。", "is-error");
             }
         }
         if (alive(token))

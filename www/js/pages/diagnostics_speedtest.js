@@ -431,6 +431,12 @@
     /**
      * 周期读取由当前页面会话独立管理。
      */
+    function reload()
+    {
+        if (!root || actionBusy || statusBusy) { return; }
+        refresh(session);
+    }
+
     async function refresh(token)
     {
         if (root && token === session && !statusBusy)
@@ -450,6 +456,7 @@
         }
         const request = ++statusRequest;
         statusBusy = true;
+        field("speedtestRefresh").disabled = true;
         clearTimeout(timer);
         timer = null;
         try
@@ -473,6 +480,7 @@
             if (root && token === session && request === statusRequest)
             {
                 statusBusy = false;
+                field("speedtestRefresh").disabled = false;
                 scheduleRefresh(token);
             }
         }
@@ -619,6 +627,7 @@
         field("speedtestModeServer").addEventListener("click", onModeServer);
         field("speedtestServerMode").addEventListener("change", handleServerChange);
         field("speedtestProtocol").addEventListener("change", toggleSettings);
+        field("speedtestRefresh").addEventListener("click", reload);
         field("speedtestStart").addEventListener("click", startTest);
         field("speedtestStop").addEventListener("click", stopTest);
         showMode("client");
@@ -662,6 +671,7 @@
         field("speedtestModeServer").removeEventListener("click", onModeServer);
         field("speedtestServerMode").removeEventListener("change", handleServerChange);
         field("speedtestProtocol").removeEventListener("change", toggleSettings);
+        field("speedtestRefresh").removeEventListener("click", reload);
         field("speedtestStart").removeEventListener("click", startTest);
         field("speedtestStop").removeEventListener("click", stopTest);
         session++;

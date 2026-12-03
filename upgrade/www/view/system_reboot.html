@@ -1,7 +1,10 @@
 <div class="page system-action-page" id="systemReboot">
     <div class="page-header">
+        <div>
         <h1 class="page-title">重启设备</h1>
         <p class="page-description">根据需要重启 LinkG 服务或整个 Linux 系统。重启过程中管理界面与业务连接会短暂中断。</p>
+        </div>
+        <button id="systemRebootReload" class="page-refresh-button" type="button"><span class="page-refresh-icon" aria-hidden="true">↻</span>刷新</button>
     </div>
 
     <p id="systemRebootStatus" class="system-action-notice" role="status" aria-live="polite">正在读取设备状态…</p>
@@ -30,7 +33,4 @@
         </div>
     </section>
 
-    <div class="system-action-footer">
-        <button id="systemRebootReload" class="system-action-button" type="button">刷新连接状态</button>
-    </div>
 </div>

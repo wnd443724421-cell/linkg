@@ -11,6 +11,8 @@
 
     let refreshTimer = null;
     let mounted = false;
+    let refreshing = false;
+    let generation = 0;
 
     /****************************** 通用辅助 ******************************/
 
@@ -604,17 +606,22 @@
     async function refresh()
     {
         let response;
+        const token = generation;
 
-        if (!mounted)
+        if (!mounted || refreshing)
         {
             return;
         }
 
+        refreshing = true;
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+        document.getElementById("overviewRefresh").disabled = true;
         try
         {
             response = await LinkGOverviewApi.get();
 
-            if (!mounted)
+            if (!mounted || token !== generation)
             {
                 return;
             }
@@ -631,7 +638,7 @@
         }
         catch (error)
         {
-            if (mounted)
+            if (mounted && token === generation)
             {
                 renderError();
                 console.warn("Overview刷新失败:", error.message);
@@ -639,8 +646,10 @@
         }
         finally
         {
-            if (mounted)
+            if (mounted && token === generation)
             {
+                refreshing = false;
+                document.getElementById("overviewRefresh").disabled = false;
                 refreshTimer = setTimeout(refresh, LINKG_OVERVIEW_REFRESH_INTERVAL_MS);
             }
         }
@@ -659,7 +668,9 @@
         }
 
         mounted = true;
-
+        generation++;
+        refreshing = false;
+        document.getElementById("overviewRefresh").addEventListener("click", refresh);
         refresh();
     }
 
@@ -669,7 +680,8 @@
     function unmount()
     {
         mounted = false;
-
+        generation++;
+        document.getElementById("overviewRefresh").removeEventListener("click", refresh);
         if (refreshTimer != null)
         {
             clearTimeout(refreshTimer);

@@ -4,10 +4,13 @@
             <h1 class="page-title">Wi-Fi</h1>
             <p class="page-description">查看无线链路与对端状态，调整当前角色的无线配置</p>
         </div>
-        <div class="wifi-refresh">
+        <div class="page-header-actions">
+            <span class="page-refresh-feedback" role="status" aria-live="polite">
             <span id="wifiRefreshDot" class="wifi-refresh-dot"></span>
             <span id="wifiRefreshText">正在读取状态…</span>
-            <button id="wifiRefreshButton" type="button">刷新</button>
+
+        </span>
+            <button id="wifiRefreshButton" class="page-refresh-button" type="button"><span class="page-refresh-icon" aria-hidden="true">↻</span>刷新</button>
         </div>
     </div>
 

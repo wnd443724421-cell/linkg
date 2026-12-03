@@ -25,6 +25,7 @@
 /****************************** 全局上下文 ******************************/
 
 // Web最后启动；初始化及反初始化期间无请求，运行期间仅Web服务线程访问。
+static linkg_device_role_t    g_web_network_running_role;           // 服务启动时的设备角色
 static linkg_network_config_t g_web_network_running;                // 服务启动时的运行快照
 static char                   g_web_network_instance[80];           // 每轮完整服务初始化的标识
 static bool                   g_web_network_restart_armed  = false; // 等待当前响应发送完成
@@ -58,7 +59,7 @@ static bool _linkg_web_network_equal(const linkg_network_config_t *left, const l
 /**
  * @brief 添加一份基础网络快照，所有JSON子对象由parent持有。
  */
-static int _linkg_web_network_json(cJSON *parent, const char *key, const linkg_network_config_t *config)
+static int _linkg_web_network_json(cJSON *parent, const char *key, const linkg_network_config_t *config, linkg_device_role_t role)
 {
     cJSON                       *object;
     cJSON                       *dhcp;
@@ -91,6 +92,7 @@ static int _linkg_web_network_json(cJSON *parent, const char *key, const linkg_n
 
     dhcp = cJSON_AddObjectToObject(object, "dhcp");
     if (dhcp == NULL ||
+        linkg_json_add_string(object, "role", role == LINKG_DEVICE_ROLE_AP ? "ap" : "sta") != 0 ||
         linkg_json_add_int(object, "node_id", config->node_id) != 0 ||
         linkg_json_add_string(object, "virtual_network", virtual_network_text) != 0 ||
         linkg_json_add_string(object, "ethernet_network", network_text) != 0 ||
@@ -170,6 +172,40 @@ static int _linkg_web_network_parse(const cJSON *param, linkg_network_config_t *
     return linkg_network_config_validate(network) == 0 ? 0 : -EINVAL;
 }
 
+/**
+ * @brief 读取角色，旧版基础网络请求未携带角色时保持原配置。
+ */
+static int _linkg_web_network_parse_role(const cJSON *param, linkg_device_role_t *role)
+{
+    const cJSON *value;
+
+    value = cJSON_GetObjectItemCaseSensitive(param, "role");
+    if (value == NULL)
+    {
+        return 0;
+    }
+
+    if (!cJSON_IsString(value) || value->valuestring == NULL)
+    {
+        return -EINVAL;
+    }
+
+    if (strcmp(value->valuestring, "ap") == 0)
+    {
+        *role = LINKG_DEVICE_ROLE_AP;
+    }
+    else if (strcmp(value->valuestring, "sta") == 0)
+    {
+        *role = LINKG_DEVICE_ROLE_STA;
+    }
+    else
+    {
+        return -EINVAL;
+    }
+
+    return 0;
+}
+
 /****************************** 服务接口 ******************************/
 
 /**
@@ -177,14 +213,23 @@ static int _linkg_web_network_parse(const cJSON *param, linkg_network_config_t *
  */
 int _linkg_web_network_basic_init(void)
 {
-    struct timespec now;
-    int             ret;
+    linkg_device_config_t device;
+    struct timespec       now;
+    int                   ret;
 
     ret = linkg_config_get_network(&g_web_network_running);
     if (ret != 0)
     {
         return ret;
     }
+
+    ret = linkg_config_get_device(&device);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    g_web_network_running_role = device.role;
 
     if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
     {
@@ -268,14 +313,14 @@ int _linkg_web_handler_network_basic_get(const cJSON *param, char **response)
         return -ENOMEM;
     }
 
-    ret = _linkg_web_network_json(data, "running", &g_web_network_running);
+    ret = _linkg_web_network_json(data, "running", &g_web_network_running, g_web_network_running_role);
     if (ret == 0)
     {
-        ret = _linkg_web_network_json(data, "saved", &saved.network);
+        ret = _linkg_web_network_json(data, "saved", &saved.network, saved.device.role);
     }
 
     if (ret != 0 ||
-        linkg_json_add_bool(data, "pending_restart", !_linkg_web_network_equal(&saved.network, &g_web_network_running)) != 0 ||
+        linkg_json_add_bool(data, "pending_restart", saved.device.role != g_web_network_running_role || !_linkg_web_network_equal(&saved.network, &g_web_network_running)) != 0 ||
         linkg_json_add_bool(data, "runtime_confirmed", !g_web_network_dhcp_uncertain) != 0 ||
         linkg_json_add_bool(data, "persistence_confirmed", !g_web_network_save_uncertain) != 0 ||
         linkg_json_add_bool(data, "restart_failed", g_web_network_restart_failed) != 0 ||
@@ -323,12 +368,18 @@ int _linkg_web_handler_network_basic_set(const cJSON *param, char **response)
         return _linkg_web_response_error(LINKG_WEB_CMD_NETWORK_BASIC_SET, "网络配置无效：检查JSON类型、节点1–254、私有/16和/24网段及地址重叠", response);
     }
 
-    if (_linkg_web_network_equal(&old_config.network, &new_config.network))
+    if (_linkg_web_network_parse_role(param, &new_config.device.role) != 0)
+    {
+        return _linkg_web_response_error(LINKG_WEB_CMD_NETWORK_BASIC_SET, "设备角色无效，请选择 AP 或 STA", response);
+    }
+
+    if (old_config.device.role == new_config.device.role && _linkg_web_network_equal(&old_config.network, &new_config.network))
     {
         return _linkg_web_network_apply_response(LINKG_WEB_CMD_NETWORK_BASIC_SET, "none", response);
     }
 
-    restart = !_linkg_web_network_addresses_equal(&old_config.network, &new_config.network) ||
+    restart = old_config.device.role != new_config.device.role ||
+              !_linkg_web_network_addresses_equal(&old_config.network, &new_config.network) ||
               old_config.network.direct_snat_enabled != new_config.network.direct_snat_enabled;
     ret = _linkg_web_network_apply_response(LINKG_WEB_CMD_NETWORK_BASIC_SET,
                                            restart ? "restart_required" : "dynamic", &success_response);
@@ -391,6 +442,7 @@ int _linkg_web_handler_network_basic_restart(const cJSON *param, char **response
 {
     linkg_config_t         saved;
     linkg_network_config_t confirmed;
+    linkg_device_role_t     confirmed_role;
     char                   instance[sizeof(g_web_network_instance)];
     int                    ret;
 
@@ -417,13 +469,16 @@ int _linkg_web_handler_network_basic_restart(const cJSON *param, char **response
         return _linkg_web_response_error(LINKG_WEB_CMD_NETWORK_BASIC_RESTART, "读取配置失败，未重启", response);
     }
 
-    if (_linkg_web_network_equal(&saved.network, &g_web_network_running) && !g_web_network_dhcp_uncertain)
+    if (saved.device.role == g_web_network_running_role &&
+        _linkg_web_network_equal(&saved.network, &g_web_network_running) && !g_web_network_dhcp_uncertain)
     {
         return _linkg_web_network_apply_response(LINKG_WEB_CMD_NETWORK_BASIC_RESTART, "none", response);
     }
 
-    confirmed = saved.network;
-    if (_linkg_web_network_parse(param, &confirmed) != 0 || !_linkg_web_network_equal(&confirmed, &saved.network))
+    confirmed      = saved.network;
+    confirmed_role = saved.device.role;
+    if (_linkg_web_network_parse(param, &confirmed) != 0 || !_linkg_web_network_equal(&confirmed, &saved.network) ||
+        _linkg_web_network_parse_role(param, &confirmed_role) != 0 || confirmed_role != saved.device.role)
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_NETWORK_BASIC_RESTART, "已保存配置已变化，请重新加载后确认重启", response);
     }

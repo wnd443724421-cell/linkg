@@ -353,6 +353,7 @@
     function controls()
     {
         const blocked = working || active || !connected;
+        field("Refresh").disabled = working || polling;
         field("File").disabled = blocked;
         field("FilePicker").classList.toggle("is-disabled", blocked);
         field("Upload").disabled = blocked || file === null;
@@ -360,10 +361,19 @@
         field("StartPanel").hidden = !uploaded;
     }
 
+    function reload()
+    {
+        if (!root || polling || working) { return; }
+        clearTimeout(timer);
+        timer = null;
+        poll(generation);
+    }
+
     async function poll(run)
     {
         if (!valid(run) || polling) { return; }
         polling = true;
+        controls();
 
         try
         {
@@ -602,6 +612,7 @@
             lastUploadPercent = 0;
 
             field("File").addEventListener("change", selectFile);
+            field("Refresh").addEventListener("click", reload);
             field("Upload").addEventListener("click", upload);
             field("Start").addEventListener("click", start);
 
@@ -617,6 +628,7 @@
             if (root)
             {
                 field("File").removeEventListener("change", selectFile);
+                field("Refresh").removeEventListener("click", reload);
                 field("Upload").removeEventListener("click", upload);
                 field("Start").removeEventListener("click", start);
             }

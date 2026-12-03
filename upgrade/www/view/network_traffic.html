@@ -46,9 +46,7 @@
             <p class="page-description">按协议与端口将业务归类为实时或视频流量，未匹配的流量按普通数据处理</p>
         </div>
 
-        <button id="trafficRulesReloadButton" class="traffic-rules-reload-button" type="button" disabled>
-            刷新
-        </button>
+        <button id="trafficRulesReloadButton" class="page-refresh-button" type="button" disabled><span class="page-refresh-icon" aria-hidden="true">↻</span>刷新</button>
     </div>
 
     <section class="page-card traffic-rules-section">
@@ -80,6 +78,8 @@
                 </span>
 
                 <div class="traffic-rules-actions">
+                    <button id="trafficRulesFooterAddButton" class="traffic-rules-add-button"
+                        type="button" disabled>添加规则</button>
                     <button id="trafficRulesResetButton"
                         class="traffic-rules-button traffic-rules-button-secondary"
                         type="button" disabled>还原</button>

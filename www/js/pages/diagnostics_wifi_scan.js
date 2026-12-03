@@ -1,6 +1,8 @@
 (function () {
     "use strict";
 
+    let refreshing = false;
+
     const STATES = {idle: "尚未执行", starting: "正在准备扫描", running: "正在扫描", restoring: "正在恢复 Wi-Fi", completed: "扫描完成 · Wi-Fi 服务已启动", cancelled: "已取消 · Wi-Fi 服务已启动", failed: "任务失败"};
     let root = null;
     let timer = null;
@@ -120,8 +122,14 @@
     }
 
     /** 串行轮询；短暂断线时保留结果并等待设备自动恢复。 */
+    function reload() { refresh(session); }
     async function refresh(token)
     {
+        if (!root || token !== session || refreshing) { return; }
+        refreshing = true;
+        clearTimeout(timer);
+        timer = null;
+        field("scanRefresh").disabled = true;
         try
         {
             const response = await LinkGWifiScanApi.get();
@@ -136,7 +144,12 @@
             field("scanMessage").textContent = "设备连接暂时中断，正在重连。后台任务不会因页面断开而停止。";
             buttons();
         }
-        if (token === session && root) { timer = setTimeout(function () { refresh(token); }, 1000); }
+        if (token === session && root)
+        {
+            refreshing = false;
+            field("scanRefresh").disabled = false;
+            timer = setTimeout(function () { refresh(token); }, 1000);
+        }
     }
 
     /** 提交扫描任务，提交响应丢失时通过状态查询恢复。 */
@@ -174,6 +187,7 @@
     /** 初始化页面并获取本次应用实例及工作带宽。 */
     function mount()
     {
+        refreshing = false;
         root = document.getElementById("wifiScanPage");
         session++;
         const token = session;
@@ -184,6 +198,7 @@
         busy = false;
         actionMessage = "";
         status = null;
+        field("scanRefresh").addEventListener("click", reload);
         field("scanStart").addEventListener("click", start);
         field("scanStop").addEventListener("click", stop);
         LinkGDeviceApi.get().then(function (response) {
@@ -198,6 +213,7 @@
     /** 离开页面仅回收轮询，后台扫描始终负责恢复无线业务。 */
     function unmount()
     {
+        field("scanRefresh").removeEventListener("click", reload);
         session++;
         clearTimeout(timer);
         root = null;

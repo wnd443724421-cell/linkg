@@ -1,6 +1,8 @@
 (function () {
     "use strict";
 
+    let refreshing = false;
+
     const STATES = {
         idle: "尚未测试",
         starting: "等待接管蜂窝资源",
@@ -154,8 +156,14 @@
             data.job_id ? "上次测试：" + (data.rat === 2 ? "n" : "B") + data.band + " / " + frequency(data.actual_khz) + " MHz / " + data.bandwidth_khz/1000 + " MHz" : "");
         update();
     }
+    function reload() { refresh(session); }
     async function refresh(token)
     {
+        if (!root || token !== session || refreshing) { return; }
+        refreshing = true;
+        clearTimeout(timer);
+        timer = null;
+        field("rfRefresh").disabled = true;
         try
         {
             const response = await LinkGRfTestApi.get();
@@ -170,7 +178,12 @@
             field("rfMessage").textContent = "设备连接中断，后台仍负责超时停止；请等待重连。";
             update();
         }
-        if (token === session && root) { timer = setTimeout(() => refresh(token), 1000); }
+        if (token === session && root)
+        {
+            refreshing = false;
+            field("rfRefresh").disabled = false;
+            timer = setTimeout(function () { refresh(token); }, 1000);
+        }
     }
     async function start()
     {
@@ -199,12 +212,14 @@
     }
     function mount()
     {
+        refreshing = false;
         root = document.getElementById("rfTestPage");
         session++; status = null; bands = []; busy = false; loaded = false; message = "";
         field("rfRat").addEventListener("change", updateBands);
         field("rfBand").addEventListener("change", updateWidths);
         field("rfBw").addEventListener("change", update);
         field("rfFreq").addEventListener("input", update);
+        field("rfRefresh").addEventListener("click", reload);
         field("rfStart").addEventListener("click", start);
         field("rfStop").addEventListener("click", stop);
         update();
@@ -212,6 +227,7 @@
     }
     function unmount()
     {
+        field("rfRefresh").removeEventListener("click", reload);
         session++;
         clearTimeout(timer);
         root = null;

@@ -106,7 +106,7 @@
         {
             if (root && serial === generation)
             {
-                status("读取设备信息失败：" + error.message + "。请检查连接后刷新信息。", "error");
+                status("读取设备信息失败：" + error.message + "。请检查连接后刷新。", "error");
             }
         }
         finally

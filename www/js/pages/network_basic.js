@@ -9,23 +9,21 @@
     let timer = null;
 
     function field(name) { return root.querySelector("#networkBasic" + name); }
-    function handleNatHelpOutsideClick(event)
+    function handleHelpOutsideClick(event)
     {
         if (!root) { return; }
 
-        const help = field("NatHelp");
-        if (help && help.open && !help.contains(event.target))
-        {
-            help.open = false;
-        }
+        root.querySelectorAll(".network-basic-help[open]").forEach(function (help) {
+            if (!help.contains(event.target)) { help.open = false; }
+        });
     }
-    function handleIndependentChoiceClick(event)
+    function handleAccessChoiceClick(event)
     {
-        const choice = field("IndependentChoice");
-        const input = field("IndependentMode");
+        const choice = event.currentTarget;
+        const input = choice.querySelector("input[name=networkBasicAccessMode]");
 
         if (!choice || !input || input.disabled || event.target === input || input.checked ||
-            event.target.closest("label") || event.target.closest(".network-basic-nat-help"))
+            event.target.closest("label") || event.target.closest(".network-basic-help"))
         {
             return;
         }
@@ -43,6 +41,7 @@
     function configOnly(config)
     {
         return {
+            role: config.role,
             node_id: config.node_id,
             virtual_network: config.virtual_network,
             ethernet_network: config.ethernet_network,
@@ -101,6 +100,8 @@
     function readForm()
     {
         const config = readVirtualForm();
+        config.role = field("Role").value;
+        if (config.role !== "ap" && config.role !== "sta") { throw new Error("请选择 AP 或 STA 角色"); }
         const direct = field("DirectMode").checked;
         config.ethernet_network = direct ? localVirtualNetwork(config) : readIndependentNetwork();
         config.direct_snat_enabled = field("DirectSnatEnabled").checked;
@@ -108,7 +109,7 @@
         if (!direct && config.ethernet_network.split(".").slice(0, 2).join(".") ===
             config.virtual_network.split(".").slice(0, 2).join("."))
         {
-            throw new Error("NAT 映射下，本地接入网段不能与组网网段重叠，请修改网段或选择路由转发。");
+            throw new Error("NAT 模式下，本地接入网段不能与组网网段重叠，请修改网段或选择路由模式。");
         }
         return config;
     }
@@ -193,6 +194,7 @@
         const independent = direct ?
             (virtual[0] === "192" && virtual[1] === "168" ? ["", "", ""] : ["192", "168", "1"]) :
             config.ethernet_network.split(".").slice(0, 3);
+        field("Role").value = config.role;
         field("NodeId").value = config.node_id;
         virtual.slice(0, 2).forEach(function (part, index) {
             field("VirtualOctet" + (index + 1)).value = part;
@@ -218,6 +220,11 @@
         const direct = field("DirectMode").checked;
         let virtual = null;
         try { virtual = localVirtualNetwork(readVirtualForm()); } catch (error) { /* 组网配置尚未输入完整。 */ }
+        const address = virtual === null ? null : virtual.split(".").slice(0, 3).concat([1]).join(".");
+        const current = data && data.running.virtual_ip;
+        text("VirtualPreview", address === null ? "—" : current && current !== address ? current + " → " + address : address);
+        text("RouteExampleDevice", virtual === null ? "—" : virtual.split(".").slice(0, 3).concat([10]).join("."));
+        text("RouteExampleGateway", address === null ? "—" : address);
         text("AutomaticSubnet", virtual === null ? "—" : virtual + "/24");
         text("EthernetTag", direct ? "跟随组网" : "本机独立");
         field("IndependentFields").hidden = direct;
@@ -229,7 +236,7 @@
         renderAddressPreview();
         let valid = true;
         try { readForm(); } catch (error) { valid = false; }
-        root.querySelectorAll("#networkBasicConfig input").forEach(function (input) {
+        root.querySelectorAll("#networkBasicConfig input, #networkBasicConfig select").forEach(function (input) {
             input.disabled = busy || !connected;
         });
         // DHCP 关闭时隐藏下发选项，保留选择供再次开启时使用。
@@ -252,7 +259,11 @@
     function validateData(next)
     {
         [next && next.running, next && next.saved].forEach(function (config) {
-            if (!config || !Number.isInteger(config.node_id) || config.node_id < 1 || config.node_id > 254 ||
+            if (config && config.role === undefined)
+            {
+                throw new Error("设备程序与页面版本不一致，请更新 LinkG 主程序并重启服务");
+            }
+            if (!config || (config.role !== "ap" && config.role !== "sta") || !Number.isInteger(config.node_id) || config.node_id < 1 || config.node_id > 254 ||
                 typeof config.direct_snat_enabled !== "boolean" ||
                 !config.dhcp || typeof config.dhcp.enabled !== "boolean" || typeof config.dhcp.default_gateway !== "boolean")
             {
@@ -271,12 +282,13 @@
         validateData(next);
         data = next;
         connected = true;
+        text("CurrentRole", data.running.role === "ap" ? "AP · 中心节点" : "STA · 接入节点");
         text("CurrentNode", data.running.node_id);
         text("CurrentVirtual", data.running.virtual_ip);
         text("CurrentEthernet", data.running.ethernet_ip);
         const direct = data.running.ethernet_network === localVirtualNetwork(data.running);
         text("RuntimeNote", data.runtime_confirmed ? "当前运行配置 · " + (direct ?
-            "路由转发 · " + (data.running.direct_snat_enabled ? "源地址转换已开启" : "源地址转换已关闭") : "NAT 映射") :
+            "路由模式 · " + (data.running.direct_snat_enabled ? "源地址转换已开启" : "源地址转换已关闭") : "NAT 模式") :
             "运行状态无法确认，请检查设备");
         text("SavedNote", !data.persistence_confirmed ? "持久配置状态无法确认，请重新保存" :
             data.pending_restart ? "已保存 · 尚待重启生效" : "已保存配置与运行配置一致");
@@ -313,8 +325,8 @@
             if (root && serial === generation)
             {
                 connected = false;
-                text("RuntimeNote", "连接异常，显示上次读取信息");
-                status("读取失败：" + error.message + "。请检查连接并点击刷新状态。", true);
+                text("RuntimeNote", data ? "读取异常，显示上次读取信息" : "信息尚未读取");
+                status("读取失败：" + error.message + "。请检查连接并点击刷新。", true);
             }
         }
         finally
@@ -325,6 +337,7 @@
     function changeNotice(before, after)
     {
         const notices = [];
+        if (before.role !== after.role) { notices.push("设备角色将在服务重启后切换为 " + after.role.toUpperCase() + "。"); }
         if (before.ethernet_network !== after.ethernet_network)
         {
             notices.push("本地接入网段变更后，接入设备需更新 IP 配置，并使用新的本地网关地址访问管理页面。");
@@ -383,7 +396,7 @@
         catch (error)
         {
             if (!root || serial !== generation) { return; }
-            const message = error.confirmed ? error.message : "保存结果无法确认：" + error.message + "。请刷新状态核对，勿重复提交。";
+            const message = error.confirmed ? error.message : "保存结果无法确认：" + error.message + "。请刷新核对，勿重复提交。";
             try { await fetchState(false); } catch (ignored) { connected = false; }
             if (root && serial === generation) { status(message, true); }
         }
@@ -504,8 +517,10 @@
             data = null;
             busy = false;
             connected = false;
-            document.addEventListener("click", handleNatHelpOutsideClick);
-            field("IndependentChoice").addEventListener("click", handleIndependentChoiceClick);
+            document.addEventListener("click", handleHelpOutsideClick);
+            ["IndependentChoice", "DirectChoice"].forEach(function (name) {
+                field(name).addEventListener("click", handleAccessChoiceClick);
+            });
             field("ReloadButton").addEventListener("click", load);
             field("SaveButton").addEventListener("click", save);
             field("RestartButton").addEventListener("click", restart);
@@ -520,10 +535,12 @@
         },
         unmount: function () {
             generation++;
-            document.removeEventListener("click", handleNatHelpOutsideClick);
+            document.removeEventListener("click", handleHelpOutsideClick);
             if (root)
             {
-                field("IndependentChoice").removeEventListener("click", handleIndependentChoiceClick);
+                ["IndependentChoice", "DirectChoice"].forEach(function (name) {
+                    field(name).removeEventListener("click", handleAccessChoiceClick);
+                });
             }
             clearTimeout(timer);
             timer = null;
