@@ -9,6 +9,8 @@
     let activePageModule = null;
     let initialized = false;
     let runningRole = null;
+    let headerConnected = false;
+    let headerRestartState = {busy:false, phase:"idle", message:"", kind:""};
 
     /**
      * 统一控制普通页面移动导航，不干扰 UART 专用页面的导航状态。
@@ -446,6 +448,56 @@
     }
 
     /**
+     * 根据共享重启任务更新顶部快捷操作。
+     */
+    function updateHeaderRestartControls()
+    {
+        const button = document.getElementById("headerRestartButton");
+        const feedback = document.getElementById("headerRestartFeedback");
+        const state = headerRestartState;
+
+        if (button == null) { return; }
+
+        button.disabled = !headerConnected || state.busy;
+        button.textContent = state.busy ?
+            (state.phase === "waiting" ? "正在重启…" : "处理中…") : "重启 LinkG";
+        button.title = state.message || "重启 LinkG 服务，不重启 Linux 系统";
+
+        if (feedback == null) { return; }
+        feedback.classList.remove("is-success", "is-error", "is-warning");
+        if (state.busy)
+        {
+            feedback.hidden = false;
+            feedback.textContent = state.phase === "waiting" ? "等待服务恢复" : "正在处理";
+            feedback.classList.add("is-warning");
+        }
+        else if (state.kind === "success")
+        {
+            feedback.hidden = false;
+            feedback.textContent = "已恢复";
+            feedback.classList.add("is-success");
+        }
+        else if (state.kind === "error" || state.kind === "warning")
+        {
+            feedback.hidden = false;
+            feedback.textContent = state.kind === "error" ? "操作失败" : "未确认恢复";
+            feedback.classList.add(state.kind === "error" ? "is-error" : "is-warning");
+        }
+        else
+        {
+            feedback.hidden = true;
+            feedback.textContent = "";
+        }
+        feedback.title = state.message || "";
+    }
+
+    function renderHeaderRestartState(state)
+    {
+        headerRestartState = state || {busy:false, phase:"idle", message:"", kind:""};
+        updateHeaderRestartControls();
+    }
+
+    /**
      * Header只展示设备身份；状态灯代表查询成功，不代表业务Path可用。
      */
     function renderHeader(data)
@@ -497,6 +549,8 @@
 
         statusText.title = "状态查询正常；三类业务计划请在概览或切换状态页查看。";
         statusText.textContent = text;
+        headerConnected = true;
+        updateHeaderRestartControls();
         setHeaderIndicator("is-online");
     }
 
@@ -513,6 +567,8 @@
             statusText.textContent = "设备连接异常";
         }
 
+        headerConnected = false;
+        updateHeaderRestartControls();
         setHeaderIndicator("is-offline");
 
         if (runningRole === null && getCurrentRoute() === "switch/policy")
@@ -564,6 +620,15 @@
         initialized = true;
 
         initMenu();
+
+        const restartButton = document.getElementById("headerRestartButton");
+        if (restartButton != null)
+        {
+            restartButton.addEventListener("click", function () {
+                window.LinkGSystemApi.restart("services");
+            });
+        }
+        window.LinkGSystemApi.subscribeRestart(renderHeaderRestartState);
 
         if (!window.location.hash)
         {
