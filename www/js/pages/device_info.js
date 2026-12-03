@@ -25,11 +25,11 @@
         field("Reload").disabled = busy;
     }
 
-    function wifiName(type)
+    function hardwareVariantCode(type)
     {
-        if (type === "domestic") { return "国产 PA"; }
-        if (type === "imported") { return "进口 PA"; }
-        return "未知";
+        if (type === "imported") { return "A"; }
+        if (type === "domestic") { return "B"; }
+        return "";
     }
 
     function factoryValue(value, fieldState)
@@ -75,11 +75,16 @@
         const device = data.device;
         const serial = factoryValue(device.serial_number, device.serial_state);
         const hardware = factoryValue(device.hardware_version, device.hardware_state);
+        const variantCode = hardwareVariantCode(device.wifi_hardware);
+
+        if (hardware.kind === "normal" && variantCode)
+        {
+            hardware.value += "（" + variantCode + "）";
+        }
 
         setInfo("Model", device.model || "—");
         setInfo("Serial", serial.value, serial.kind);
         setInfo("HardwareVersion", hardware.value, hardware.kind);
-        setInfo("WifiHardware", wifiName(device.wifi_hardware), device.wifi_hardware === "unknown" ? "muted" : "normal");
         setInfo("SoftwareVersion", device.software_version || "—");
         setInfo("BuildDate", device.build_date || "—");
     }
