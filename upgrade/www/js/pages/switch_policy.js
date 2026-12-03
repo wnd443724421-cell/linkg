@@ -90,7 +90,7 @@
         field("Threshold").value = String(config.rtt_threshold_ms);
         field("Threshold").min = String(minRtt);
         field("Threshold").max = String(maxRtt);
-        field("Range").textContent = "允许范围：" + minRtt + "～" + maxRtt + " ms。";
+        field("Range").textContent = minRtt + "～" + maxRtt + " ms";
     }
 
     function accept(data)
@@ -201,7 +201,7 @@
             if (!validSession(session)) { return; }
             // 网络超时或设备错误均重新读取后再允许写入，避免误认保存结果。
             saved = null;
-            message(error.message + "；请重新读取配置确认保存结果", "is-error");
+            message(error.message + "；请刷新确认保存结果", "is-error");
         }
         finally
         {
@@ -209,6 +209,30 @@
             {
                 busy = false;
                 controls();
+            }
+        }
+    }
+
+    function handleHelpOutsideClick(event)
+    {
+        const help = field("Help");
+
+        if (help && help.open && !help.contains(event.target))
+        {
+            help.open = false;
+        }
+    }
+
+    function handleHelpKeyDown(event)
+    {
+        const help = field("Help");
+
+        if (event.key === "Escape" && help && help.open)
+        {
+            help.open = false;
+            if (help.contains(document.activeElement))
+            {
+                help.querySelector("summary").focus();
             }
         }
     }
@@ -222,6 +246,8 @@
         busy = false;
         saved = null;
 
+        document.addEventListener("click", handleHelpOutsideClick);
+        document.addEventListener("keydown", handleHelpKeyDown);
         field("ReloadButton").addEventListener("click", loadConfig);
         field("Form").addEventListener("submit", applyConfig);
         field("Form").addEventListener("input", onDraftChanged);
@@ -236,6 +262,8 @@
         sessionSerial++;
         saved = null;
 
+        document.removeEventListener("click", handleHelpOutsideClick);
+        document.removeEventListener("keydown", handleHelpKeyDown);
         field("ReloadButton").removeEventListener("click", loadConfig);
         field("Form").removeEventListener("submit", applyConfig);
         field("Form").removeEventListener("input", onDraftChanged);

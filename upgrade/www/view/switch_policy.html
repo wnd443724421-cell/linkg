@@ -1,20 +1,28 @@
 <div class="page switch-policy-page">
     <div class="page-header">
         <h1 class="page-title">策略配置</h1>
-        <p class="page-description">配置 STA 的实时业务延迟保护参数</p>
     </div>
 
     <section class="page-card">
         <div class="page-card-header">
-            <h2 class="page-card-title">实时业务保护</h2>
-            <button id="switchPolicyReloadButton" class="switch-policy-button" type="button">重新读取</button>
+            <div class="switch-policy-title">
+                <h2 class="page-card-title">实时业务保护</h2>
+                <details id="switchPolicyHelp" class="switch-policy-help">
+                    <summary class="switch-policy-help-trigger" aria-label="查看实时业务保护说明"
+                        aria-controls="switchPolicyHelpContent">?</summary>
+                    <div id="switchPolicyHelpContent" class="switch-policy-help-popover" role="region" aria-label="实时业务保护说明">
+                        <p>开启后，LinkG 根据实时业务的往返延时自动调整链路策略，尽可能将实时业务延时控制在设定阈值以内。</p>
+                        <p>适用于遥控、遥测等对延时敏感的业务。</p>
+                    </div>
+                </details>
+            </div>
+            <button id="switchPolicyReloadButton" class="switch-policy-button" type="button">刷新</button>
         </div>
 
         <form id="switchPolicyForm" class="page-card-body" novalidate>
             <div class="switch-policy-row">
                 <div>
-                    <label for="switchPolicyEnabled">实时业务保护</label>
-                    <p>Wi-Fi 实时业务往返时延持续异常时，主动保护实时业务通信。</p>
+                    <label for="switchPolicyEnabled">启用实时业务保护</label>
                 </div>
                 <label class="switch-policy-toggle">
                     <input id="switchPolicyEnabled" type="checkbox" aria-label="启用实时业务保护" disabled>
@@ -24,8 +32,8 @@
 
             <div class="switch-policy-row">
                 <div>
-                    <label for="switchPolicyThreshold">RTT 保护阈值</label>
-                    <p id="switchPolicyRange">允许范围：10～200 ms。</p>
+                    <label for="switchPolicyThreshold">实时业务延时阈值</label>
+                    <span id="switchPolicyRange" class="switch-policy-range">10～200 ms</span>
                 </div>
                 <div class="switch-policy-number">
                     <input id="switchPolicyThreshold" type="number" min="10" max="200" step="1"
@@ -33,9 +41,6 @@
                     <span>ms</span>
                 </div>
             </div>
-
-            <p class="switch-policy-note">关闭后不影响原有丢包、负载切换及链路恢复策略。保存无需重启服务。</p>
-            <p class="switch-policy-note" id="switchPolicyStageNote">保护开启后，实时延迟参与负载迁移及低优先级LOAD恢复判决。</p>
 
             <div class="switch-policy-footer">
                 <span id="switchPolicyMessage" role="status" aria-live="polite">正在读取配置…</span>
