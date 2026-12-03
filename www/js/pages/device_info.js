@@ -77,7 +77,7 @@
         const hardware = factoryValue(device.hardware_version, device.hardware_state);
         const variantCode = hardwareVariantCode(device.wifi_hardware);
 
-        if (hardware.kind === "normal" && variantCode)
+        if ((hardware.kind === "normal" || hardware.kind === "muted") && variantCode)
         {
             hardware.value += "（" + variantCode + "）";
         }
