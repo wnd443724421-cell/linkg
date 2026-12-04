@@ -13,7 +13,6 @@
 #include <errno.h>
 #include <pthread.h>
 #include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -21,9 +20,7 @@
 #include "linkg_file.h"
 #include "linkg_json.h"
 #include "linkg_log.h"
-#include "linkg_network_ops.h"
 #include "linkg_product.h"
-#include "linkg_system_resources.h"
 
 #include "config_internal.h"
 
@@ -313,31 +310,35 @@ static int _config_read_validated_file(const char *path, linkg_config_t *config,
 /****************************** 出厂文件恢复 ******************************/
 
 /**
- * @brief 从有效SN提取四位出厂年份和六位流水号。
+ * @brief 校验完整SN格式，并直接使用SN作为默认SSID。
  */
 static bool _config_factory_sn_ssid(const linkg_device_info_t *info, char *ssid, size_t capacity)
 {
     const char *suffix;
+    size_t      prefix_length;
     size_t      length;
     size_t      index;
-    int         ret;
 
     if (info->serial_state != LINKG_DEVICE_FIELD_VALID)
     {
         return false;
     }
 
-    length = strlen(info->serial_number);
-    if (length < 10U)
+    prefix_length = sizeof(LINKG_PRODUCT_MODEL "-") - 1U;
+    length = strnlen(info->serial_number, sizeof(info->serial_number));
+
+    if (length != prefix_length + 10U || length >= capacity ||
+        strncmp(info->serial_number, LINKG_PRODUCT_MODEL "-", prefix_length) != 0)
     {
         return false;
     }
 
-    suffix = info->serial_number + length - 10U;
-    if (suffix != info->serial_number && suffix[-1] >= '0' && suffix[-1] <= '9')
+    suffix = info->serial_number + prefix_length;
+    if (suffix[0] == '0')
     {
         return false;
     }
+
     for (index = 0U; index < 10U; index++)
     {
         if (suffix[index] < '0' || suffix[index] > '9')
@@ -345,46 +346,10 @@ static bool _config_factory_sn_ssid(const linkg_device_info_t *info, char *ssid,
             return false;
         }
     }
-    if (suffix[0] == '0')
-    {
-        return false;
-    }
 
-    ret = snprintf(ssid, capacity, LINKG_PRODUCT_MODEL "-%s", suffix);
-    return ret > 0 && (size_t)ret < capacity;
-}
+    memcpy(ssid, info->serial_number, length + 1U);
 
-/**
- * @brief SN尚未烧录时尝试使用完整的本机以太网MAC作为默认名称。
- */
-static bool _config_factory_mac_ssid(char *ssid, size_t capacity)
-{
-    uint8_t mac[LINKG_NETWORK_MAC_ADDRESS_LENGTH];
-    uint8_t nonzero;
-    size_t  index;
-    int     ret;
-
-    if (linkg_network_interface_get_mac(LINKG_RESOURCE_INTERFACE_ETHERNET, mac) != 0 ||
-        (mac[0] & 1U) != 0U)
-    {
-        return false;
-    }
-
-    nonzero = 0U;
-    for (index = 0U; index < sizeof(mac); index++)
-    {
-        nonzero |= mac[index];
-    }
-    if (nonzero == 0U)
-    {
-        return false;
-    }
-
-    ret = snprintf(ssid, capacity, LINKG_PRODUCT_MODEL "-%02X%02X%02X%02X%02X%02X",
-                   (unsigned int)mac[0], (unsigned int)mac[1], (unsigned int)mac[2],
-                   (unsigned int)mac[3], (unsigned int)mac[4], (unsigned int)mac[5]);
-
-    return ret > 0 && (size_t)ret < capacity;
+    return true;
 }
 
 /**
@@ -405,12 +370,8 @@ static bool _config_factory_wifi_ssid(linkg_config_t *config)
 
     if (linkg_device_info_get(&info) != 0 || !_config_factory_sn_ssid(&info, ssid, sizeof(ssid)))
     {
-        if (!_config_factory_mac_ssid(ssid, sizeof(ssid)))
-        {
-            LINKG_LOG_WARN("CONFIG: no valid SN or Ethernet MAC; preserving factory SSID");
-            return false;
-        }
-        LINKG_LOG_WARN("CONFIG: factory SSID uses Ethernet MAC; provision SN before shipment");
+        LINKG_LOG_WARN("CONFIG: no valid SN; preserving factory SSID");
+        return false;
     }
 
     if (strcmp(wifi->ap.ssid, LINKG_PRODUCT_MODEL) == 0)

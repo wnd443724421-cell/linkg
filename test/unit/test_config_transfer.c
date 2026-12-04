@@ -39,15 +39,17 @@ static int  g_test_restart_failures;
 static uint64_t g_test_now = 1U;
 static int  g_test_restarts = 0;     // 替身生命周期接收到的重载次数
 static linkg_node_info_t g_test_local; // Web策略接口使用的实际运行角色
+static const char *g_test_serial = "LinkG-2026000530"; // 模拟设备SN
+static linkg_device_field_state_t g_test_serial_state = LINKG_DEVICE_FIELD_VALID; // 模拟SN读取状态
 
 /**
- * @brief 提供已烧录的固定设备SN，避免依赖真实Private分区。
+ * @brief 提供可控的设备SN及读取状态，避免依赖真实Private分区。
  */
 int linkg_device_info_get(linkg_device_info_t *out)
 {
     memset(out, 0, sizeof(*out));
-    out->serial_state = LINKG_DEVICE_FIELD_VALID;
-    (void)snprintf(out->serial_number, sizeof(out->serial_number), "LinkG-2026000530");
+    out->serial_state = g_test_serial_state;
+    (void)snprintf(out->serial_number, sizeof(out->serial_number), "%s", g_test_serial);
 
     return 0;
 }
@@ -313,6 +315,66 @@ static void test_load_recovery(void)
     TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
     TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
     TEST_CHECK_EQ(current.network.node_id, user.network.node_id);
+    linkg_config_deinit();
+}
+
+/**
+ * @brief 验证无效SN回退到默认名称，合法SN仅在恢复出厂时生效。
+ */
+static void test_factory_ssid(void)
+{
+    const char *invalid[] = {"", "LinkG", "Other-2026000530", "2026000530",
+                             "LinkG-202600053", "LinkG-20260005301", "LinkG-2026ABCDEF",
+                             "LinkG-0000000530"};
+    linkg_config_t current;
+    size_t         index;
+
+    g_test_serial_state = LINKG_DEVICE_FIELD_MISSING;
+    TEST_CHECK_EQ(unlink(g_test_file), 0);
+    TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
+    TEST_CHECK(strcmp(current.links.wifi.ap.ssid, "LinkG") == 0);
+    TEST_CHECK(strcmp(current.links.wifi.sta.ssid, "LinkG") == 0);
+
+    g_test_serial_state = LINKG_DEVICE_FIELD_ERROR;
+    TEST_CHECK_EQ(unlink(g_test_file), 0);
+    TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
+    TEST_CHECK(strcmp(current.links.wifi.ap.ssid, "LinkG") == 0);
+    TEST_CHECK(strcmp(current.links.wifi.sta.ssid, "LinkG") == 0);
+
+    g_test_serial_state = LINKG_DEVICE_FIELD_VALID;
+    for (index = 0U; index < sizeof(invalid) / sizeof(invalid[0]); index++)
+    {
+        g_test_serial = invalid[index];
+        TEST_CHECK_EQ(unlink(g_test_file), 0);
+        TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+        TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
+        TEST_CHECK(strcmp(current.links.wifi.ap.ssid, "LinkG") == 0);
+        TEST_CHECK(strcmp(current.links.wifi.sta.ssid, "LinkG") == 0);
+    }
+
+    g_test_serial = "LinkG-2027000001";
+    TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
+    TEST_CHECK(strcmp(current.links.wifi.ap.ssid, "LinkG") == 0);
+
+    TEST_CHECK_EQ(linkg_config_restore_factory(), CONFIG_OK);
+    linkg_config_deinit();
+    TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
+    TEST_CHECK(strcmp(current.links.wifi.ap.ssid, g_test_serial) == 0);
+    TEST_CHECK(strcmp(current.links.wifi.sta.ssid, g_test_serial) == 0);
+
+    memcpy(current.links.wifi.ap.ssid, "Custom-AP", sizeof("Custom-AP"));
+    memcpy(current.links.wifi.sta.ssid, "Custom-STA", sizeof("Custom-STA"));
+    TEST_CHECK_EQ(linkg_config_save(&current), CONFIG_OK);
+    g_test_serial = "LinkG-2026000530";
+    linkg_config_deinit();
+    TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
+    TEST_CHECK(strcmp(current.links.wifi.ap.ssid, "Custom-AP") == 0);
+    TEST_CHECK(strcmp(current.links.wifi.sta.ssid, "Custom-STA") == 0);
     linkg_config_deinit();
 }
 
@@ -785,6 +847,7 @@ int main(int argc, char **argv)
         return ret;
     }
     TEST_RUN(test_load_recovery);
+    TEST_RUN(test_factory_ssid);
     TEST_RUN(test_roundtrip);
     TEST_RUN(test_switch_policy_web);
     TEST_RUN(test_invalid_import);
