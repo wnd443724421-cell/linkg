@@ -169,10 +169,11 @@ static int _linkg_web_wifi_restore_config(const linkg_config_t *config, bool res
  */
 int _linkg_web_handler_wifi_config_get(const cJSON *param, char **response)
 {
-    linkg_config_t config;
-    const char    *role;
-    cJSON         *data;
-    int            ret;
+    linkg_config_t      config;
+    linkg_device_role_t running_role;
+    const char         *role;
+    cJSON              *data;
+    int                 ret;
     (void)param;
     if (response == NULL)
     {
@@ -184,7 +185,12 @@ int _linkg_web_handler_wifi_config_get(const cJSON *param, char **response)
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_GET, "获取全局配置失败", response);
     }
-    role = _linkg_web_wifi_role_string(config.device.role);
+    ret = linkg_network_get_running_role(&running_role);
+    if (ret != 0)
+    {
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_GET, "获取运行角色失败", response);
+    }
+    role = _linkg_web_wifi_role_string(running_role);
     if (role == NULL)
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_GET, "设备角色无效", response);
@@ -227,15 +233,16 @@ error:
  */
 int _linkg_web_handler_wifi_config_set(const cJSON *param, char **response)
 {
-    linkg_config_t old_config;
-    linkg_config_t new_config;
-    const cJSON   *wifi;
-    const char    *error_message;
-    cJSON         *data;
-    bool           dynamic_only;
-    bool           restore_network;
-    int            restore_ret;
-    int            ret;
+    linkg_config_t      old_config;
+    linkg_config_t      new_config;
+    linkg_device_role_t running_role;
+    const cJSON        *wifi;
+    const char         *error_message;
+    cJSON              *data;
+    bool                dynamic_only;
+    bool                restore_network;
+    int                 restore_ret;
+    int                 ret;
     if (param == NULL || response == NULL)
     {
         return -EINVAL;
@@ -257,7 +264,27 @@ int _linkg_web_handler_wifi_config_set(const cJSON *param, char **response)
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "WiFi配置无效", response);
     }
-    ret = linkg_wifi_config_parse(new_config.device.role, wifi, &new_config.links.wifi);
+    ret = linkg_network_get_running_role(&running_role);
+    if (ret != 0)
+    {
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "获取运行角色失败", response);
+    }
+    // 解析当前运行角色的无线参数，不覆盖已经保存的设备角色。
+    ret = linkg_wifi_config_parse(running_role, wifi, &new_config.links.wifi);
+    if (ret != 0)
+    {
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "WiFi配置校验失败", response);
+    }
+    // 非当前角色的配置未提交时，保留已保存值而不是使用解析默认值。
+    if (running_role == LINKG_DEVICE_ROLE_AP && cJSON_GetObjectItemCaseSensitive(wifi, "sta") == NULL)
+    {
+        new_config.links.wifi.sta = old_config.links.wifi.sta;
+    }
+    else if (running_role == LINKG_DEVICE_ROLE_STA && cJSON_GetObjectItemCaseSensitive(wifi, "ap") == NULL)
+    {
+        new_config.links.wifi.ap = old_config.links.wifi.ap;
+    }
+    ret = linkg_wifi_config_validate(&new_config.links.wifi);
     if (ret != 0)
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "WiFi配置校验失败", response);
@@ -647,6 +674,7 @@ int _linkg_web_handler_wifi_status_get(const cJSON *param, char **response)
 {
     linkg_wifi_status_snapshot_t snapshot;
     linkg_config_t               config;
+    linkg_device_role_t          running_role;
     const char                  *role;
     cJSON                       *data;
     cJSON                       *local;
@@ -681,7 +709,13 @@ int _linkg_web_handler_wifi_status_get(const cJSON *param, char **response)
     {
         return _linkg_web_response_success(LINKG_WEB_CMD_WIFI_STATUS_GET, data, NULL, response);
     }
-    role = _linkg_web_wifi_role_string(config.device.role);
+    ret = linkg_network_get_running_role(&running_role);
+    if (ret != 0)
+    {
+        cJSON_Delete(data);
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_STATUS_GET, "获取运行角色失败", response);
+    }
+    role = _linkg_web_wifi_role_string(running_role);
     if (role == NULL)
     {
         cJSON_Delete(data);
@@ -694,7 +728,8 @@ int _linkg_web_handler_wifi_status_get(const cJSON *param, char **response)
     }
     ret = linkg_wifi_get_status(&snapshot);
     now_ms = linkg_time_elapsed_ms();
-    available = ret == 0 && _linkg_web_wifi_status_is_fresh(snapshot.local.updated_ms, now_ms);
+    available = ret == 0 && snapshot.local.role == running_role &&
+                _linkg_web_wifi_status_is_fresh(snapshot.local.updated_ms, now_ms);
     ret = linkg_json_add_bool(data, "available", available);
     if (ret != LINKG_JSON_OK)
     {
