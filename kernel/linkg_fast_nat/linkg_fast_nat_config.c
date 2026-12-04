@@ -51,7 +51,7 @@ bool linkg_fast_nat_local_virtual_endpoint(const linkg_fast_nat_config_t *config
     host_mask = ~ntohl(config->local_virtual_subnet.netmask);
     host      = ntohl(address) & host_mask;
 
-    return host != 1U;
+    return host != (ntohl(config->ethernet_ip) & host_mask);
 }
 
 /****************************** 配置校验 ******************************/

@@ -149,7 +149,7 @@ static int _linkg_network_system_loopback_ready(bool *ready)
 /**
  * @brief 等待系统基础网络完成Loopback配置。
  *
- * 必须在LinkG配置eth0或向lo添加172.28.<node>.1之前调用。
+ * 必须在LinkG配置本机组网地址之前调用。
  * 除了要求lo为UP且拥有127.0.0.1，还要求状态连续稳定一段时间，
  * 避免与系统network/netifd初始化发生地址覆盖竞争。
  */
