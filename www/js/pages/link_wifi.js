@@ -548,52 +548,32 @@
     }
 
     /**
-     * 合并同名SSID，保留信号最强的BSS作为展示参考。
-     * 组网目标仍按SSID配置，不代表锁定某个BSSID。
+     * 按BSSID逐条展示热点，同名SSID允许选择。
+     * 选择只填写SSID，不绑定BSSID。
      */
     function renderHotspots(data)
     {
         const rows = field("wifiHotspotRows");
-        const groups = new Map();
-
-        data.bss.forEach(function (entry) {
-            // 当前Wi-Fi配置只允许限定ASCII字符；不直接保存WPA转义文本。
-            if (typeof entry.ssid !== "string" || !validAscii(entry.ssid, 1, 32) ||
-                !Number.isFinite(entry.signal_dbm) || !Number.isFinite(entry.frequency_mhz))
-            {
-                return;
-            }
-
-            const group = groups.get(entry.ssid);
-            if (group)
-            {
-                group.bssids.add(entry.bssid);
-                if (entry.signal_dbm > group.best.signal_dbm)
-                {
-                    group.best = entry;
-                }
-            }
-            else
-            {
-                groups.set(entry.ssid, {best: entry, bssids: new Set([entry.bssid])});
-            }
-        });
-
-        // 优先显示默认命名的LinkG设备，其余自定义SSID仍正常显示。
         const isLinkg = function (ssid) { return /^LinkG(?:-|$)/i.test(ssid); };
-        const entries = Array.from(groups.values()).sort(function (a, b) {
-            return Number(isLinkg(b.best.ssid)) - Number(isLinkg(a.best.ssid)) ||
-                   b.best.signal_dbm - a.best.signal_dbm ||
-                   a.best.ssid.localeCompare(b.best.ssid);
+        const entries = data.bss.filter(function (entry) {
+            // 当前Wi-Fi配置只允许限定ASCII字符；不直接保存WPA转义文本。
+            return typeof entry.ssid === "string" && validAscii(entry.ssid, 1, 32) &&
+                   Number.isFinite(entry.signal_dbm) && Number.isFinite(entry.frequency_mhz);
+        }).sort(function (a, b) {
+            return Number(isLinkg(b.ssid)) - Number(isLinkg(a.ssid)) ||
+                   b.signal_dbm - a.signal_dbm ||
+                   a.ssid.localeCompare(b.ssid) ||
+                   String(a.bssid || "").localeCompare(String(b.bssid || ""));
         });
 
         rows.replaceChildren();
+        const names = new Set();
         let duplicate = false;
 
-        entries.forEach(function (group) {
-            const entry = group.best;
+        entries.forEach(function (entry) {
             const row = document.createElement("button");
             const name = document.createElement("span");
+            const mac = document.createElement("span");
             const signal = document.createElement("span");
             const channel = document.createElement("span");
 
@@ -603,27 +583,22 @@
             name.className = "wifi-hotspot-name";
             name.textContent = entry.ssid;
             name.title = entry.ssid;
+            mac.className = "wifi-hotspot-mac";
+            mac.textContent = entry.bssid || "--";
+            signal.className = "wifi-hotspot-signal";
             signal.textContent = entry.signal_dbm + " dBm";
+            channel.className = "wifi-hotspot-channel";
             channel.textContent = String((entry.frequency_mhz - 5000) / 5);
 
-            if (group.bssids.size > 1)
-            {
-                const count = document.createElement("small");
-                count.className = "wifi-hotspot-count";
-                count.textContent = group.bssids.size + " 个 AP";
-                name.appendChild(count);
-                // 仅保存SSID无法唯一指定同名设备，保留原有选择限制。
-                row.disabled = true;
-                row.title = "多个AP使用此SSID，无法唯一指定设备";
-                duplicate = true;
-            }
-            row.append(name, signal, channel);
+            duplicate = duplicate || names.has(entry.ssid);
+            names.add(entry.ssid);
+            row.append(name, mac, signal, channel);
             rows.appendChild(row);
         });
 
         setHidden("wifiHotspotResults", entries.length === 0);
         hotspotMessage((entries.length ? "发现 " + entries.length + " 个热点" : "未发现可配置热点，请重试") +
-                       (duplicate ? "；同名 AP 需使用不同 SSID 后选择" : "") +
+                       (duplicate ? "；同名热点按 SSID 连接，不锁定 MAC" : "") +
                        (data.bss_truncated ? "；列表可能不完整" : ""));
     }
 
@@ -636,7 +611,7 @@
     function chooseHotspot(event)
     {
         const row = event.target.closest("button[data-ssid]");
-        if (!row || row.disabled || hotspotBusy || saving || !configData || configData.role !== "sta" ||
+        if (!row || hotspotBusy || saving || !configData || configData.role !== "sta" ||
             !validAscii(row.dataset.ssid, 1, 32))
         {
             return;

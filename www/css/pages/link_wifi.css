@@ -325,6 +325,7 @@
 .wifi-hotspot-input input { flex: 1; min-width: 0; }
 .wifi-hotspot-input .wifi-button { flex: none; height: 36px; white-space: nowrap; }
 .wifi-hotspot-results {
+    container: wifi-hotspots / inline-size;
     min-width: 0;
     border: 1px solid var(--linkg-color-border);
     border-radius: var(--linkg-radius-medium);
@@ -349,7 +350,7 @@
 }
 .wifi-hotspot-columns {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 78px 42px;
+    grid-template-columns: minmax(0, 1fr) 130px 78px 42px;
     align-items: center;
     column-gap: 10px;
     width: 100%;
@@ -357,10 +358,20 @@
     text-align: left;
     font-size: 13px;
 }
-.wifi-hotspot-columns > :nth-child(n+2) {
+.wifi-hotspot-signal,
+.wifi-hotspot-channel {
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+}
+.wifi-hotspot-mac {
+    min-width: 0;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.wifi-hotspot-row .wifi-hotspot-mac {
+    font-size: 11px;
+    color: var(--linkg-color-text-secondary);
 }
 .wifi-hotspot-header {
     background: var(--linkg-color-background);
@@ -378,15 +389,21 @@
     color: var(--linkg-color-value);
     cursor: pointer;
 }
-.wifi-hotspot-row:not(:disabled):hover { background: var(--linkg-color-primary-soft); }
+.wifi-hotspot-row:hover { background: var(--linkg-color-primary-soft); }
 .wifi-hotspot-row:focus-visible,
 .wifi-hotspot-close:focus-visible { outline: 2px solid var(--linkg-color-primary); outline-offset: -2px; }
-.wifi-hotspot-row:disabled { color: var(--linkg-color-text-muted); cursor: default; }
 .wifi-hotspot-name { min-width: 0; overflow-wrap: anywhere; }
-.wifi-hotspot-count {
-    display: block;
-    font-size: 11px;
-    color: var(--linkg-color-text-muted);
+@container wifi-hotspots (max-width: 420px) {
+    .wifi-hotspot-columns { grid-template-columns: minmax(0, 1fr) 78px 42px; }
+    .wifi-hotspot-header .wifi-hotspot-mac { display: none; }
+    .wifi-hotspot-row {
+        grid-template-areas: "name signal channel" "mac signal channel";
+        row-gap: 3px;
+    }
+    .wifi-hotspot-row .wifi-hotspot-name { grid-area: name; }
+    .wifi-hotspot-row .wifi-hotspot-mac { grid-area: mac; white-space: normal; overflow-wrap: anywhere; }
+    .wifi-hotspot-row .wifi-hotspot-signal { grid-area: signal; }
+    .wifi-hotspot-row .wifi-hotspot-channel { grid-area: channel; }
 }
 .wifi-hotspot-message { font-size: 12px; color: var(--linkg-color-text-secondary); }
 .wifi-password-wrap { position: relative; }
