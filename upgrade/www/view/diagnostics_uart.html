@@ -2,7 +2,7 @@
     <div class="page-header uart-diag-header">
         <div>
             <h1 class="page-title">串口硬件诊断</h1>
-            <p class="page-description">检测 UART 普通回环及 UART0 的 SBUS 桥接路径，完成后自动恢复原串口运行状态</p>
+            <p class="page-description">检测串口收发功能及 UART 0 的 SBUS 通信功能。</p>
         </div>
         <div class="uart-diag-header-actions page-header-actions">
             <button id="uartDiagMenu" class="uart-diag-button uart-diag-mobile-menu" type="button"
@@ -18,7 +18,7 @@
         <div class="uart-diag-notice-icon" aria-hidden="true">!</div>
         <div class="uart-diag-notice-content">
             <strong>测试前确认</strong>
-            <p>诊断期间会临时停止 UART Manager 并接管串口测试路径，串口转发业务会短暂中断。请确认回环线路或测试治具已连接，并选择业务允许的维护时段。任务结束后系统会尝试恢复诊断前的 UART 初始化和运行状态。</p>
+            <p>请先断开待测串口连接的业务设备，接好回环测试线或专用测试治具，再选择串口开始诊断。测试期间串口转发会暂时中断，结束后系统将尝试恢复原运行状态。</p>
         </div>
     </section>
 
@@ -27,7 +27,7 @@
             <div class="page-card-header">
                 <div>
                     <h2 class="page-card-title">诊断范围</h2>
-                    <p class="uart-diag-card-description">选择测试对象后启动一次性硬件诊断</p>
+                    <p class="uart-diag-card-description">选择需要检测的串口</p>
                 </div>
             </div>
             <div class="uart-diag-card-body">
@@ -52,7 +52,7 @@
                 </label>
 
                 <div id="uartDiagPlanHint" class="uart-diag-plan-hint" aria-live="polite">
-                    UART 0：普通回环 + SBUS 桥接回环，共 2 项
+                    UART 0：串口收发和 SBUS 回环测试，共 2 项
                 </div>
 
                 <div class="uart-diag-action-row">
@@ -67,7 +67,7 @@
             <div class="page-card-header uart-diag-status-header">
                 <div>
                     <h2 class="page-card-title">任务状态</h2>
-                    <p class="uart-diag-card-description">后台任务状态及测试进度</p>
+                    <p class="uart-diag-card-description">查看诊断进度</p>
                 </div>
                 <span id="uartDiagState" class="uart-diag-state-badge is-idle">尚未执行</span>
             </div>
@@ -110,7 +110,7 @@
         <div class="page-card-header uart-diag-results-header">
             <div>
                 <h2 class="page-card-title">测试结果</h2>
-                <p class="uart-diag-card-description">每项测试独立显示收发字节、数据错误及执行耗时</p>
+                <p class="uart-diag-card-description">查看各项测试是否通过及收发数据统计</p>
             </div>
             <span id="uartDiagOverall" class="uart-diag-overall">暂无结果</span>
         </div>
@@ -121,8 +121,8 @@
                     <tr>
                         <th>测试项目</th>
                         <th>状态</th>
-                        <th>TX 字节</th>
-                        <th>RX 字节</th>
+                        <th>发送字节</th>
+                        <th>接收字节</th>
                         <th>错误字节</th>
                         <th>SBUS 帧</th>
                         <th>耗时</th>
@@ -137,17 +137,17 @@
     <section class="page-card uart-diag-restore-card">
         <div class="page-card-header">
             <div>
-                <h2 class="page-card-title">资源恢复与错误信息</h2>
-                <p class="uart-diag-card-description">诊断完成后重点确认 UART Manager 是否恢复</p>
+                <h2 class="page-card-title">恢复状态与错误信息</h2>
+                <p class="uart-diag-card-description">确认诊断结束后串口是否恢复原运行状态</p>
             </div>
         </div>
         <div class="uart-diag-restore-grid">
             <div class="uart-diag-restore-item">
-                <span>诊断前 UART 状态</span>
+                <span>诊断前串口状态</span>
                 <strong id="uartDiagOriginalState">—</strong>
             </div>
             <div class="uart-diag-restore-item">
-                <span>资源恢复状态</span>
+                <span>串口恢复状态</span>
                 <strong id="uartDiagRestoreState">—</strong>
             </div>
             <div class="uart-diag-restore-item">
@@ -162,15 +162,15 @@
     </section>
 
     <section class="uart-diag-test-notes">
-        <h2>测试项目说明</h2>
+        <h2>测试方法</h2>
         <div class="uart-diag-note-grid">
             <div>
-                <strong>普通 UART 回环</strong>
-                <p>UART 0、1、2 均支持。使用 100000 baud / 8E2，发送 6 组不同数据模式，每项共 1536 字节。</p>
+                <strong>串口收发测试</strong>
+                <p>UART 0、1、2 均支持。按接口定义连接同一串口的 TX（发送）与 RX（接收），检测数据能否正确收发。</p>
             </div>
             <div>
-                <strong>SBUS 桥接回环</strong>
-                <p>仅 UART 0 支持。通过 SBUS 路径发送并校验 20 帧标准数据，每项共 500 字节；测试期间会切换 PD16 路径。</p>
+                <strong>SBUS 回环测试</strong>
+                <p>仅 UART 0 支持。请使用适配的 SBUS 回环测试线或专用测试治具，检测 SBUS 数据收发是否正常。</p>
             </div>
         </div>
     </section>

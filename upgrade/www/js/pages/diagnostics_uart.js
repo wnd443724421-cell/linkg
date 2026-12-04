@@ -9,7 +9,7 @@
         idle: "尚未执行",
         starting: "准备中",
         running: "测试中",
-        restoring: "恢复资源",
+        restoring: "恢复串口",
         completed: "已完成",
         cancelled: "已取消",
         failed: "诊断失败",
@@ -150,7 +150,7 @@
      */
     function testName(test)
     {
-        return "UART " + test.uart_num + (test.path === "sbus" ? " · SBUS 桥接" : " · 普通回环");
+        return "UART " + test.uart_num + (test.path === "sbus" ? " · SBUS 回环" : " · 串口收发");
     }
 
     /**
@@ -231,17 +231,17 @@
         if (mode === "all")
         {
             field("uartDiagPlanHint").textContent =
-                "共 4 项：UART 0 普通、UART 1 普通、UART 2 普通、UART 0 SBUS 桥接。";
+                "共 4 项：三个串口收发测试及 UART 0 的 SBUS 回环测试。";
         }
         else if (uartNum === 0)
         {
             field("uartDiagPlanHint").textContent =
-                "UART 0 将执行 2 项：普通回环 + SBUS 桥接回环。";
+                "UART 0：串口收发和 SBUS 回环测试，共 2 项。";
         }
         else
         {
             field("uartDiagPlanHint").textContent =
-                "UART " + uartNum + " 将执行 1 项普通回环测试。";
+                "UART " + uartNum + "：串口收发测试，共 1 项。";
         }
     }
 
@@ -271,7 +271,7 @@
 
         row.querySelector('[data-role="name"]').textContent = testName(test);
         row.querySelector('[data-role="path"]').textContent =
-            test.path === "sbus" ? "PD16 · SBUS 桥接路径" : "T113 · 普通 UART 路径";
+            test.path === "sbus" ? "SBUS 通信" : "串口通信";
 
         const stateElement = row.querySelector('[data-role="state"]');
         stateElement.textContent = state;
@@ -389,7 +389,7 @@
         }
         else if (data.state === "restoring")
         {
-            currentText = "恢复 UART 资源";
+            currentText = "恢复串口";
         }
         else if (data.state === "completed")
         {
@@ -411,7 +411,7 @@
 
         if (data.state === "starting")
         {
-            field("uartDiagProgressHint").textContent = "正在接管串口资源并准备测试";
+            field("uartDiagProgressHint").textContent = "正在准备串口测试";
         }
         else if (data.state === "running")
         {
@@ -420,19 +420,19 @@
         }
         else if (data.state === "restoring")
         {
-            field("uartDiagProgressHint").textContent = "测试阶段结束，正在恢复诊断前的 UART 状态";
+            field("uartDiagProgressHint").textContent = "测试结束，正在恢复串口";
         }
         else if (data.state === "completed")
         {
-            field("uartDiagProgressHint").textContent = "全部测试项目已结束，资源恢复流程已完成";
+            field("uartDiagProgressHint").textContent = "测试结束，串口恢复流程已完成";
         }
         else if (data.state === "cancelled")
         {
-            field("uartDiagProgressHint").textContent = "任务已取消，请确认资源恢复状态";
+            field("uartDiagProgressHint").textContent = "测试已取消，请确认串口恢复状态";
         }
         else if (data.state === "failed")
         {
-            field("uartDiagProgressHint").textContent = "诊断或资源恢复过程发生错误";
+            field("uartDiagProgressHint").textContent = "诊断或串口恢复失败";
         }
         else
         {
@@ -464,7 +464,7 @@
 
         if (!data.uart_was_initialized)
         {
-            originalState = "诊断前未初始化";
+            originalState = "诊断前未启用";
         }
         else
         {
@@ -505,7 +505,7 @@
 
         if (data.cancel_requested && active)
         {
-            showMessage("已请求取消，等待当前 I/O 退出并恢复串口资源。", "is-warning");
+            showMessage("正在取消测试并恢复串口，请稍候。", "is-warning");
         }
 
         renderResults(data);
@@ -628,7 +628,7 @@
                     showMessage(
                         "诊断任务 #" + data.job_id + " 已完成：" +
                         (data.tests_passed ? "全部测试通过" : "测试结束，存在失败项") + "；" +
-                        (data.uart_restored ? "UART资源已恢复。" : "UART资源恢复异常。") +
+                        (data.uart_restored ? "串口已恢复。" : "串口恢复异常。") +
                         "可以开始下一次诊断。",
                         data.tests_passed && data.uart_restored ? "is-success" : "is-warning"
                     );
@@ -637,7 +637,7 @@
                 {
                     showMessage(
                         "诊断任务 #" + data.job_id + " 已取消；" +
-                        (data.uart_restored ? "UART资源已恢复。" : "UART资源恢复异常。") +
+                        (data.uart_restored ? "串口已恢复。" : "串口恢复异常。") +
                         "可以开始下一次诊断。",
                         "is-warning"
                     );
@@ -645,8 +645,8 @@
                 else if (data.state === "failed")
                 {
                     showMessage(
-                        "诊断任务 #" + data.job_id + " 已结束，诊断或资源恢复发生错误；" +
-                        (data.uart_restored ? "UART资源已恢复。" : "UART资源恢复异常。"),
+                        "诊断任务 #" + data.job_id + " 已结束，诊断或串口恢复发生错误；" +
+                        (data.uart_restored ? "串口已恢复。" : "串口恢复异常。"),
                         "is-error"
                     );
                 }
@@ -657,7 +657,7 @@
             }
             else if (!data.cancel_requested)
             {
-                showMessage("诊断任务 #" + data.job_id + " 正在执行，结束并恢复资源后可再次诊断。", "");
+                showMessage("诊断任务 #" + data.job_id + " 正在执行，结束后可再次诊断。", "");
             }
 
             if (manual && !wasActive && isActive(data.state))
@@ -711,12 +711,12 @@
         }
 
         description = mode === "all" ?
-            "即将测试 UART 0/1/2 普通路径以及 UART 0 SBUS 桥接路径，共 4 项。" :
+            "即将检测全部串口收发功能及 UART 0 的 SBUS 通信功能，共 4 项。" :
             uartNum === 0 ?
-                "即将测试 UART 0 普通路径和 SBUS 桥接路径，共 2 项。" :
-                "即将测试 UART " + uartNum + " 普通路径，共 1 项。";
+                "即将检测 UART 0 的串口收发和 SBUS 通信功能，共 2 项。" :
+                "即将测试 UART " + uartNum + " 的收发功能，共 1 项。";
 
-        if (!window.confirm(description + "\n\n诊断期间串口转发业务会短暂中断，是否继续？"))
+        if (!window.confirm(description + "\n\n请确认已连接回环测试线或测试治具。诊断期间串口转发会暂时中断，是否继续？"))
         {
             return;
         }
@@ -787,7 +787,7 @@
             return;
         }
 
-        if (!window.confirm("确认取消当前串口诊断任务？系统仍会执行串口资源恢复。"))
+        if (!window.confirm("确认取消当前串口诊断？系统将尝试恢复串口原运行状态。"))
         {
             return;
         }
@@ -807,7 +807,7 @@
 
             // already_finished也会返回成功；随后统一回读，不能把已结束任务显示为正在取消。
             cancelRequested = !!(response.data && response.data.cancel_requested);
-            showMessage(cancelRequested ? "取消请求已提交，等待后台任务退出并恢复 UART。" :
+            showMessage(cancelRequested ? "正在取消诊断并恢复串口。" :
                 "任务可能已经结束，正在读取最终状态。", "is-warning");
             updateActions();
         }
