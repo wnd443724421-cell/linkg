@@ -19,7 +19,7 @@
 .scan-message { color: var(--linkg-color-text-secondary); font-size: 12px; min-height: 20px; margin: 8px 0 0; line-height: 1.65; }
 .scan-message.is-error { color: var(--linkg-color-danger); }
 .scan-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 10px; }
-.scan-tab { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: 8px; min-height: 42px; padding: 8px 20px; border: 1px solid var(--linkg-color-border); border-radius: var(--linkg-radius-medium); background: var(--linkg-color-surface); color: var(--linkg-color-text); font-size: 14px; cursor: pointer; }
+.scan-tab { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 176px; gap: 4px; height: 36px; padding: 0 8px; border: 1px solid var(--linkg-color-border); border-radius: 5px; background: var(--linkg-color-surface); color: var(--linkg-color-text); font-size: 13px; line-height: 1; white-space: nowrap; box-shadow: none; appearance: none; cursor: pointer; }
 .scan-tab[aria-selected="true"] { background: var(--linkg-color-primary); border-color: var(--linkg-color-primary); color: #fff; }
 .scan-tab-count { font-size: 12px; }
 .scan-tab-count::before { content: "（"; }
@@ -29,7 +29,9 @@
 .scan-chart-heading strong { color: var(--linkg-color-heading); font-weight: var(--linkg-weight-title); }
 .scan-chart-legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--linkg-color-text-secondary); font-size: 12px; }
 .scan-chart-legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; background: #2864c5; }
-.scan-chart-legend .scan-legend-peak::before { background: #8cb3e8; }
+.scan-chart-legend .scan-legend-average::before,
+.scan-chart-legend .scan-legend-peak::before { width: 16px; height: 2px; vertical-align: middle; }
+.scan-chart-legend .scan-legend-peak::before { background: #df9237; }
 .scan-chart-legend .scan-legend-noise::before { border-radius: 50%; background: #16866c; }
 .scan-chart-legend .scan-legend-range::before { width: 3px; background: #16866c; }
 .scan-chart-wrap { min-width: 0; overflow-x: auto; border: 1px solid var(--linkg-color-border-light); border-radius: 6px; background: #fbfcfe; }
@@ -38,7 +40,9 @@
 .scan-chart-label { font-size: 11px; fill: var(--linkg-color-text-secondary); }
 .scan-chart-label.is-unavailable { fill: var(--linkg-color-warning); }
 .scan-chart-average { fill: #2864c5; stroke: #2864c5; }
-.scan-chart-peak { fill: #8cb3e8; stroke: #8cb3e8; }
+.scan-chart-peak { stroke: #df9237; }
+.scan-chart-curve { fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.scan-chart-peak-point { fill: none; stroke: #df9237; stroke-width: 1.4; }
 .scan-chart-noise { fill: #16866c; stroke: #16866c; }
 .scan-chart-missing { stroke: #a6afbc; stroke-width: 2; stroke-dasharray: 3 2; }
 .scan-chart-note { margin: 2px 0 0; color: var(--linkg-color-text-secondary); font-size: 12px; line-height: 1.6; }
@@ -63,7 +67,7 @@
 @media (max-width: 600px) {
     .scan-control-row { flex-direction: column; align-items: stretch; gap: 10px; }
     .scan-buttons button { flex: 1; }
-    .scan-tab { padding: 8px 12px; }
+    .scan-tab { flex-basis: 148px; }
     .wifi-scan-page .page-card-header { align-items: flex-start; flex-wrap: wrap; }
     .scan-table th, .scan-table td { padding: 8px 10px; }
 }
