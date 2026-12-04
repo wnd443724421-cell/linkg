@@ -244,6 +244,28 @@ int linkg_network_get_running_config(linkg_network_config_t *out)
 }
 
 /**
+ * @brief 获取本轮Network生命周期内的运行角色。
+ *
+ * 与运行地址快照相同，仅在Network初始化完成至反初始化前访问。
+ */
+int linkg_network_get_running_role(linkg_device_role_t *out)
+{
+    if (out == NULL)
+    {
+        return -EINVAL;
+    }
+
+    if (g_network.role != LINKG_DEVICE_ROLE_AP && g_network.role != LINKG_DEVICE_ROLE_STA)
+    {
+        return -ENODEV;
+    }
+
+    // 运行角色仅在Network初始化及反初始化阶段赋值。
+    *out = g_network.role;
+    return 0;
+}
+
+/**
  * @brief 根据网络模式配置本机节点IPv4地址。
  */
 static int _linkg_network_node_address_start(void)
