@@ -28,13 +28,13 @@
 
 typedef struct
 {
-    uint32_t          link_id;     // 当前Link运行实例
-    bool              available;   // 当前Peer Path存在且Link运行
-    bool              stats_valid; // Path累计统计读取成功
-    bool              rx_valid;    // 接收端累计统计读取成功
-    uint64_t          received;    // 当前累计成功接收帧数
-    uint64_t          lost;        // 当前累计确认丢失帧数
-    linkg_path_stats_t stats;      // 当前Path累计收发统计
+    uint32_t           link_id;     // 当前Link运行实例
+    bool               available;   // 当前Peer Path存在且Link运行
+    bool               stats_valid; // Path累计统计读取成功
+    bool               rx_valid;    // 接收端累计统计读取成功
+    uint64_t           received;    // 当前累计成功接收帧数
+    uint64_t           lost;        // 当前累计确认丢失帧数
+    linkg_path_stats_t stats;       // 当前Path累计收发统计
 } linkg_switch_member_raw_t;
 
 /**

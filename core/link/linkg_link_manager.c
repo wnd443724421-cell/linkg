@@ -46,7 +46,7 @@ typedef struct
  */
 static linkg_link_manager_context_t g_link_manager;
 static pthread_mutex_t g_link_manager_lock = PTHREAD_MUTEX_INITIALIZER; // 保护注册表、外部引用和接收回调
-static pthread_cond_t  g_link_manager_cond;                            // 引用归零通知，使用单调时钟
+static pthread_cond_t  g_link_manager_cond;                             // 引用归零通知，使用单调时钟
 
 /****************************** 内部辅助 ******************************/
 
