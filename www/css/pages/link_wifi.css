@@ -343,7 +343,7 @@
 .wifi-layout {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
+    align-items: start;
     gap: var(--page-space);
 }
 .wifi-layout > .wifi-section { margin-top: 0; }
@@ -351,11 +351,10 @@
 .wifi-status-panel { display: flex; flex-direction: column; }
 .wifi-layout .wifi-config-form { display: flex; flex: 1; flex-direction: column; }
 .wifi-layout .wifi-form-body { flex: 1; }
-#wifiStatusBody { display: flex; flex: 1; flex-direction: column; }
+#wifiStatusBody { display: flex; flex-direction: column; }
 .wifi-status-panel .wifi-summary { flex: none; }
-.wifi-status-panel .wifi-status-grid { flex: 1; }
 .wifi-status-panel .wifi-status-block { display: flex; flex-direction: column; }
-.wifi-status-panel .wifi-detail-list { display: grid; flex: 1; grid-template-rows: repeat(5, minmax(36px, 1fr)); }
+.wifi-status-panel .wifi-detail-list { display: grid; grid-template-rows: repeat(5, minmax(40px, auto)); }
 
 .wifi-layout .page-card-header { padding: 12px 16px; }
 .wifi-layout .wifi-path-row { min-height: 62px; padding: 12px 16px; gap: 12px; }
@@ -368,7 +367,7 @@
 .wifi-status-panel .wifi-summary-item:nth-child(3) { border-left: 0; border-top: 1px solid var(--linkg-color-border-light); }
 .wifi-status-panel .wifi-summary-item:nth-child(4) { border-top: 1px solid var(--linkg-color-border-light); }
 .wifi-status-panel .wifi-status-grid { gap: 16px; padding: 16px 16px 10px; }
-.wifi-status-panel .wifi-detail-list > div { min-height: 36px; grid-template-columns: 86px minmax(0, 1fr); gap: 10px; }
+.wifi-status-panel .wifi-detail-list > div { min-height: 40px; grid-template-columns: 86px minmax(0, 1fr); gap: 10px; }
 .wifi-status-panel .wifi-detail-list dd { white-space: normal; overflow-wrap: anywhere; }
 @container (max-width: 900px) {
     .wifi-layout { grid-template-columns: minmax(0, 1fr); }
