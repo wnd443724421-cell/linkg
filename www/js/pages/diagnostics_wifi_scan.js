@@ -67,7 +67,7 @@
         return svgItem(parent, "line", {x1: x1, y1: y1, x2: x2, y2: y2, class: className});
     }
 
-    /** 繁忙率使用双柱，噪声使用中位数与范围；缺失数据不得当作零。 */
+    /** 繁忙率使用双折线，噪声使用中位数与范围；缺失数据不得当作零。 */
     function drawChart(id, channels, noise)
     {
         const svg = field(id);
@@ -112,6 +112,31 @@
             svgItem(svg, "text", {x: width / 2, y: 84, "text-anchor": "middle", class: "scan-chart-label"}, "尚无信道数据");
         }
 
+        // 每条曲线独立处理缺失样本，不跨越未测得的信道连线。
+        if (!noise)
+        {
+            ["busy_percent", "peak_busy_percent"].forEach(function (key, series) {
+                let path = "";
+                let connected = false;
+                channels.forEach(function (channel, index) {
+                    const number = channel[key];
+                    if (!measured(number))
+                    {
+                        connected = false;
+                        return;
+                    }
+                    const x = left + (index + 0.5) * slot;
+                    path += (connected ? " L " : " M ") + x + " " + y(number);
+                    connected = true;
+                });
+                if (path)
+                {
+                    svgItem(svg, "path", {d: path, class: "scan-chart-curve " +
+                        (series === 0 ? "scan-chart-average" : "scan-chart-peak")});
+                }
+            });
+        }
+
         channels.forEach(function (channel, index) {
             const x = left + (index + 0.5) * slot;
             const group = svgItem(svg, "g", {});
@@ -145,21 +170,25 @@
             }
             else
             {
-                const barWidth = Math.min(16, (slot - 6) / 2);
-                [channel.busy_percent, channel.peak_busy_percent].forEach(function (number, bar) {
-                    const start = bar === 0 ? x - barWidth - 1 : x + 1;
-                    const className = bar === 0 ? "scan-chart-average" : "scan-chart-peak";
-                    if (!measured(number))
-                    {
-                        chartLine(group, start, bottom - 2, start + barWidth, bottom - 2, "scan-chart-missing");
-                    }
-                    else
-                    {
-                        const position = y(number);
-                        svgItem(group, "rect", {x: start, y: Math.min(position, bottom - 1), width: barWidth,
-                            height: Math.max(1, bottom - position), class: className});
-                    }
-                });
+                const average = channel.busy_percent;
+                const peak = channel.peak_busy_percent;
+                if (measured(average))
+                {
+                    svgItem(group, "circle", {cx: x, cy: y(average), r: 2.8, class: "scan-chart-average"});
+                }
+                if (measured(peak))
+                {
+                    // 最高值使用空心圆，两个值重合时仍可辨认平均值。
+                    svgItem(group, "circle", {cx: x, cy: y(peak), r: 3.8, class: "scan-chart-peak-point"});
+                }
+                if (!measured(average) || !measured(peak))
+                {
+                    chartLine(group, x - 5, bottom - 2, x + 5, bottom - 2, "scan-chart-missing");
+                }
+
+                // 整个信道列均可悬停查看两项数值，不必精确指向圆点。
+                svgItem(group, "rect", {x: x - slot / 2, y: top, width: slot,
+                    height: 168 - top, fill: "transparent"});
             }
         });
     }
