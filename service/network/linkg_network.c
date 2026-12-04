@@ -284,7 +284,7 @@ static int _linkg_network_node_address_start(void)
         return 0;
     }
 
-    ret = linkg_network_config_get_node_address(&g_network.network_config, g_network.network_config.node_id, &address);
+    ret = linkg_network_config_get_local_virtual_address(&g_network.network_config, &address);
     if (ret != 0)
     {
         return ret;
@@ -313,7 +313,7 @@ static int _linkg_network_node_address_stop(void)
         return 0;
     }
 
-    ret = linkg_network_config_get_node_address(&g_network.network_config, g_network.network_config.node_id, &address);
+    ret = linkg_network_config_get_local_virtual_address(&g_network.network_config, &address);
     if (ret != 0)
     {
         return ret;
