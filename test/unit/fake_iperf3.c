@@ -143,6 +143,23 @@ int main(int argc, char **argv)
             return 0;
         }
     }
+    // 下行仅5203可用；上行仅5201可用或全部繁忙，覆盖跨越5220的重试。
+    if (mode != NULL && (strcmp(mode, "pair_retry_wrap") == 0 || strcmp(mode, "pair_retry_exhausted") == 0))
+    {
+        if ((reverse && port != 5203) ||
+            (!reverse && (port != 5201 || strcmp(mode, "pair_retry_exhausted") == 0)))
+        {
+            puts("iperf3: error - the server is busy running a test. try again later");
+            return 1;
+        }
+        if (reverse)
+        {
+            puts("[  5] 0.00-1.00 sec 1 MBytes 18.00 Mbits/sec");
+            puts("[  5] 0.00-5.00 sec 5 MBytes 18.00 Mbits/sec sender");
+            puts("[  5] 0.00-5.00 sec 4 MBytes 17.50 Mbits/sec 0.100 ms 2/100 (2%) receiver");
+            return 0;
+        }
+    }
     if (mode != NULL && strcmp(mode, "busy") == 0 && port < 5203)
     {
         puts("iperf3: error - the server is busy running a test. try again later");

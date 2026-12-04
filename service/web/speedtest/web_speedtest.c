@@ -1064,7 +1064,7 @@ static void _linkg_web_speedtest_reset_attempt_locked(const linkg_web_speedtest_
 }
 
 /**
- * @brief 公共节点仅在收到明确繁忙错误后自动尝试下一个端口。
+ * @brief 公共节点仅在收到明确繁忙错误后循环尝试端口，每个端口最多一次。
  */
 static int _linkg_web_speedtest_run_with_retry(const linkg_web_speedtest_params_t *params, const linkg_thread_t *thread)
 {
@@ -1097,13 +1097,16 @@ static int _linkg_web_speedtest_run_with_retry(const linkg_web_speedtest_params_
         {
             return ret;
         }
-        if (attempt.port >= LINKG_WEB_SPEEDTEST_PUBLIC_PORT_LAST)
+        previous_port = attempt.port;
+        attempt.port = previous_port == LINKG_WEB_SPEEDTEST_PUBLIC_PORT_LAST ?
+                       LINKG_WEB_SPEEDTEST_PUBLIC_PORT_FIRST : previous_port + 1U;
+
+        // 上行可能从下行成功端口开始，回到起始端口才代表已遍历完整范围。
+        if (attempt.port == params->port)
         {
             _linkg_web_speedtest_set_message("公共服务器5201～5220全部繁忙，请稍后再试");
             return -EBUSY;
         }
-        previous_port = attempt.port;
-        attempt.port++;
         pthread_mutex_lock(&g_web_speedtest.lock);
         g_web_speedtest.status.params.port = attempt.port;
         snprintf(g_web_speedtest.status.message, sizeof(g_web_speedtest.status.message),

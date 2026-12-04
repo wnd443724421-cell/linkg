@@ -278,7 +278,7 @@ static void test_binding_and_validation(void)
 static linkg_web_speedtest_status_t wait_terminal(uint32_t job)
 {
     linkg_web_speedtest_status_t status;
-    uint64_t                    until = linkg_time_elapsed_ms() + 7000;
+    uint64_t                    until = linkg_time_elapsed_ms() + 15000;
 
     do
     {
@@ -461,6 +461,27 @@ static void test_public_port_retry(void)
     status = wait_terminal(job);
     assert(status.state == LINKG_WEB_SPEEDTEST_FAILED);
     assert(strstr(status.message, "=2") != NULL);
+
+    params.bidirectional = true;
+    assert(setenv("LINKG_TEST_IPERF_MODE", "pair_retry_wrap", 1) == 0);
+    assert(_linkg_web_speedtest_submit(&params, &job) == 0);
+    status = wait_terminal(job);
+    assert(status.state == LINKG_WEB_SPEEDTEST_COMPLETED);
+    assert(status.download.completed && status.download.port == 5203U);
+    assert(status.download.average_mbps == 17.5);
+    assert(status.params.direction == LINKG_WEB_SPEEDTEST_UPLOAD);
+    assert(status.params.port == 5201U && status.average_valid && status.average_mbps == 7.5);
+
+    assert(setenv("LINKG_TEST_IPERF_MODE", "pair_retry_exhausted", 1) == 0);
+    assert(_linkg_web_speedtest_submit(&params, &job) == 0);
+    status = wait_terminal(job);
+    assert(status.state == LINKG_WEB_SPEEDTEST_FAILED);
+    assert(status.download.completed && status.download.port == 5203U);
+    assert(status.download.average_mbps == 17.5);
+    assert(status.params.direction == LINKG_WEB_SPEEDTEST_UPLOAD);
+    assert(status.params.port == 5202U && !status.average_valid);
+    assert(strstr(status.message, "全部繁忙") != NULL);
+
     _linkg_web_speedtest_deinit();
     unsetenv("LINKG_TEST_EXPECT_DEVICE");
 }

@@ -214,6 +214,90 @@ static int _config_error_from_file(int error)
 /****************************** 配置文件读取 ******************************/
 
 /**
+ * @brief 判断信道是否属于已知的历史固件信道范围。
+ */
+static bool _config_wifi_channel_known(uint16_t channel)
+{
+    return (channel >= 36U && channel <= 64U && channel % 4U == 0U) ||
+           (channel >= 100U && channel <= 144U && channel % 4U == 0U) ||
+           (channel >= 149U && channel <= 165U && (channel - 149U) % 4U == 0U) ||
+           (channel >= 184U && channel <= 196U && channel % 4U == 0U);
+}
+
+/**
+ * @brief 兼容历史固件AP信道，仅在用户配置严格校验失败时调用。
+ *
+ * 仅替换已知信道并重新校验整份配置，成功后原子保存原JSON。
+ * 其他字段无效时仍返回原有校验错误，不覆盖用户文件。
+ */
+static int _config_recover_wifi_channel(cJSON *root, linkg_config_t *config)
+{
+    linkg_config_t      compatible;
+    linkg_wifi_config_t defaults;
+    cJSON              *links;
+    cJSON              *wifi;
+    cJSON              *ap;
+    cJSON              *item;
+    char               *content;
+    uint16_t            channel;
+    int                 ret;
+
+    links = cJSON_GetObjectItemCaseSensitive(root, "links");
+    wifi  = cJSON_GetObjectItemCaseSensitive(links, "wifi");
+    ap    = cJSON_GetObjectItemCaseSensitive(wifi, "ap");
+
+    ret = linkg_json_get_uint16(ap, "channel", &channel);
+    if (ret != LINKG_JSON_OK || !_config_wifi_channel_known(channel))
+    {
+        return CONFIG_ERR_VALIDATE;
+    }
+
+    linkg_wifi_config_set_default(&defaults);
+    if (channel == defaults.ap.channel)
+    {
+        return CONFIG_ERR_VALIDATE;
+    }
+
+    item = cJSON_GetObjectItemCaseSensitive(ap, "channel");
+    cJSON_SetNumberValue(item, defaults.ap.channel);
+
+    ret = linkg_config_parse_json(root, &compatible);
+    if (ret != CONFIG_OK)
+    {
+        return ret;
+    }
+
+    // 保留原JSON中的其他字段，包括当前固件尚不识别的字段。
+    ret = linkg_json_print_formatted(root, &content);
+    if (ret != LINKG_JSON_OK)
+    {
+        return ret == LINKG_JSON_ERR_MEMORY ? CONFIG_ERR_MEMORY : CONFIG_ERR_FILE;
+    }
+
+    pthread_mutex_lock(&g_config.file_lock);
+    if (g_config.restore_committed || g_config.import_committed)
+    {
+        ret = -EBUSY;
+    }
+    else
+    {
+        ret = linkg_file_write_all_atomic(LINKG_CONFIG_USER_PATH, content, strlen(content), LINKG_CONFIG_FILE_MODE);
+    }
+    pthread_mutex_unlock(&g_config.file_lock);
+    linkg_json_string_free(content);
+
+    if (ret != 0)
+    {
+        LINKG_LOG_ERROR("CONFIG: compatible Wi-Fi channel save failed, error=%d", ret);
+        return CONFIG_ERR_FILE;
+    }
+
+    LINKG_LOG_WARN("CONFIG: incompatible Wi-Fi AP channel %u, fallback to %u", (unsigned int)channel, (unsigned int)defaults.ap.channel);
+    *config = compatible;
+    return CONFIG_OK;
+}
+
+/**
  * @brief 读取、解析并校验指定配置文件。
  *
  * 成功后由调用方持有content，需要使用free释放。
@@ -283,6 +367,10 @@ static int _config_read_validated_file(const char *path, linkg_config_t *config,
     }
 
     ret = linkg_config_parse_json(root, config);
+    if (ret == CONFIG_ERR_VALIDATE && strcmp(path, LINKG_CONFIG_USER_PATH) == 0)
+    {
+        ret = _config_recover_wifi_channel(root, config);
+    }
 
     cJSON_Delete(root);
 
