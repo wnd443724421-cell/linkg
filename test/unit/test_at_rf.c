@@ -27,6 +27,7 @@
 
 static bool                          g_test_factory_authorized;      // 模拟工厂授权
 static bool                          g_test_exit_requested;          // 模拟应用退出状态
+static bool                          g_test_import_pending;          // 模拟配置导入状态
 static bool                          g_test_scan_active;             // 模拟信道扫描状态
 static bool                          g_test_rf_active;               // 模拟射频任务状态
 static bool                          g_test_transaction_locked;      // 模拟配置事务锁
@@ -165,6 +166,14 @@ bool linkg_lifecycle_is_exit_requested(void)
 }
 
 /**
+ * @brief 返回测试指定的配置导入状态。
+ */
+bool linkg_config_import_pending(void)
+{
+    return g_test_import_pending;
+}
+
+/**
  * @brief 返回测试指定的信道扫描状态。
  */
 bool linkg_network_scan_active(void)
@@ -268,6 +277,7 @@ static void _test_reset(void)
 {
     g_test_factory_authorized       = true;
     g_test_exit_requested           = false;
+    g_test_import_pending           = false;
     g_test_scan_active              = false;
     g_test_rf_active                = false;
     g_test_transaction_locked       = false;
@@ -478,6 +488,65 @@ static void test_rf_test_submit_errors(void)
     TEST_CHECK(!g_test_transaction_locked);
 }
 
+/**
+ * @brief 验证统一准入覆盖任务准备、运行、恢复及终态。
+ */
+static void test_diagnostic_admission(void)
+{
+    _test_reset();
+
+    TEST_CHECK_EQ(linkg_diagnostic_submit_begin(), 0);
+    TEST_CHECK(!linkg_diagnostic_is_busy());
+
+    g_test_upgrade_state = LINKG_UPGRADE_STATE_PENDING;
+    TEST_CHECK(linkg_diagnostic_is_busy());
+    g_test_upgrade_state = LINKG_UPGRADE_STATE_REBOOT_PENDING;
+    TEST_CHECK(linkg_diagnostic_is_busy());
+    g_test_upgrade_state = LINKG_UPGRADE_STATE_FAILED;
+    TEST_CHECK(!linkg_diagnostic_is_busy());
+
+    g_test_speedtest_state = LINKG_WEB_SPEEDTEST_STARTING;
+    TEST_CHECK(linkg_diagnostic_is_busy());
+    g_test_speedtest_state = LINKG_WEB_SPEEDTEST_LISTENING;
+    TEST_CHECK(linkg_diagnostic_is_busy());
+    g_test_speedtest_state = LINKG_WEB_SPEEDTEST_COMPLETED;
+    TEST_CHECK(!linkg_diagnostic_is_busy());
+
+    g_test_uart_state = LINKG_UART_DIAGNOSTIC_STATE_STARTING;
+    TEST_CHECK(linkg_diagnostic_is_busy());
+    g_test_uart_state = LINKG_UART_DIAGNOSTIC_STATE_RESTORING;
+    TEST_CHECK(linkg_diagnostic_is_busy());
+    g_test_uart_state = LINKG_UART_DIAGNOSTIC_STATE_CANCELLED;
+    TEST_CHECK(!linkg_diagnostic_is_busy());
+
+    g_test_scan_active = true;
+    TEST_CHECK(linkg_diagnostic_is_busy());
+    g_test_scan_active = false;
+    g_test_rf_active = true;
+    TEST_CHECK(linkg_diagnostic_is_busy());
+    g_test_rf_active = false;
+
+    TEST_CHECK(!linkg_diagnostic_is_busy());
+    linkg_diagnostic_submit_end();
+}
+
+/**
+ * @brief 配置导入期间拒绝射频任务，并保持提交锁可再次获取。
+ */
+static void test_rf_test_import_pending(void)
+{
+    char response[512];
+
+    _test_reset();
+    g_test_import_pending = true;
+
+    TEST_CHECK_EQ(_test_dispatch("AT+RFTEST", response, sizeof(response)), 0);
+    TEST_CHECK(strstr(response, "ERROR") != NULL);
+    TEST_CHECK_EQ(g_test_start_count, 0U);
+    TEST_CHECK_EQ(linkg_diagnostic_submit_begin(), 0);
+    linkg_diagnostic_submit_end();
+}
+
 /****************************** 测试入口 ******************************/
 
 /**
@@ -491,6 +560,8 @@ int main(void)
     TEST_RUN(test_rf_test_factory_authorization);
     TEST_RUN(test_rf_test_task_conflicts);
     TEST_RUN(test_rf_test_submit_errors);
+    TEST_RUN(test_diagnostic_admission);
+    TEST_RUN(test_rf_test_import_pending);
 
     return linkg_test_finish("at_rf");
 }

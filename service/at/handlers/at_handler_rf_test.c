@@ -16,11 +16,7 @@
 #include "linkg_config.h"
 #include "linkg_diagnostic_submit.h"
 #include "linkg_lifecycle.h"
-#include "linkg_network_scan.h"
 #include "linkg_rf_test.h"
-#include "linkg_upgrade.h"
-#include "linkg_uart_diagnostic.h"
-#include "web_speedtest.h"
 
 /****************************** 模块常量 ******************************/
 
@@ -71,44 +67,6 @@ static int _linkg_at_rf_test_parse_duration(const char *arguments, uint32_t *dur
     return 0;
 }
 
-/**
- * @brief 检查升级、测速、串口诊断、扫描及射频任务是否占用设备。
- */
-static bool _linkg_at_rf_test_busy(void)
-{
-    linkg_upgrade_status_t         upgrade;
-    linkg_web_speedtest_status_t   speedtest;
-    linkg_uart_diagnostic_status_t uart;
-
-    if (linkg_network_scan_active() || linkg_rf_test_active())
-    {
-        return true;
-    }
-
-    if (linkg_upgrade_get_status(&upgrade) == 0 &&
-        upgrade.state != LINKG_UPGRADE_STATE_IDLE &&
-        upgrade.state != LINKG_UPGRADE_STATE_FAILED)
-    {
-        return true;
-    }
-
-    if (_linkg_web_speedtest_get(0U, &speedtest) == 0 &&
-        speedtest.state >= LINKG_WEB_SPEEDTEST_STARTING &&
-        speedtest.state <= LINKG_WEB_SPEEDTEST_LISTENING)
-    {
-        return true;
-    }
-
-    if (linkg_uart_diagnostic_get_status(0U, &uart) == 0 &&
-        uart.state >= LINKG_UART_DIAGNOSTIC_STATE_STARTING &&
-        uart.state <= LINKG_UART_DIAGNOSTIC_STATE_RESTORING)
-    {
-        return true;
-    }
-
-    return false;
-}
-
 /****************************** 请求处理 ******************************/
 
 /**
@@ -151,14 +109,9 @@ int _linkg_at_handler_rf_test(const linkg_at_request_context_t *context, linkg_a
         return -EINVAL;
     }
 
-    if (linkg_lifecycle_is_exit_requested())
+    if (linkg_lifecycle_is_exit_requested() || linkg_config_import_pending())
     {
         return -ESHUTDOWN;
-    }
-
-    if (_linkg_at_rf_test_busy())
-    {
-        return -EBUSY;
     }
 
     ret = linkg_diagnostic_submit_begin();
@@ -174,11 +127,11 @@ int _linkg_at_handler_rf_test(const linkg_at_request_context_t *context, linkg_a
         return ret;
     }
 
-    if (linkg_lifecycle_is_exit_requested())
+    if (linkg_lifecycle_is_exit_requested() || linkg_config_import_pending())
     {
         ret = -ESHUTDOWN;
     }
-    else if (_linkg_at_rf_test_busy())
+    else if (linkg_diagnostic_is_busy())
     {
         ret = -EBUSY;
     }

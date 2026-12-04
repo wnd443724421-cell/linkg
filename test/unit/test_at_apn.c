@@ -15,6 +15,8 @@
 #include "at_internal.h"
 #include "config_internal.h"
 #include "linkg_config.h"
+#include "linkg_diagnostic_submit.h"
+#include "linkg_lifecycle.h"
 #include "linkg_network.h"
 
 /****************************** 测试上下文 ******************************/
@@ -34,7 +36,58 @@ static int g_test_save_count;                 // 配置保存调用次数
 static int g_test_replace_count;              // 运行配置替换调用次数
 static int g_test_network_config_set_count;   // Network配置更新调用次数
 static int g_test_restart_count;              // Cellular重启调用次数
+static bool g_test_diagnostic_busy;           // 模拟其他诊断任务活动
+static bool g_test_diagnostic_locked;         // 模拟维护任务提交锁
 static int g_test_auth_check_count;           // 工厂权限检查调用次数
+
+/****************************** 维护准入替身 ******************************/
+
+/**
+ * @brief 模拟获取公共提交锁。
+ */
+int linkg_diagnostic_submit_begin(void)
+{
+    if (g_test_diagnostic_locked)
+    {
+        return -EBUSY;
+    }
+
+    g_test_diagnostic_locked = true;
+
+    return 0;
+}
+
+/**
+ * @brief 模拟释放公共提交锁。
+ */
+void linkg_diagnostic_submit_end(void)
+{
+    g_test_diagnostic_locked = false;
+}
+
+/**
+ * @brief 返回其他维护任务活动状态。
+ */
+bool linkg_diagnostic_is_busy(void)
+{
+    return g_test_diagnostic_busy;
+}
+
+/**
+ * @brief 本测试不执行应用退出。
+ */
+bool linkg_lifecycle_is_exit_requested(void)
+{
+    return false;
+}
+
+/**
+ * @brief 本测试不执行配置导入。
+ */
+bool linkg_config_import_pending(void)
+{
+    return false;
+}
 
 /****************************** 配置接口替身 ******************************/
 
@@ -257,6 +310,8 @@ static void _test_reset(void)
     g_test_replace_count            = 0;
     g_test_network_config_set_count = 0;
     g_test_restart_count            = 0;
+    g_test_diagnostic_busy          = false;
+    g_test_diagnostic_locked        = false;
     g_test_auth_check_count         = 0;
 }
 
@@ -402,6 +457,15 @@ static void test_cellular_restart(void)
     TEST_CHECK_EQ(g_test_restart_count, 1);
     TEST_CHECK_EQ(g_test_auth_check_count, 0);
     TEST_CHECK_EQ(g_test_transaction_locked, 0);
+
+    _test_reset();
+    g_test_diagnostic_busy = true;
+
+    TEST_CHECK_EQ(_test_dispatch("AT+CELLULAR=RESTART", response, sizeof(response)), 0);
+    TEST_CHECK(strstr(response, "ERROR") != NULL);
+    TEST_CHECK_EQ(g_test_network_config_set_count, 0);
+    TEST_CHECK_EQ(g_test_restart_count, 0);
+    TEST_CHECK(!g_test_diagnostic_locked);
 
     _test_reset();
     g_test_config.links.cellular.enabled = false;

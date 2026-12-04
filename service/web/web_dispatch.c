@@ -17,8 +17,6 @@
 #include "linkg_config.h"
 #include "linkg_diagnostic_submit.h"
 #include "linkg_lifecycle.h"
-#include "linkg_network_scan.h"
-#include "linkg_rf_test.h"
 
 /****************************** 内部类型 ******************************/
 
@@ -90,6 +88,92 @@ static linkg_web_handler_t _linkg_web_find_handler(int cmd)
     }
 
     return NULL;
+}
+
+/**
+ * @brief 判断是否需要由Web分发层持有配置事务锁。
+ *
+ * UART配置由自身异步事务预留机制管理，诊断Worker自行获取所需资源。
+ */
+static bool _linkg_web_needs_config_transaction(int cmd)
+{
+    switch (cmd)
+    {
+        case LINKG_WEB_CMD_WIFI_CONFIG_SET:
+        case LINKG_WEB_CMD_CELLULAR_CONFIG_SET:
+        case LINKG_WEB_CMD_SWITCH_POLICY_SET:
+        case LINKG_WEB_CMD_TRAFFIC_CONFIG_SET:
+        case LINKG_WEB_CMD_NETWORK_BASIC_SET:
+        case LINKG_WEB_CMD_NETWORK_BASIC_RESTART:
+        case LINKG_WEB_CMD_DEVICE_ROLE_SET:
+        case LINKG_WEB_CMD_DEVICE_RESTART:
+        case LINKG_WEB_CMD_CONFIG_IMPORT:
+        case LINKG_WEB_CMD_WIFI_SCAN_START:
+        case LINKG_WEB_CMD_SYSTEM_REBOOT:
+        case LINKG_WEB_CMD_SYSTEM_FACTORY_RESET:
+            return true;
+        default:
+            return false;
+    }
+}
+
+/**
+ * @brief 判断请求是否需要与主动诊断及升级串行准入。
+ */
+static bool _linkg_web_needs_maintenance_admission(int cmd)
+{
+    return _linkg_web_needs_config_transaction(cmd) ||
+           cmd == LINKG_WEB_CMD_UART_CONFIG_SET ||
+           cmd == LINKG_WEB_CMD_UPGRADE_START ||
+           cmd == LINKG_WEB_CMD_UART_DIAG_START ||
+           cmd == LINKG_WEB_CMD_SPEEDTEST_START;
+}
+
+/**
+ * @brief 在公共提交锁内检查设备状态并执行维护请求。
+ *
+ * 固定锁顺序为提交锁到配置事务锁；两者均由当前请求线程释放。
+ * 查询和取消不经过本入口；不持有提交锁等待后台任务完成。
+ */
+static int _linkg_web_dispatch_maintenance(int cmd, linkg_web_handler_t handler, const cJSON *param, char **response)
+{
+    int ret;
+
+    ret = linkg_diagnostic_submit_begin();
+    if (ret != 0)
+    {
+        return _linkg_web_response_error(cmd, "设备正在提交维护任务，请稍后重试", response);
+    }
+
+    if (linkg_lifecycle_is_exit_requested() || linkg_config_import_pending())
+    {
+        ret = _linkg_web_response_error(cmd, "服务正在停止或重启，请稍后重新连接", response);
+    }
+    else if (linkg_diagnostic_is_busy())
+    {
+        ret = _linkg_web_response_error(cmd, "诊断或升级正在执行，请等待任务结束", response);
+    }
+    else if (_linkg_web_needs_config_transaction(cmd))
+    {
+        ret = linkg_config_transaction_begin();
+        if (ret == 0)
+        {
+            ret = handler(param, response);
+            linkg_config_transaction_end();
+        }
+        else
+        {
+            ret = _linkg_web_response_error(cmd, "配置正在应用，请稍后再保存", response);
+        }
+    }
+    else
+    {
+        ret = handler(param, response);
+    }
+
+    linkg_diagnostic_submit_end();
+
+    return ret;
 }
 
 /****************************** 请求分发 ******************************/
@@ -192,102 +276,9 @@ int _linkg_web_dispatch_request(const char *request, size_t request_length, char
         return 0;
     }
 
-    // 退出已经开始时拒绝新配置和新任务；诊断取消仍允许执行。
-    if ((linkg_lifecycle_is_exit_requested() || linkg_config_import_pending()) &&
-        (cmd == LINKG_WEB_CMD_WIFI_CONFIG_SET || cmd == LINKG_WEB_CMD_CELLULAR_CONFIG_SET ||
-         cmd == LINKG_WEB_CMD_SWITCH_POLICY_SET ||
-         cmd == LINKG_WEB_CMD_TRAFFIC_CONFIG_SET || cmd == LINKG_WEB_CMD_UART_CONFIG_SET ||
-         cmd == LINKG_WEB_CMD_NETWORK_BASIC_SET || cmd == LINKG_WEB_CMD_NETWORK_BASIC_RESTART ||
-         cmd == LINKG_WEB_CMD_DEVICE_ROLE_SET || cmd == LINKG_WEB_CMD_DEVICE_RESTART ||
-         cmd == LINKG_WEB_CMD_CONFIG_IMPORT ||
-         cmd == LINKG_WEB_CMD_SYSTEM_REBOOT || cmd == LINKG_WEB_CMD_SYSTEM_FACTORY_RESET ||
-         cmd == LINKG_WEB_CMD_UART_DIAG_START || cmd == LINKG_WEB_CMD_SPEEDTEST_START ||
-         cmd == LINKG_WEB_CMD_WIFI_SCAN_START))
+    if (_linkg_web_needs_maintenance_admission(cmd))
     {
-        cJSON_Delete(root);
-        ret = _linkg_web_response_error(cmd, "服务正在停止或重启，请稍后重新连接", response);
-        if (ret == 0)
-        {
-            *response_length = strlen(*response);
-        }
-        return ret;
-    }
-
-    // 独占扫描和恢复期间冻结新配置及其他诊断，状态读取和取消继续开放。
-    if ((linkg_network_scan_active() || linkg_rf_test_active()) &&
-        (cmd == LINKG_WEB_CMD_WIFI_CONFIG_SET || cmd == LINKG_WEB_CMD_CELLULAR_CONFIG_SET ||
-         cmd == LINKG_WEB_CMD_SWITCH_POLICY_SET ||
-         cmd == LINKG_WEB_CMD_TRAFFIC_CONFIG_SET || cmd == LINKG_WEB_CMD_UART_CONFIG_SET ||
-         cmd == LINKG_WEB_CMD_NETWORK_BASIC_SET || cmd == LINKG_WEB_CMD_NETWORK_BASIC_RESTART ||
-         cmd == LINKG_WEB_CMD_DEVICE_ROLE_SET || cmd == LINKG_WEB_CMD_DEVICE_RESTART ||
-         cmd == LINKG_WEB_CMD_CONFIG_IMPORT || cmd == LINKG_WEB_CMD_UPGRADE_START ||
-         cmd == LINKG_WEB_CMD_SYSTEM_REBOOT || cmd == LINKG_WEB_CMD_SYSTEM_FACTORY_RESET ||
-         cmd == LINKG_WEB_CMD_UART_DIAG_START || cmd == LINKG_WEB_CMD_SPEEDTEST_START ||
-         cmd == LINKG_WEB_CMD_WIFI_SCAN_START))
-    {
-        cJSON_Delete(root);
-        ret = _linkg_web_response_error(cmd, "无线诊断或恢复中，请等待任务结束", response);
-        if (ret == 0)
-        {
-            *response_length = strlen(*response);
-        }
-        return ret;
-    }
-
-    // UART后台事务与其他Web写请求互斥；状态读取无需等待重载完成。
-    if (cmd == LINKG_WEB_CMD_WIFI_CONFIG_SET || cmd == LINKG_WEB_CMD_CELLULAR_CONFIG_SET ||
-        cmd == LINKG_WEB_CMD_SWITCH_POLICY_SET ||
-        cmd == LINKG_WEB_CMD_TRAFFIC_CONFIG_SET || cmd == LINKG_WEB_CMD_NETWORK_BASIC_SET ||
-        cmd == LINKG_WEB_CMD_NETWORK_BASIC_RESTART ||
-        cmd == LINKG_WEB_CMD_DEVICE_ROLE_SET || cmd == LINKG_WEB_CMD_DEVICE_RESTART ||
-        cmd == LINKG_WEB_CMD_CONFIG_IMPORT || cmd == LINKG_WEB_CMD_WIFI_SCAN_START ||
-        cmd == LINKG_WEB_CMD_SYSTEM_REBOOT || cmd == LINKG_WEB_CMD_SYSTEM_FACTORY_RESET)
-    {
-        ret = linkg_config_transaction_begin();
-        if (ret == 0)
-        {
-            // 获取事务后再次检查，防止等待期间其他请求刚刚提交射频任务。
-            if (linkg_rf_test_active())
-            {
-                ret = _linkg_web_response_error(cmd, "射频诊断正在执行，请等待恢复", response);
-            }
-            else
-            {
-                ret = handler(param, response);
-            }
-            linkg_config_transaction_end();
-        }
-        else
-        {
-            ret = _linkg_web_response_error(cmd, "配置正在应用，请稍后再保存", response);
-        }
-    }
-    else if (cmd == LINKG_WEB_CMD_UPGRADE_START || cmd == LINKG_WEB_CMD_UART_DIAG_START ||
-             cmd == LINKG_WEB_CMD_SPEEDTEST_START)
-    {
-        // 与AT射频任务串行提交，不持有UART后台需要的配置事务锁。
-        ret = linkg_diagnostic_submit_begin();
-        if (ret == 0)
-        {
-            if (linkg_lifecycle_is_exit_requested() || linkg_config_import_pending())
-            {
-                ret = _linkg_web_response_error(cmd, "服务正在停止或重启，请稍后重新连接", response);
-            }
-            else if (linkg_network_scan_active() || linkg_rf_test_active())
-            {
-                ret = _linkg_web_response_error(cmd, "无线诊断或恢复中，请等待任务结束", response);
-            }
-            else
-            {
-                ret = handler(param, response);
-            }
-
-            linkg_diagnostic_submit_end();
-        }
-        else
-        {
-            ret = _linkg_web_response_error(cmd, "设备正在提交维护任务，请稍后重试", response);
-        }
+        ret = _linkg_web_dispatch_maintenance(cmd, handler, param, response);
     }
     else
     {

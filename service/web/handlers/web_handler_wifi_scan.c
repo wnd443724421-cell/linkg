@@ -15,10 +15,7 @@
 
 #include "linkg_config.h"
 #include "linkg_network_scan.h"
-#include "linkg_upgrade.h"
-#include "linkg_uart_diagnostic.h"
 #include "linkg_wifi_ops.h"
-#include "web_speedtest.h"
 
 /****************************** 响应辅助 ******************************/
 
@@ -131,20 +128,6 @@ int _linkg_web_handler_wifi_scan_start(const cJSON *param, char **response)
     cJSON    *data;
     uint32_t  job_id;
     int       ret;
-
-    linkg_upgrade_status_t          upgrade;
-    linkg_web_speedtest_status_t    speedtest;
-    linkg_uart_diagnostic_status_t  uart;
-
-    memset(&upgrade, 0, sizeof(upgrade));
-    memset(&speedtest, 0, sizeof(speedtest));
-    memset(&uart, 0, sizeof(uart));
-    if ((linkg_upgrade_get_status(&upgrade) == 0 && upgrade.state != LINKG_UPGRADE_STATE_IDLE && upgrade.state != LINKG_UPGRADE_STATE_FAILED) ||
-        (_linkg_web_speedtest_get(0U, &speedtest) == 0 && speedtest.state >= LINKG_WEB_SPEEDTEST_STARTING && speedtest.state <= LINKG_WEB_SPEEDTEST_LISTENING) ||
-        (linkg_uart_diagnostic_get_status(0U, &uart) == 0 && uart.state >= LINKG_UART_DIAGNOSTIC_STATE_STARTING && uart.state <= LINKG_UART_DIAGNOSTIC_STATE_RESTORING))
-    {
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_SCAN_START, "其他诊断或升级正在执行，请等待完成后再扫描", response);
-    }
 
     instance = cJSON_GetObjectItemCaseSensitive(param, "instance");
     hotspot = cJSON_GetObjectItemCaseSensitive(param, "hotspot_only");

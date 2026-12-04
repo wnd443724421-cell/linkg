@@ -13,6 +13,8 @@
 #include <strings.h>
 
 #include "linkg_config.h"
+#include "linkg_diagnostic_submit.h"
+#include "linkg_lifecycle.h"
 #include "linkg_network.h"
 
 /****************************** 请求处理 ******************************/
@@ -60,9 +62,28 @@ int _linkg_at_handler_cellular(const linkg_at_request_context_t *context, linkg_
         return -ENOSPC;
     }
 
+    ret = linkg_diagnostic_submit_begin();
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    if (linkg_lifecycle_is_exit_requested() || linkg_config_import_pending())
+    {
+        linkg_diagnostic_submit_end();
+        return -ESHUTDOWN;
+    }
+
+    if (linkg_diagnostic_is_busy())
+    {
+        linkg_diagnostic_submit_end();
+        return -EBUSY;
+    }
+
     ret = linkg_config_transaction_begin();
     if (ret != 0)
     {
+        linkg_diagnostic_submit_end();
         return ret;
     }
 
@@ -92,6 +113,7 @@ int _linkg_at_handler_cellular(const linkg_at_request_context_t *context, linkg_
 
 finish:
     linkg_config_transaction_end();
+    linkg_diagnostic_submit_end();
 
     return ret;
 }
