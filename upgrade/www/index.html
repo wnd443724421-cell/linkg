@@ -60,29 +60,6 @@
                         概览
                     </a>
 
-                    <!-- 设备管理 -->
-                    <div class="menu-item" data-group="device">
-                        <button type="button" class="menu-title" aria-expanded="false">
-                            <span>设备管理</span>
-                            <span class="menu-arrow"></span>
-                        </button>
-
-                        <div class="menu-list">
-                            <a href="#/device/info"
-                                data-route="device/info"
-                                data-page="/view/device_info.html">
-                                设备信息
-                            </a>
-
-
-                            <a href="#/device/serial"
-                                data-route="device/serial"
-                                data-page="/view/serial.html">
-                                串口转发
-                            </a>
-                        </div>
-                    </div>
-
                     <!-- 网络配置 -->
                     <div class="menu-item" data-group="network">
                         <button type="button" class="menu-title" aria-expanded="false">
@@ -128,20 +105,20 @@
                     </div>
 
                     <!-- 切换策略 -->
-                    <div class="menu-item" data-group="switch">
-                        <button type="button" class="menu-title" aria-expanded="false">
-                            <span>切换策略</span>
-                            <span class="menu-arrow"></span>
-                        </button>
+                    <a class="menu-page"
+                        href="#/switch/status"
+                        data-route="switch/status"
+                        data-page="/view/switch_status.html">
+                        切换策略
+                    </a>
 
-                        <div class="menu-list">
-                            <a href="#/switch/status"
-                                data-route="switch/status"
-                                data-page="/view/switch_status.html">
-                                状态与策略
-                            </a>
-                        </div>
-                    </div>
+                    <!-- 串口转发 -->
+                    <a class="menu-page"
+                        href="#/device/serial"
+                        data-route="device/serial"
+                        data-page="/view/serial.html">
+                        串口转发
+                    </a>
 
                     <!-- 诊断工具 -->
                     <div class="menu-item" data-group="diagnostics">
@@ -164,6 +141,14 @@
                             <a href="#/diagnostics/wifi-scan" data-route="diagnostics/wifi-scan" data-page="/view/diagnostics_wifi_scan.html">信道扫描</a>
                         </div>
                     </div>
+
+                    <!-- 设备信息 -->
+                    <a class="menu-page"
+                        href="#/device/info"
+                        data-route="device/info"
+                        data-page="/view/device_info.html">
+                        设备信息
+                    </a>
 
                     <!-- 系统管理 -->
                     <div class="menu-item" data-group="system">
