@@ -36,10 +36,39 @@
 #define WIFI_SCAN_RESULT_MS         8000U                                           // 单轮扫描结果超时
 #define WIFI_SCAN_SURVEY_MS         3000U                                           // survey子进程超时
 #define WIFI_SCAN_POLL_MS           100                                             // 取消轮询间隔
-#define WIFI_SCAN_FREQUENCIES       "5745,5765,5785,5805,5825"                      // 五个用户信道
-#define WIFI_SCAN_COMMAND           "SCAN freq=" WIFI_SCAN_FREQUENCIES " passive=1" // 仅执行被动扫描
+#define WIFI_SCAN_FREQ_LIST_MAX     (LINKG_WIFI_SCAN_CHANNEL_MAX * 6U)               // 频率文本容量
+#define WIFI_SCAN_EXT_RESULT_MS     30000U                                          // 扩展信道单轮扫描超时
 
 /****************************** 内部辅助 ******************************/
+
+/**
+ * @brief 根据同一份结果信道表生成WPA配置及SCAN命令的频率列表。
+ */
+static int _wifi_scan_format_frequencies(const linkg_wifi_scan_result_t *result, char separator, char *out, size_t capacity)
+{
+    size_t   used;
+    uint32_t index;
+    int      length;
+
+    if (result->channel_count == 0U || result->channel_count > LINKG_WIFI_SCAN_CHANNEL_MAX)
+    {
+        return -EINVAL;
+    }
+
+    used = 0U;
+    for (index = 0U; index < result->channel_count; index++)
+    {
+        length = index == 0U ? snprintf(out + used, capacity - used, "%u", result->channels[index].frequency_mhz) :
+                              snprintf(out + used, capacity - used, "%c%u", separator, result->channels[index].frequency_mhz);
+        if (length < 0 || (size_t)length >= capacity - used)
+        {
+            return -EOVERFLOW;
+        }
+        used += (size_t)length;
+    }
+
+    return 0;
+}
 
 /**
  * @brief 向专用扫描WPA发命令，输出始终保留结束符。
@@ -70,7 +99,7 @@ static int _wifi_scan_request(struct wpa_ctrl *control, const char *command, cha
 /**
  * @brief 等待本轮扫描完成或失败，不在完成前读取旧survey。
  */
-static int _wifi_scan_wait_result(linkg_thread_t *thread, struct wpa_ctrl *events)
+static int _wifi_scan_wait_result(linkg_thread_t *thread, struct wpa_ctrl *events, uint32_t timeout_ms)
 {
     struct pollfd descriptor;
     char      message[1024];
@@ -78,7 +107,7 @@ static int _wifi_scan_wait_result(linkg_thread_t *thread, struct wpa_ctrl *event
     uint64_t  deadline;
     int       ret;
 
-    deadline = linkg_time_elapsed_ms() + WIFI_SCAN_RESULT_MS;
+    deadline = linkg_time_elapsed_ms() + timeout_ms;
     descriptor.fd = wpa_ctrl_get_fd(events);
     descriptor.events = POLLIN;
     while (linkg_thread_is_running(thread))
@@ -323,6 +352,8 @@ int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t 
     char  config_path[128];
     char  control_dir[128];
     char  control_path[160];
+    char  frequencies[WIFI_SCAN_FREQ_LIST_MAX];
+    char  command[WIFI_SCAN_FREQ_LIST_MAX + 32U];
     char *text;
     struct wpa_ctrl *control;
     struct wpa_ctrl *events;
@@ -341,6 +372,22 @@ int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t 
         return -EINVAL;
     }
     *released = true;
+    ret = _wifi_scan_format_frequencies(result, ',', frequencies, sizeof(frequencies));
+    if (ret != 0)
+    {
+        return ret;
+    }
+    ret = snprintf(command, sizeof(command), "SCAN freq=%s passive=1", frequencies);
+    if (ret < 0 || (size_t)ret >= sizeof(command))
+    {
+        return -EOVERFLOW;
+    }
+    ret = _wifi_scan_format_frequencies(result, ' ', frequencies, sizeof(frequencies));
+    if (ret != 0)
+    {
+        return ret;
+    }
+
     control = NULL;
     events = NULL;
     process = -1;
@@ -370,7 +417,7 @@ int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t 
         ret = -errno;
         goto cleanup;
     }
-    ret = fprintf(config, "ctrl_interface=%s\nupdate_config=0\nap_scan=1\nfreq_list=5745 5765 5785 5805 5825\n", control_dir) < 0 ? -EIO : 0;
+    ret = fprintf(config, "ctrl_interface=%s\nupdate_config=0\nap_scan=1\nfreq_list=%s\n", control_dir, frequencies) < 0 ? -EIO : 0;
     if (fclose(config) != 0)
     {
         ret = -EIO;
@@ -424,11 +471,11 @@ int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t 
         ret = _wifi_scan_request(control, "BSS_FLUSH 0", text, WIFI_SCAN_TEXT_MAX);
         if (ret == 0)
         {
-            ret = _wifi_scan_request(control, WIFI_SCAN_COMMAND, text, WIFI_SCAN_TEXT_MAX);
+            ret = _wifi_scan_request(control, command, text, WIFI_SCAN_TEXT_MAX);
         }
         if (ret == 0)
         {
-            ret = _wifi_scan_wait_result(thread, events);
+            ret = _wifi_scan_wait_result(thread, events, result->channel_count > 5U ? WIFI_SCAN_EXT_RESULT_MS : WIFI_SCAN_RESULT_MS);
         }
         if (ret != 0)
         {
@@ -469,7 +516,7 @@ int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t 
     }
 
     any_sample = false;
-    for (index = 0U; index < LINKG_WIFI_SCAN_CHANNEL_COUNT; index++)
+    for (index = 0U; index < result->channel_count; index++)
     {
         any_sample = any_sample || result->channels[index].samples > 0U;
     }

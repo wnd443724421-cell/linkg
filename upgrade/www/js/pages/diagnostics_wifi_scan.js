@@ -42,13 +42,14 @@
         field("scanStop").disabled = busy || !active || status.state === "restoring";
     }
 
-    /** 绘制五个固定信道和按频率排序的AP列表。 */
+    /** 绘制后端开放信道和按信道排序的AP列表。 */
     function render(data)
     {
         status = data;
         if (data.active) { actionMessage = ""; }
         if (data.instance) { instance = data.instance; }
         field("scanState").textContent = STATES[data.state] || "未知状态";
+        field("scanScope").textContent = data.channels.length + " 个信道 · " + data.total_rounds + " 轮采样";
         field("scanRounds").textContent = (data.hotspot_only ? "热点扫描 · " : "") + data.rounds + " / " + data.total_rounds + " 轮";
         field("scanProgress").max = data.total_rounds;
         field("scanProgress").value = data.rounds;
@@ -69,7 +70,10 @@
             frequency.className = "scan-sub";
             frequency.textContent = channel.frequency_mhz + " MHz";
             first.appendChild(frequency);
-            if (workMode === "wide" && channel.channel === 165 && bandwidth >= 40)
+            if (workMode === "wide" &&
+                ((bandwidth === 40 && channel.wide_40_allowed === false) ||
+                 (bandwidth === 80 && channel.wide_80_allowed === false) ||
+                 (channel.wide_40_allowed == null && channel.channel === 165 && bandwidth >= 40)))
             {
                 const warning = document.createElement("span");
                 warning.className = "scan-bandwidth-warning";
@@ -98,12 +102,19 @@
         });
         const networks = field("scanNetworks");
         networks.replaceChildren();
+        const channels = new Map(data.channels.map(function (channel) {
+            return [channel.frequency_mhz, channel.channel];
+        }));
+        const channelOf = function (entry) {
+            return entry.channel ?? channels.get(entry.frequency_mhz);
+        };
         const entries = data.bss.slice().sort(function (a, b) {
-            return a.frequency_mhz - b.frequency_mhz || b.signal_dbm - a.signal_dbm || a.bssid.localeCompare(b.bssid);
+            return (channelOf(a) ?? 0) - (channelOf(b) ?? 0) ||
+                   b.signal_dbm - a.signal_dbm || a.bssid.localeCompare(b.bssid);
         });
         entries.forEach(function (entry) {
             const row = document.createElement("tr");
-            textCell(row, String((entry.frequency_mhz - 5000) / 5) + " / " + entry.frequency_mhz + " MHz");
+            textCell(row, String(channelOf(entry) ?? "--") + " / " + entry.frequency_mhz + " MHz");
             textCell(row, entry.ssid || "未显示名称");
             textCell(row, entry.signal_dbm + " dBm");
             textCell(row, entry.bssid, "scan-bssid");

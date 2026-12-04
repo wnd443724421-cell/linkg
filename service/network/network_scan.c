@@ -106,7 +106,7 @@ int linkg_network_scan_reset(void)
 
 
 /**
- * @brief 异步提交一次五信道扫描，不改变用户配置或自动选择信道。
+ * @brief 异步提交一次开放信道扫描，不改变用户配置或自动选择信道。
  */
 int linkg_network_scan_start_mode(bool hotspot_only, uint32_t *job_id)
 {

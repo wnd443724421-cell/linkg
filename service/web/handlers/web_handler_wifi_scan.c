@@ -17,6 +17,7 @@
 #include "linkg_network_scan.h"
 #include "linkg_upgrade.h"
 #include "linkg_uart_diagnostic.h"
+#include "linkg_wifi_ops.h"
 #include "web_speedtest.h"
 
 /****************************** 响应辅助 ******************************/
@@ -67,6 +68,8 @@ static cJSON *_linkg_web_scan_channel(const linkg_wifi_scan_channel_t *channel)
     count = channel->noise_samples;
     if (cJSON_AddNumberToObject(object, "channel", channel->channel) == NULL ||
         cJSON_AddNumberToObject(object, "frequency_mhz", channel->frequency_mhz) == NULL ||
+        cJSON_AddBoolToObject(object, "wide_40_allowed", linkg_wifi_wide_channel_bandwidth_valid((uint16_t)channel->channel, LINKG_WIFI_WIDE_BANDWIDTH_40_MHZ)) == NULL ||
+        cJSON_AddBoolToObject(object, "wide_80_allowed", linkg_wifi_wide_channel_bandwidth_valid((uint16_t)channel->channel, LINKG_WIFI_WIDE_BANDWIDTH_80_MHZ)) == NULL ||
         cJSON_AddNumberToObject(object, "samples", channel->samples) == NULL ||
         cJSON_AddNumberToObject(object, "active_ms", (double)channel->active_ms) == NULL ||
         cJSON_AddNumberToObject(object, "noise_samples", count) == NULL ||
@@ -223,7 +226,7 @@ int _linkg_web_handler_wifi_scan_get(const cJSON *param, char **response)
     {
         goto failed;
     }
-    for (index = 0U; index < LINKG_WIFI_SCAN_CHANNEL_COUNT; index++)
+    for (index = 0U; index < status.result.channel_count; index++)
     {
         item = _linkg_web_scan_channel(&status.result.channels[index]);
         if (item == NULL)
@@ -251,6 +254,7 @@ int _linkg_web_handler_wifi_scan_get(const cJSON *param, char **response)
         }
         if (cJSON_AddStringToObject(item, "ssid", entry->ssid) == NULL ||
             cJSON_AddStringToObject(item, "bssid", entry->bssid) == NULL ||
+            cJSON_AddNumberToObject(item, "channel", entry->channel) == NULL ||
             cJSON_AddNumberToObject(item, "frequency_mhz", entry->frequency_mhz) == NULL ||
             cJSON_AddNumberToObject(item, "signal_dbm", entry->signal_dbm) == NULL)
         {

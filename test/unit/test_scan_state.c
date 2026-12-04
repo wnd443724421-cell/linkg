@@ -8,6 +8,7 @@
 #include "linkg_network_scan.h"
 #include "linkg_network_task.h"
 #include "linkg_wifi_scan.h"
+#include "linkg_wifi_ops.h"
 #include "wifi_scan.h"
 
 #include <assert.h>
@@ -56,6 +57,7 @@ int main(void)
 {
     linkg_network_scan_status_t status;
     uint32_t job;
+    size_t   count;
 
     assert(linkg_network_scan_reset() == 0);
     assert(linkg_network_scan_start(&job) == 0);
@@ -74,6 +76,7 @@ int main(void)
     assert(linkg_network_scan_reset() == 0);
     assert(linkg_network_scan_get(&status) == 0 && !status.hotspot_only);
     assert(status.job_id == 0U && !status.active && status.state == LINKG_NETWORK_SCAN_IDLE);
-    assert(status.result.bss_count == 0U && status.result.channels[4].channel == 165U);
+    (void)linkg_wifi_channel_list(LINKG_WIFI_WORK_MODE_WIDE, &count);
+    assert(status.result.bss_count == 0U && status.result.channel_count == count);
     return 0;
 }

@@ -7,6 +7,7 @@
 #define LINKG_WIFI_OPS_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "linkg_wifi_config.h"
@@ -21,6 +22,10 @@ bool linkg_wifi_ssid_valid(const char *ssid);
 bool linkg_wifi_password_valid(linkg_wifi_security_t security, const char *password);
 bool linkg_wifi_channel_valid(linkg_wifi_work_mode_t work_mode, uint16_t channel);
 bool linkg_wifi_security_valid(linkg_wifi_security_t security);
+
+/****************************** 信道查询 ******************************/
+
+const uint16_t *linkg_wifi_channel_list(linkg_wifi_work_mode_t work_mode, size_t *count);
 
 /****************************** 窄带校验 ******************************/
 

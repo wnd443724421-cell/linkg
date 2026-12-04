@@ -14,6 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "linkg_wifi_ops.h"
+
 /****************************** 内部类型 ******************************/
 
 typedef struct
@@ -31,41 +33,53 @@ typedef struct
 /****************************** 内部辅助 ******************************/
 
 /**
- * @brief 查找用户开放频率，其他频率和缓存结果不得进入统计。
+ * @brief 查找本次扫描的开放频率，其他频率和缓存结果不得进入统计。
  */
-static int _wifi_scan_frequency_index(uint32_t frequency)
+static int _wifi_scan_frequency_index(const linkg_wifi_scan_result_t *result, uint32_t frequency)
 {
-    static const uint32_t frequencies[] = {5745U, 5765U, 5785U, 5805U, 5825U};
     uint32_t index;
 
-    for (index = 0U; index < LINKG_WIFI_SCAN_CHANNEL_COUNT; index++)
+    for (index = 0U; index < result->channel_count; index++)
     {
-        if (frequency == frequencies[index])
+        if (frequency == result->channels[index].frequency_mhz)
         {
             return (int)index;
         }
     }
+
     return -1;
 }
 
 /****************************** 结果初始化 ******************************/
 
 /**
- * @brief 初始化五个用户信道，不将未测得字段填成有效的零。
+ * @brief 使用宽带20MHz开放信道列表初始化扫描范围，与配置校验共用数据源。
  */
 void wifi_scan_result_init(linkg_wifi_scan_result_t *result)
 {
-    uint32_t index;
+    const uint16_t *channels;
+    size_t          count;
+    size_t          index;
 
     if (result == NULL)
     {
         return;
     }
+
     memset(result, 0, sizeof(*result));
-    for (index = 0U; index < LINKG_WIFI_SCAN_CHANNEL_COUNT; index++)
+    channels = linkg_wifi_channel_list(LINKG_WIFI_WORK_MODE_WIDE, &count);
+    if (channels == NULL || count > LINKG_WIFI_SCAN_CHANNEL_MAX)
     {
-        result->channels[index].channel = 149U + 4U * index;
-        result->channels[index].frequency_mhz = 5745U + 20U * index;
+        return;
+    }
+
+    result->channel_count = (uint32_t)count;
+    for (index = 0U; index < count; index++)
+    {
+        result->channels[index].channel = channels[index];
+        // 与内核5GHz频率转换一致，182～196使用4.9GHz频段。
+        result->channels[index].frequency_mhz =
+            (channels[index] >= 182U && channels[index] <= 196U ? 4000U : 5000U) + 5U * channels[index];
     }
 }
 
@@ -76,7 +90,7 @@ void wifi_scan_result_init(linkg_wifi_scan_result_t *result)
  */
 int wifi_scan_parse_survey(linkg_wifi_scan_result_t *result, const char *text)
 {
-    wifi_scan_sample_t         samples[LINKG_WIFI_SCAN_CHANNEL_COUNT];
+    wifi_scan_sample_t         samples[LINKG_WIFI_SCAN_CHANNEL_MAX];
     linkg_wifi_scan_channel_t *channel;
     wifi_scan_sample_t        *sample;
     char                      *copy;
@@ -110,7 +124,7 @@ int wifi_scan_parse_survey(linkg_wifi_scan_result_t *result, const char *text)
         }
         if (sscanf(line, "frequency: %u MHz", &frequency) == 1)
         {
-            current = _wifi_scan_frequency_index(frequency);
+            current = _wifi_scan_frequency_index(result, frequency);
             if (current >= 0)
             {
                 samples[current].duplicate = samples[current].seen;
@@ -142,7 +156,7 @@ int wifi_scan_parse_survey(linkg_wifi_scan_result_t *result, const char *text)
     free(copy);
 
     valid = 0;
-    for (index = 0U; index < LINKG_WIFI_SCAN_CHANNEL_COUNT; index++)
+    for (index = 0U; index < result->channel_count; index++)
     {
         sample = &samples[index];
         channel = &result->channels[index];
@@ -190,6 +204,7 @@ int wifi_scan_parse_bss(linkg_wifi_scan_result_t *result, const char *text)
     unsigned int           octets[6];
     int                    frequency;
     int                    signal;
+    int                    channel_index;
 
     if (result == NULL || text == NULL || strlen(text) > 32768U)
     {
@@ -222,8 +237,12 @@ int wifi_scan_parse_bss(linkg_wifi_scan_result_t *result, const char *text)
         if (strlen(fields[0]) != 17U ||
             sscanf(fields[0], "%2x:%2x:%2x:%2x:%2x:%2x", &octets[0], &octets[1], &octets[2], &octets[3], &octets[4], &octets[5]) != 6 ||
             sscanf(fields[1], "%d", &frequency) != 1 ||
-            sscanf(fields[2], "%d", &signal) != 1 || signal < -127 || signal >= 0 ||
-            _wifi_scan_frequency_index((uint32_t)frequency) < 0)
+            sscanf(fields[2], "%d", &signal) != 1 || signal < -127 || signal >= 0)
+        {
+            continue;
+        }
+        channel_index = _wifi_scan_frequency_index(result, (uint32_t)frequency);
+        if (channel_index < 0)
         {
             continue;
         }
@@ -243,6 +262,7 @@ int wifi_scan_parse_bss(linkg_wifi_scan_result_t *result, const char *text)
         (void)snprintf(entry.bssid, sizeof(entry.bssid), "%s", fields[0]);
         (void)snprintf(entry.ssid, sizeof(entry.ssid), "%s", fields[4]);
         entry.frequency_mhz = (uint32_t)frequency;
+        entry.channel = result->channels[channel_index].channel;
         entry.signal_dbm = signal;
         for (index = 0U; index < result->bss_count; index++)
         {

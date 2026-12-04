@@ -52,10 +52,16 @@ int main(void)
     linkg_wifi_scan_result_t result;
     linkg_thread_t thread;
     char text[WIFI_SCAN_TEXT_MAX];
+    char frequencies[WIFI_SCAN_FREQ_LIST_MAX];
 
     memset(&thread, 0, sizeof(thread));
     atomic_init(&thread.running, true);
     wifi_scan_result_init(&result);
+    assert(_wifi_scan_format_frequencies(&result, ',', frequencies, sizeof(frequencies)) == 0);
+    assert(strstr(frequencies, "5745,5765,5785,5805,5825") != NULL);
+    assert(_wifi_scan_format_frequencies(&result, ' ', frequencies, sizeof(frequencies)) == 0);
+    assert(strstr(frequencies, "5745 5765 5785 5805 5825") != NULL);
+    assert(_wifi_scan_format_frequencies(&result, ',', frequencies, 2U) == -EOVERFLOW);
     foreign_count = 140U;
     raw_count = 142U;
     assert(_wifi_scan_read_bss(&thread, (struct wpa_ctrl *)&thread, &result, text) == 0);

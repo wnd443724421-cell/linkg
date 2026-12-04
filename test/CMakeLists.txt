@@ -190,7 +190,16 @@ target_link_options(test_config_transfer PRIVATE -Wl,--wrap=linkg_file_write_all
 add_linkg_logic_test(test_wifi_scan
     unit/test_wifi_scan.c
     "${LINKG_ROOT}/modules/wifi/wifi_scan_result.c"
+    "${LINKG_ROOT}/modules/wifi/linkg_wifi_ops.c"
 )
+target_compile_definitions(test_wifi_scan PRIVATE LINKG_WIFI_ENABLE_EXTENDED_CHANNELS=1)
+
+add_linkg_logic_test(test_wifi_scan_release
+    unit/test_wifi_scan.c
+    "${LINKG_ROOT}/modules/wifi/wifi_scan_result.c"
+    "${LINKG_ROOT}/modules/wifi/linkg_wifi_ops.c"
+)
+target_compile_definitions(test_wifi_scan_release PRIVATE LINKG_WIFI_ENABLE_EXTENDED_CHANNELS=0)
 
 add_linkg_logic_test(test_network_task
     unit/test_network_task.c
@@ -210,6 +219,7 @@ target_link_options(test_lifecycle_wakeup PRIVATE -Wl,--wrap=write -Wl,--wrap=po
 add_linkg_logic_test(test_scan_bss_iteration
     unit/test_scan_bss_iteration.c
     "${LINKG_ROOT}/modules/wifi/wifi_scan_result.c"
+    "${LINKG_ROOT}/modules/wifi/linkg_wifi_ops.c"
 )
 target_compile_options(test_scan_bss_iteration PRIVATE -ffunction-sections -fdata-sections)
 target_link_options(test_scan_bss_iteration PRIVATE -Wl,--gc-sections)
@@ -223,6 +233,7 @@ add_linkg_logic_test(test_scan_state
     unit/test_scan_state.c
     "${LINKG_ROOT}/service/network/network_scan.c"
     "${LINKG_ROOT}/modules/wifi/wifi_scan_result.c"
+    "${LINKG_ROOT}/modules/wifi/linkg_wifi_ops.c"
 )
 target_include_directories(test_scan_state PRIVATE "${LINKG_ROOT}/include/linkg/service/network")
 

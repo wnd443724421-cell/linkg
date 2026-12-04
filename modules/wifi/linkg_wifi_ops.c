@@ -213,26 +213,43 @@ bool linkg_wifi_password_valid(linkg_wifi_security_t security, const char *passw
 }
 
 /**
+ * @brief 返回当前工作模式的编译期开放信道列表，列表由模块静态持有。
+ */
+const uint16_t *linkg_wifi_channel_list(linkg_wifi_work_mode_t work_mode, size_t *count)
+{
+    if (count == NULL)
+    {
+        return NULL;
+    }
+
+    *count = 0U;
+    switch (work_mode)
+    {
+        case LINKG_WIFI_WORK_MODE_NARROW:
+            *count = LINKG_ARRAY_SIZE(g_wifi_narrow_channels);
+            return g_wifi_narrow_channels;
+
+        case LINKG_WIFI_WORK_MODE_WIDE:
+            *count = LINKG_ARRAY_SIZE(g_wifi_wide_channels);
+            return g_wifi_wide_channels;
+
+        case LINKG_WIFI_WORK_MODE_UNKNOWN:
+        default:
+            return NULL;
+    }
+}
+
+/**
  * @brief 检查Wi-Fi信道是否属于当前工作模式允许的信道。
  */
 bool linkg_wifi_channel_valid(linkg_wifi_work_mode_t work_mode, uint16_t channel)
 {
-    switch (work_mode)
-    {
-        case LINKG_WIFI_WORK_MODE_NARROW:
-            return _wifi_channel_in_list(channel,
-                                         g_wifi_narrow_channels,
-                                         LINKG_ARRAY_SIZE(g_wifi_narrow_channels));
+    const uint16_t *channels;
+    size_t          count;
 
-        case LINKG_WIFI_WORK_MODE_WIDE:
-            return _wifi_channel_in_list(channel,
-                                         g_wifi_wide_channels,
-                                         LINKG_ARRAY_SIZE(g_wifi_wide_channels));
+    channels = linkg_wifi_channel_list(work_mode, &count);
 
-        case LINKG_WIFI_WORK_MODE_UNKNOWN:
-        default:
-            return false;
-    }
+    return _wifi_channel_in_list(channel, channels, count);
 }
 
 /**

@@ -554,6 +554,9 @@
     function renderHotspots(data)
     {
         const rows = field("wifiHotspotRows");
+        const channels = new Map((data.channels || []).map(function (channel) {
+            return [channel.frequency_mhz, channel.channel];
+        }));
         const isLinkg = function (ssid) { return /^LinkG(?:-|$)/i.test(ssid); };
         const entries = data.bss.filter(function (entry) {
             // 当前Wi-Fi配置只允许限定ASCII字符；不直接保存WPA转义文本。
@@ -588,7 +591,7 @@
             signal.className = "wifi-hotspot-signal";
             signal.textContent = entry.signal_dbm + " dBm";
             channel.className = "wifi-hotspot-channel";
-            channel.textContent = String((entry.frequency_mhz - 5000) / 5);
+            channel.textContent = String(entry.channel ?? channels.get(entry.frequency_mhz) ?? "--");
 
             duplicate = duplicate || names.has(entry.ssid);
             names.add(entry.ssid);
