@@ -46,7 +46,6 @@ typedef struct
 
     // 本地Wi-Fi流量采样
     linkg_switch_traffic_sampler_t       wifi_traffic_sampler;                                         // Wi-Fi业务流量差分采样基线
-    linkg_switch_traffic_sampler_t       cellular_traffic_sampler;                                     // Cellular业务流量差分采样基线
 
     // 本地Wi-Fi质量采样
     linkg_switch_loss_sampler_t          wifi_downlink_loss_sampler;                                   // AP到STA Wi-Fi Wire丢包采样基线
@@ -103,10 +102,6 @@ typedef struct
     // Path状态快照
     bool                            wifi_path_available;
     bool                            cellular_path_available;
-    uint64_t                        path_updated_us;
-
-    // 本机状态查询
-    linkg_switch_loss_observation_t wifi_uplink_loss;
 
     // Plan同步接收状态
     uint32_t                        remote_plan_message_id;

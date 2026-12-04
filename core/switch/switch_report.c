@@ -584,7 +584,7 @@ static void _linkg_switch_report_publish_hcc_locked(linkg_switch_wifi_hcc_observ
 /**
  * @brief 根据整链路及三业务差分基线构建当前Peer质量报告，调用方持有Switch锁。
  */
-static void _linkg_switch_report_build_locked(linkg_switch_ap_peer_runtime_t *runtime, uint32_t wifi_link_id, uint32_t cellular_link_id, const linkg_switch_report_sample_t *sample, uint64_t now_us, linkg_switch_wire_quality_report_t *report)
+static void _linkg_switch_report_build_locked(linkg_switch_ap_peer_runtime_t *runtime, uint32_t wifi_link_id, uint32_t cellular_link_id, const linkg_switch_report_sample_t *sample, linkg_switch_wire_quality_report_t *report)
 {
     memset(report, 0, sizeof(*report));
 
@@ -595,15 +595,12 @@ static void _linkg_switch_report_build_locked(linkg_switch_ap_peer_runtime_t *ru
 
     runtime->wifi_path_available     = sample->wifi.available;
     runtime->cellular_path_available = sample->cellular.available;
-    runtime->path_updated_us         = now_us;
-
-    _linkg_switch_report_publish_loss_locked(&runtime->wifi_uplink_loss, &report->wifi_uplink, now_us);
 }
 
 /**
  * @brief 对指定直接STA执行一次完整的质量采集和上报。
  */
-static int _linkg_switch_report_process_peer(uint8_t peer_node_id, uint32_t peer_generation, uint32_t wifi_link_id, uint32_t cellular_link_id, const linkg_switch_wire_hcc_t *wifi_hcc, linkg_packet_pool_t *packet_pool, uint64_t now_us)
+static int _linkg_switch_report_process_peer(uint8_t peer_node_id, uint32_t peer_generation, uint32_t wifi_link_id, uint32_t cellular_link_id, const linkg_switch_wire_hcc_t *wifi_hcc, linkg_packet_pool_t *packet_pool)
 {
     linkg_switch_wire_quality_report_t report;
     linkg_switch_report_sample_t       sample;
@@ -647,7 +644,7 @@ static int _linkg_switch_report_process_peer(uint8_t peer_node_id, uint32_t peer
 
     runtime = &peer->role.ap;
 
-    _linkg_switch_report_build_locked(runtime, wifi_link_id, cellular_link_id, &sample, now_us, &report);
+    _linkg_switch_report_build_locked(runtime, wifi_link_id, cellular_link_id, &sample, &report);
 
     // HCC属于AP设备级状态，直接复用本轮采集快照，不按Peer重复读取驱动。
     report.wifi_downlink_hcc = *wifi_hcc;
@@ -766,13 +763,7 @@ int linkg_switch_report_process(uint64_t now_us)
 
     for (index = 0U; index < peer_count; index++)
     {
-        ret = _linkg_switch_report_process_peer(peer_node_ids[index],
-                                                 peer_generations[index],
-                                                 wifi_link_id,
-                                                 cellular_link_id,
-                                                 &wifi_hcc,
-                                                 packet_pool,
-                                                 now_us);
+        ret = _linkg_switch_report_process_peer(peer_node_ids[index], peer_generations[index], wifi_link_id, cellular_link_id, &wifi_hcc, packet_pool);
         _linkg_switch_report_record_error(ret, &first_error);
     }
 

@@ -15,7 +15,6 @@
 
 #include "linkg_cellular.h"
 #include "linkg_cellular_link.h"
-#include "linkg_config.h"
 #include "linkg_link.h"
 #include "linkg_link_manager.h"
 #include "linkg_node.h"
@@ -46,7 +45,6 @@ _Static_assert(LINKG_TRANSPORT_CLASS_COUNT == LINKG_PATH_STATS_CLASS_COUNT, "Swi
 typedef struct
 {
     linkg_wifi_status_snapshot_t             wifi_status;               // Wi-Fi运行状态快照
-    linkg_wifi_config_t                      wifi_config;               // Wi-Fi当前配置
     linkg_path_probe_peer_snapshot_t         probe;                     // Peer周期Probe快照
     linkg_path_stats_t                       wifi_path_stats;           // Wi-Fi Path累计统计
     linkg_path_stats_t                       cellular_path_stats;       // Cellular Path累计统计
@@ -58,7 +56,6 @@ typedef struct
     uint32_t                                 wifi_link_id;              // 当前Wi-Fi Link实例
     uint32_t                                 cellular_link_id;          // 当前Cellular Link实例
     bool                                     wifi_status_valid;         // Wi-Fi模块状态读取成功
-    bool                                     wifi_config_valid;         // Wi-Fi配置读取成功
     bool                                     probe_valid;               // Probe快照读取成功
     bool                                     wifi_path_stats_valid;     // Wi-Fi Path累计统计读取成功
     bool                                     cellular_path_stats_valid; // Cellular Path累计统计读取成功
@@ -258,16 +255,6 @@ static void _linkg_switch_observation_collect_wifi_status(linkg_switch_observati
     {
         _linkg_switch_observation_record_error(ret, &raw->collect_error);
     }
-
-    ret = linkg_config_get_wifi(&raw->wifi_config);
-    if (ret == 0)
-    {
-        raw->wifi_config_valid = true;
-    }
-    else
-    {
-        _linkg_switch_observation_record_error(ret, &raw->collect_error);
-    }
 }
 
 /**
@@ -434,73 +421,29 @@ static void _linkg_switch_observation_collect_cellular(uint8_t peer_node_id, lin
 static void _linkg_switch_observation_build_wifi_radio(const linkg_switch_observation_raw_t *raw, uint64_t now_us, uint64_t elapsed_ms, linkg_switch_wifi_radio_observation_t *radio)
 {
     const linkg_wifi_peer_status_t *peer;
+    uint64_t                       status_updated_us;
+    uint64_t                       statistics_updated_us;
 
     memset(radio, 0, sizeof(*radio));
-    radio->narrow_mode = LINKG_WIFI_NARROW_MODE_UNKNOWN;
 
     if (!raw->wifi_status_valid || raw->wifi_status.local.role != LINKG_DEVICE_ROLE_STA)
     {
         return;
     }
 
-    radio->status_updated_us = _linkg_switch_observation_elapsed_to_monotonic(raw->wifi_status.local.updated_ms, now_us, elapsed_ms);
-    if (!_linkg_switch_observation_fresh(radio->status_updated_us, now_us, LINKG_SWITCH_OBSERVATION_WIFI_STATUS_MAX_AGE_US))
+    status_updated_us = _linkg_switch_observation_elapsed_to_monotonic(raw->wifi_status.local.updated_ms, now_us, elapsed_ms);
+    if (!_linkg_switch_observation_fresh(status_updated_us, now_us, LINKG_SWITCH_OBSERVATION_WIFI_STATUS_MAX_AGE_US))
     {
         return;
     }
 
     peer = &raw->wifi_status.role.sta.peer;
-
-    radio->valid             = true;
-    radio->connected         = raw->wifi_status.local.interface_state == LINKG_WIFI_INTERFACE_STATE_CONNECTED && peer->valid && peer->state == LINKG_WIFI_PEER_STATE_CONNECTED;
-    radio->noise_valid       = raw->wifi_status.local.radio.noise_valid;
-    radio->work_mode         = raw->wifi_status.local.radio.work_mode;
-    radio->temperature_valid = raw->wifi_status.local.chip_temperature_valid;
-
-    radio->statistics_updated_us = _linkg_switch_observation_elapsed_to_monotonic(peer->statistics_updated_ms, now_us, elapsed_ms);
-    radio->statistics_valid      = peer->valid && peer->statistics_valid &&
-                                   _linkg_switch_observation_fresh(radio->statistics_updated_us, now_us, LINKG_SWITCH_OBSERVATION_WIFI_STATS_MAX_AGE_US);
-
+    statistics_updated_us = _linkg_switch_observation_elapsed_to_monotonic(peer->statistics_updated_ms, now_us, elapsed_ms);
+    radio->valid = true;
+    radio->statistics_valid = peer->valid && peer->statistics_valid && _linkg_switch_observation_fresh(statistics_updated_us, now_us, LINKG_SWITCH_OBSERVATION_WIFI_STATS_MAX_AGE_US);
     if (radio->statistics_valid)
     {
-        radio->rssi_dbm    = peer->rssi_dbm;
-        radio->tx_phy_kbps = peer->tx_rate_kbps;
-        radio->rx_phy_kbps = peer->rx_rate_kbps;
-        radio->inactive_ms = peer->inactive_ms;
-    }
-
-    if (radio->noise_valid)
-    {
-        radio->noise_dbm = raw->wifi_status.local.radio.noise_dbm;
-    }
-
-    if (radio->temperature_valid)
-    {
-        radio->temperature_c = raw->wifi_status.local.chip_temperature_c;
-    }
-
-    if (radio->work_mode == LINKG_WIFI_WORK_MODE_WIDE)
-    {
-        radio->bandwidth_mhz = (uint16_t)raw->wifi_status.local.radio.params.wide.bandwidth;
-        return;
-    }
-
-    if (radio->work_mode != LINKG_WIFI_WORK_MODE_NARROW)
-    {
-        return;
-    }
-
-    radio->narrow_mode = raw->wifi_status.local.radio.params.narrow.mode;
-
-    if (raw->wifi_config_valid)
-    {
-        radio->bandwidth_mhz = raw->wifi_config.wideband.narrow_params.bandwidth;
-    }
-
-    if (raw->wifi_status.local.radio.params.narrow.current_rate_valid)
-    {
-        radio->rate_level_valid = true;
-        radio->rate_level       = raw->wifi_status.local.radio.params.narrow.current_rate_level;
+        radio->rssi_dbm = peer->rssi_dbm;
     }
 }
 
@@ -618,7 +561,7 @@ static void _linkg_switch_observation_build_probe(const linkg_switch_observation
 /****************************** 差分采样 ******************************/
 
 /**
- * @brief 将Path累计收发字节与报文数量转换为当前窗口速率。
+ * @brief 将Wi-Fi Path累计收发字节转换为策略使用的当前比特率。
  *
  * 调用方已经持有Switch锁，采样源无效、计数回退或Link变化时仅重建基线。
  */
@@ -627,8 +570,6 @@ static void _linkg_switch_observation_update_traffic_locked(linkg_switch_traffic
     uint64_t elapsed_us;
     uint64_t tx_bytes_delta;
     uint64_t rx_bytes_delta;
-    uint64_t tx_packets_delta;
-    uint64_t rx_packets_delta;
 
     memset(traffic, 0, sizeof(*traffic));
 
@@ -641,29 +582,21 @@ static void _linkg_switch_observation_update_traffic_locked(linkg_switch_traffic
     if (!sampler->initialized || sampler->link_id != link_id ||
         now_us <= sampler->sampled_us ||
         stats->tx_bytes < sampler->tx_bytes ||
-        stats->rx_bytes < sampler->rx_bytes ||
-        stats->tx_packets < sampler->tx_packets ||
-        stats->rx_packets < sampler->rx_packets)
+        stats->rx_bytes < sampler->rx_bytes)
     {
         sampler->initialized = true;
         sampler->link_id     = link_id;
         sampler->sampled_us  = now_us;
         sampler->tx_bytes    = stats->tx_bytes;
         sampler->rx_bytes    = stats->rx_bytes;
-        sampler->tx_packets  = stats->tx_packets;
-        sampler->rx_packets  = stats->rx_packets;
         return;
     }
 
     elapsed_us       = now_us - sampler->sampled_us;
     tx_bytes_delta   = stats->tx_bytes - sampler->tx_bytes;
     rx_bytes_delta   = stats->rx_bytes - sampler->rx_bytes;
-    tx_packets_delta = stats->tx_packets - sampler->tx_packets;
-    rx_packets_delta = stats->rx_packets - sampler->rx_packets;
 
     traffic->valid      = true;
-    traffic->tx_pps     = _linkg_switch_observation_u32_saturate(_linkg_switch_observation_scale_ratio(tx_packets_delta, 1000000ULL, elapsed_us));
-    traffic->rx_pps     = _linkg_switch_observation_u32_saturate(_linkg_switch_observation_scale_ratio(rx_packets_delta, 1000000ULL, elapsed_us));
     traffic->tx_bps     = _linkg_switch_observation_scale_ratio(tx_bytes_delta, 8000000ULL, elapsed_us);
     traffic->rx_bps     = _linkg_switch_observation_scale_ratio(rx_bytes_delta, 8000000ULL, elapsed_us);
     traffic->updated_us = now_us;
@@ -671,8 +604,6 @@ static void _linkg_switch_observation_update_traffic_locked(linkg_switch_traffic
     sampler->sampled_us  = now_us;
     sampler->tx_bytes    = stats->tx_bytes;
     sampler->rx_bytes    = stats->rx_bytes;
-    sampler->tx_packets  = stats->tx_packets;
-    sampler->rx_packets  = stats->rx_packets;
 }
 
 /**
@@ -907,7 +838,6 @@ static int _linkg_switch_observation_publish(uint8_t peer_node_id, uint32_t peer
     observation.collection_error    = raw->collect_error;
     observation.wifi.link_id        = raw->wifi_link_id;
     observation.cellular.link_id    = raw->cellular_link_id;
-    observation.cellular.updated_us = now_us;
 
     _linkg_switch_observation_build_wifi_radio(raw, now_us, elapsed_ms, &observation.wifi.radio);
     _linkg_switch_observation_build_probe(raw, now_us, &observation);
@@ -961,9 +891,6 @@ static int _linkg_switch_observation_publish(uint8_t peer_node_id, uint32_t peer
     _linkg_switch_observation_update_traffic_locked(&runtime->wifi_traffic_sampler, raw->wifi_link_id,
                                                    raw->wifi_path_stats_valid ? &raw->wifi_path_stats : NULL,
                                                    window_us, &observation.wifi.traffic);
-    _linkg_switch_observation_update_traffic_locked(&runtime->cellular_traffic_sampler, raw->cellular_link_id,
-                                                   raw->cellular_path_stats_valid ? &raw->cellular_path_stats : NULL,
-                                                   window_us, &observation.cellular.traffic);
 
     // STA本地RX：AP到STA Wire窗口。
     _linkg_switch_observation_update_wire_locked(&runtime->wifi_downlink_loss_sampler, raw->wifi_link_id,
@@ -1114,7 +1041,6 @@ void linkg_switch_observation_reset_locked(uint8_t peer_node_id)
 
     memset(&runtime->observation, 0, sizeof(runtime->observation));
     memset(&runtime->wifi_traffic_sampler, 0, sizeof(runtime->wifi_traffic_sampler));
-    memset(&runtime->cellular_traffic_sampler, 0, sizeof(runtime->cellular_traffic_sampler));
     memset(&runtime->wifi_downlink_loss_sampler, 0, sizeof(runtime->wifi_downlink_loss_sampler));
     memset(&runtime->wifi_uplink_load_sampler, 0, sizeof(runtime->wifi_uplink_load_sampler));
     memset(&runtime->cellular_downlink_loss_sampler, 0, sizeof(runtime->cellular_downlink_loss_sampler));

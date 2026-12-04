@@ -306,9 +306,16 @@ target_include_directories(test_cellular_apn_select PRIVATE
 target_compile_options(test_cellular_apn_select PRIVATE -ffunction-sections -fdata-sections)
 target_link_options(test_cellular_apn_select PRIVATE -Wl,--gc-sections)
 
-add_linkg_logic_test(test_switch_member_status unit/test_switch_member_status.c)
+add_linkg_logic_test(test_switch_member_status
+    unit/test_switch_member_status.c
+    "${LINKG_ROOT}/core/switch/switch_status.c"
+)
 target_compile_options(test_switch_member_status PRIVATE -ffunction-sections -fdata-sections)
 target_link_options(test_switch_member_status PRIVATE -Wl,--gc-sections)
+
+add_linkg_logic_test(test_switch_observation unit/test_switch_observation.c)
+target_compile_options(test_switch_observation PRIVATE -ffunction-sections -fdata-sections)
+target_link_options(test_switch_observation PRIVATE -Wl,--gc-sections)
 
 add_linkg_logic_test(test_web_member_status
     unit/test_web_member_status.c

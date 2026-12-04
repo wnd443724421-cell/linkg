@@ -34,7 +34,7 @@
 | 已有位置 | 当前事实 | 本次复用方式 |
 | --- | --- | --- |
 | core/switch/switch_observation.c | STA 每 250 ms 采集观测；已有流量差分、接收端真实丢包和三类 Probe | 保留原有采样及 Policy 输入；展示模块独立读取已有 Path/RX 累计快照 |
-| core/switch/switch_report.c | AP 每 250 ms 按 STA 采集质量并向 STA 发送 QUALITY_REPORT | 保留报文内容和发送频率；向展示缓存复制已有 Path 和 RX 计数 |
+| core/switch/switch_report.c | AP 每 250 ms 按 STA 采集质量并向 STA 发送 QUALITY_REPORT | 保留策略必需的报文内容和发送频率；展示模块独立读取 Path/RX 累计快照 |
 | core/switch/switch_internal.h | Peer 已有 used、peer_node_id、generation；AP/STA 有各自运行状态 | 新增展示专用缓存，按成员与 Path 实例隔离 |
 | include/linkg/modules/wifi/linkg_wifi_status.h | AP 保存逐 STA 的 MAC、RSSI、PHY 和累计驱动统计 | 从现有无线状态快照匹配 RSSI，不触发驱动重采样 |
 | include/linkg/modules/wifi/linkg_wifi_link.h | 有逐成员 received_packets 和 confirmed_lost_packets | 复用真实接收计数 |
@@ -369,7 +369,7 @@ www 与 upgrade/www 的对应资源必须一致；导航和概览“查看详情
 | core/switch/switch_internal.h | 成员展示缓存、序号、实例、原始计数及调度时间 |
 | core/switch/switch_runtime.c | 到期处理、deadline 及退出清理 |
 | core/switch/switch_report.c | 向展示缓存复制 AP 已采集的原始计数，原质量算法保持不变 |
-| core/switch/switch_observation.c | 向展示缓存复制 STA 已采集计数，原 Observation 保持不变 |
+| core/switch/switch_observation.c | 仅保留策略使用的观测与差分；展示统计由 Member Status 独立维护 |
 | core/switch/switch_plan.c 及既有成员生命周期落点 | 创建、移除、Path 变化时重置展示缓存和实例 |
 | core/switch/switch_status.c | 形成统一成员快照，保持只读 |
 | include/linkg/core/switch/linkg_switch_status.h | 统一成员、双链路显示状态类型，剔除 Web 已不再需要的专属展示字段 |
@@ -468,3 +468,18 @@ www 与 upgrade/www 对应文件逐一比对。检查其他页面和概览跳转
 4. ARM 交叉编译完整 linkg，页面镜像逐文件核对，git diff --check。
 
 这些是源码、模拟依赖和离线浏览器验证；未宣称实板、多设备端到端流量或无线驱动故障恢复验收通过。实板拷贝时 AP/STA 均需换成包含 MEMBER_STATUS 的新版程序，并同步更新网页。
+
+
+## 后端旧展示结构清理（2026-12-04）
+
+统一成员页面完成后，删除内部遗留的 STA/AP 双状态结构、角色 union、接入状态转换及整套复制函数。linkg_switch_get_status 只复制 members、最新 Plan、角色和本机编号，所有成员使用同一次单调时钟读取形成快照；查询不会采样或推进展示及策略基线，不保留旧接口兼容层。
+
+STA Observation 删除仅供旧页面使用的 PHY、最近无线活动间隔、噪声、温度、工作模式、带宽和速率档位副本；保留参与可用性及策略判决的基础状态有效性、统计有效性和 RSSI，并保留原有源时间校验。Wi-Fi 状态页仍从模块快照读取本机无线参数。观测采集不再为旧展示额外读取 Wi-Fi 配置。
+
+删除无消费者的蜂窝流量差分、蜂窝可用性独立时间戳、Wi-Fi 包速率及其报文计数基线。Wi-Fi 收发比特率继续用于低负载判定和 Verify。AP 删除旧展示专用的上行丢包副本和 Path 时间戳；维护流程使用的 Path 可用性标志保留。
+
+跨设备只保留当前机制需要的数据：QUALITY_REPORT 服务于切换策略；MEMBER_STATUS 的对端信号、双方会话、统计实例、样本年龄和接收成功/丢失累计数服务于展示及真实双向丢包计算。展示用累计数不是被删除的驱动累计字节统计，仍有消费者。两类报文不包含 PHY 或驱动累计字节；此次清理不改变其有效格式和周期，也不增加旧协议映射。
+
+底层 Wi-Fi 驱动统计与模块快照保留，逐对端驱动统计一致性检查仍依赖这些数据，不属于无消费者副本。
+
+本次清理验证：完整 ARM linkg 编译通过；ASan/UBSan 下 5 组主机测试全部通过，共 24 个用例、5308 项断言。新增真实状态查询测试覆盖 AP 满容量、STA 单成员、角色方向、重复读取、缓存失效、未初始化与非法角色；新增 Observation 测试覆盖 RSSI 来源时效、关联可用性和比特率基线重建。未进行实板部署或多设备验收。

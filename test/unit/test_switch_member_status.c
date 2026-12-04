@@ -410,6 +410,104 @@ static void test_worker_collection_and_forwarding(void)
     cellular_enabled = true;
 }
 
+static void test_status_snapshot_is_read_only(void)
+{
+    linkg_switch_status_t first;
+    linkg_switch_status_t second;
+    linkg_switch_member_runtime_t before;
+    linkg_switch_peer_runtime_t *peer;
+    uint32_t queries = radio_queries;
+
+    memset(g_switch.peers, 0, sizeof(g_switch.peers));
+    g_switch.initialized = true;
+    g_switch.role = LINKG_DEVICE_ROLE_AP;
+    g_switch.local_node_id = 1U;
+    test_now = 20000000ULL;
+
+    for (uint32_t index = 0U; index < LINKG_SWITCH_PEER_MAX; index++)
+    {
+        peer = &g_switch.peers[index];
+        peer->used = true;
+        peer->peer_node_id = (uint8_t)(index + 2U);
+        peer->plan.classes[0].primary_link_id = 100U + index;
+        peer->member.remote_us = test_now;
+        peer->member.signal_flags = 1U;
+        peer->member.rsrp_dbm = -90 - (int32_t)index;
+        for (uint32_t access = 0U; access < 2U; access++)
+        {
+            peer->member.paths[access].view.available = true;
+            peer->member.paths[access].view.observed = true;
+            peer->member.paths[access].view.traffic_valid = true;
+            peer->member.paths[access].view.tx_bps = 8000U + index;
+            peer->member.paths[access].view.updated_us = test_now;
+            peer->member.paths[access].local_loss.state = LINKG_SWITCH_MEMBER_LOSS_SAMPLED;
+            peer->member.paths[access].local_loss.loss_permille = 10U;
+            peer->member.paths[access].remote_loss.state = LINKG_SWITCH_MEMBER_LOSS_SAMPLED;
+            peer->member.paths[access].remote_loss.loss_permille = 20U;
+        }
+    }
+
+    before = g_switch.peers[0].member;
+    TEST_CHECK_EQ(linkg_switch_get_status(&first), 0);
+    TEST_CHECK_EQ(linkg_switch_get_status(&second), 0);
+    TEST_CHECK_EQ(first.role, LINKG_DEVICE_ROLE_AP);
+    TEST_CHECK_EQ(first.local_node_id, 1U);
+    TEST_CHECK_EQ(first.member_count, LINKG_SWITCH_PEER_MAX);
+    TEST_CHECK_EQ(first.collected_us, test_now);
+    TEST_CHECK_EQ(memcmp(&first, &second, sizeof(first)), 0);
+    TEST_CHECK_EQ(memcmp(&before, &g_switch.peers[0].member, sizeof(before)), 0);
+    TEST_CHECK_EQ(radio_queries, queries);
+    for (uint32_t index = 0U; index < first.member_count; index++)
+    {
+        TEST_CHECK_EQ(first.members[index].node_id, index + 2U);
+        TEST_CHECK_EQ(first.members[index].plan.classes[0].primary_link_id, 100U + index);
+        TEST_CHECK_EQ(first.members[index].links[1].signal_dbm, -90 - (int32_t)index);
+        TEST_CHECK_EQ(first.members[index].links[0].tx_bps, 8000U + index);
+        TEST_CHECK_EQ(first.members[index].links[0].uplink_loss.loss_permille, 10U);
+        TEST_CHECK_EQ(first.members[index].links[0].downlink_loss.loss_permille, 20U);
+    }
+
+    // STA只有直接AP；同一缓存按角色转换方向，不复制旧角色结构。
+    for (uint32_t index = 1U; index < LINKG_SWITCH_PEER_MAX; index++)
+    {
+        g_switch.peers[index].used = false;
+    }
+    g_switch.role = LINKG_DEVICE_ROLE_STA;
+    g_switch.local_node_id = 2U;
+    g_switch.peers[0].peer_node_id = 1U;
+    TEST_CHECK_EQ(linkg_switch_get_status(&first), 0);
+    TEST_CHECK_EQ(first.member_count, 1U);
+    TEST_CHECK_EQ(first.members[0].node_id, 1U);
+    TEST_CHECK_EQ(first.members[0].links[0].uplink_loss.loss_permille, 20U);
+    TEST_CHECK_EQ(first.members[0].links[0].downlink_loss.loss_permille, 10U);
+    test_now += LINKG_SWITCH_MEMBER_MAX_AGE_US + 1U;
+    TEST_CHECK_EQ(linkg_switch_get_status(&second), 0);
+    TEST_CHECK(!second.members[0].links[0].traffic_valid);
+    TEST_CHECK(!second.members[0].links[1].signal_valid);
+    TEST_CHECK_EQ(memcmp(&before, &g_switch.peers[0].member, sizeof(before)), 0);
+}
+
+static void test_status_snapshot_errors(void)
+{
+    linkg_switch_status_t result;
+    linkg_switch_status_t empty = {0};
+
+    TEST_CHECK_EQ(linkg_switch_get_status(NULL), -EINVAL);
+    memset(&result, 0xA5, sizeof(result));
+    g_switch.initialized = false;
+    TEST_CHECK_EQ(linkg_switch_get_status(&result), -ENODEV);
+    TEST_CHECK_EQ(memcmp(&result, &empty, sizeof(result)), 0);
+    g_switch.initialized = true;
+    g_switch.role = LINKG_DEVICE_ROLE_UNKNOWN;
+    memset(&result, 0xA5, sizeof(result));
+    TEST_CHECK_EQ(linkg_switch_get_status(&result), -EINVAL);
+    TEST_CHECK_EQ(memcmp(&result, &empty, sizeof(result)), 0);
+    g_switch.role = LINKG_DEVICE_ROLE_AP;
+    memset(g_switch.peers, 0, sizeof(g_switch.peers));
+    TEST_CHECK_EQ(linkg_switch_get_status(&result), 0);
+    TEST_CHECK_EQ(result.member_count, 0U);
+}
+
 int main(void)
 {
     TEST_RUN(test_worker_collection_and_forwarding);
@@ -417,6 +515,8 @@ int main(void)
     TEST_RUN(test_local_reset_and_rates);
     TEST_RUN(test_direction_signal_and_staleness);
     TEST_RUN(test_sessions_sequences_and_peers);
+    TEST_RUN(test_status_snapshot_is_read_only);
+    TEST_RUN(test_status_snapshot_errors);
     _Static_assert(sizeof(linkg_switch_member_runtime_t) * LINKG_SWITCH_PEER_MAX <= 16384U, "Member cache exceeds budget");
     return linkg_test_finish("switch_member_status");
 }
