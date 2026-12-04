@@ -166,33 +166,36 @@ target_include_directories(test_web_speedtest PRIVATE "${LINKG_ROOT}/service/web
 add_dependencies(test_web_speedtest fake_iperf3)
 set_tests_properties(test_web_speedtest PROPERTIES TIMEOUT 40 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;PATH=${CMAKE_BINARY_DIR}/fake-bin:$ENV{PATH}")
 
-add_linkg_logic_test(test_config_transfer
-    unit/test_config_transfer.c
-    "${LINKG_ROOT}/service/uart/uart_apply.c"
-    "${LINKG_ROOT}/infra/config/linkg_config.c"
-    "${LINKG_ROOT}/infra/config/config_codec.c"
-    "${LINKG_ROOT}/service/web/handlers/web_handler_config.c"
-    "${LINKG_ROOT}/service/web/handlers/web_handler_switch_policy.c"
-    "${LINKG_ROOT}/service/web/web_response.c"
-    "${LINKG_ROOT}/infra/base/linkg_file.c"
-    "${LINKG_ROOT}/infra/base/linkg_json.c"
-    "${LINKG_ROOT}/infra/base/linkg_network_ops.c"
-    "${LINKG_ROOT}/infra/base/linkg_time.c"
-    "${LINKG_ROOT}/infra/config/config_internal.c"
-    "${LINKG_ROOT}/infra/config/linkg_cellular_config.c"
-    "${LINKG_ROOT}/infra/config/linkg_device_config.c"
-    "${LINKG_ROOT}/infra/config/linkg_links_config.c"
-    "${LINKG_ROOT}/infra/config/linkg_network_config.c"
-    "${LINKG_ROOT}/infra/config/linkg_paths_config.c"
-    "${LINKG_ROOT}/infra/config/linkg_switch_policy_config.c"
-    "${LINKG_ROOT}/infra/config/linkg_uart_config.c"
-    "${LINKG_ROOT}/infra/config/linkg_wifi_config.c"
-    "${LINKG_ROOT}/modules/wifi/linkg_wifi_ops.c"
-    "${LINKG_ROOT}/third_party/cjson/cJSON.c"
-)
+foreach(target IN ITEMS test_config_transfer test_config_transfer_release)
+    add_linkg_logic_test(${target}
+        unit/test_config_transfer.c
+        "${LINKG_ROOT}/service/uart/uart_apply.c"
+        "${LINKG_ROOT}/infra/config/linkg_config.c"
+        "${LINKG_ROOT}/infra/config/config_codec.c"
+        "${LINKG_ROOT}/service/web/handlers/web_handler_config.c"
+        "${LINKG_ROOT}/service/web/handlers/web_handler_switch_policy.c"
+        "${LINKG_ROOT}/service/web/web_response.c"
+        "${LINKG_ROOT}/infra/base/linkg_file.c"
+        "${LINKG_ROOT}/infra/base/linkg_json.c"
+        "${LINKG_ROOT}/infra/base/linkg_network_ops.c"
+        "${LINKG_ROOT}/infra/base/linkg_time.c"
+        "${LINKG_ROOT}/infra/config/config_internal.c"
+        "${LINKG_ROOT}/infra/config/linkg_cellular_config.c"
+        "${LINKG_ROOT}/infra/config/linkg_device_config.c"
+        "${LINKG_ROOT}/infra/config/linkg_links_config.c"
+        "${LINKG_ROOT}/infra/config/linkg_network_config.c"
+        "${LINKG_ROOT}/infra/config/linkg_paths_config.c"
+        "${LINKG_ROOT}/infra/config/linkg_switch_policy_config.c"
+        "${LINKG_ROOT}/infra/config/linkg_uart_config.c"
+        "${LINKG_ROOT}/infra/config/linkg_wifi_config.c"
+        "${LINKG_ROOT}/modules/wifi/linkg_wifi_ops.c"
+        "${LINKG_ROOT}/third_party/cjson/cJSON.c"
+    )
 
-target_include_directories(test_config_transfer PRIVATE "${LINKG_ROOT}/service/web" "${LINKG_ROOT}/service/uart" "${LINKG_ROOT}/include/linkg/service/uart" "${LINKG_ROOT}/include/linkg/service/system")
-target_link_options(test_config_transfer PRIVATE -Wl,--wrap=linkg_file_write_all_atomic -Wl,--wrap=linkg_file_read_all -Wl,--wrap=linkg_time_elapsed_ms -Wl,--wrap=pthread_create)
+    target_include_directories(${target} PRIVATE "${LINKG_ROOT}/service/web" "${LINKG_ROOT}/service/uart" "${LINKG_ROOT}/include/linkg/service/uart" "${LINKG_ROOT}/include/linkg/service/system")
+    target_link_options(${target} PRIVATE -Wl,--wrap=linkg_file_write_all_atomic -Wl,--wrap=linkg_file_read_all -Wl,--wrap=linkg_time_elapsed_ms -Wl,--wrap=pthread_create)
+endforeach()
+target_compile_definitions(test_config_transfer_release PRIVATE LINKG_WIFI_ENABLE_EXTENDED_CHANNELS=0)
 
 add_linkg_logic_test(test_wifi_scan
     unit/test_wifi_scan.c
