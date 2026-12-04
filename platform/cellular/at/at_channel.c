@@ -1252,24 +1252,25 @@ int at_channel_stop(at_channel_t *channel)
  * @brief 销毁AT通道并关闭UART设备。
  *
  * @note 调用前必须保证外部不会再发起新的channel访问。
+ *       返回0表示对象已销毁；返回错误时对象仍归调用方所有，可在安全条件下重试。
  */
-void at_channel_destroy(at_channel_t *channel)
+int at_channel_destroy(at_channel_t *channel)
 {
     int ret;
 
     if (channel == NULL)
     {
-        return;
+        return 0;
     }
 
     /**
      * RX回调内destroy会释放当前线程仍在使用的channel，必须拒绝。
-     * destroy是void接口，因此通过日志报告错误并保持对象有效。
+     * 拒绝时保留对象及其所有权。
      */
     if (_at_channel_is_rx_thread(channel))
     {
         LINKG_LOG_ERROR("AT_CHANNEL: destroy called from RX thread, action=reject");
-        return;
+        return -EDEADLK;
     }
 
     ret = pthread_mutex_lock(&channel->lifecycle_lock);
@@ -1277,7 +1278,7 @@ void at_channel_destroy(at_channel_t *channel)
     if (ret != 0)
     {
         LINKG_LOG_ERROR("AT_CHANNEL: lock lifecycle for destroy failed, error=%d", -ret);
-        return;
+        return -ret;
     }
 
     ret = _at_channel_stop_lifecycle_locked(channel);
@@ -1286,7 +1287,7 @@ void at_channel_destroy(at_channel_t *channel)
     {
         LINKG_LOG_ERROR("AT_CHANNEL: stop during destroy failed, error=%d", ret);
         pthread_mutex_unlock(&channel->lifecycle_lock);
-        return;
+        return ret;
     }
 
     // 等待可能仍在收尾的同步AT调用退出。
@@ -1296,7 +1297,7 @@ void at_channel_destroy(at_channel_t *channel)
     {
         LINKG_LOG_ERROR("AT_CHANNEL: lock exec for destroy failed, error=%d", -ret);
         pthread_mutex_unlock(&channel->lifecycle_lock);
-        return;
+        return -ret;
     }
 
     linkg_thread_deinit(&channel->rx_thread);
@@ -1316,6 +1317,8 @@ void at_channel_destroy(at_channel_t *channel)
     pthread_mutex_destroy(&channel->lock);
 
     free(channel);
+
+    return 0;
 }
 
 /****************************** 命令接口 ******************************/

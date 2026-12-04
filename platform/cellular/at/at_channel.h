@@ -36,7 +36,7 @@ typedef struct
 at_channel_t *at_channel_create(const char *device, const uart_config_t *config);
 int           at_channel_start(at_channel_t *channel);
 int           at_channel_stop(at_channel_t *channel);
-void          at_channel_destroy(at_channel_t *channel);
+int           at_channel_destroy(at_channel_t *channel);
 
 /****************************** 通道状态 ******************************/
 

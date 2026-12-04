@@ -51,6 +51,7 @@ static bool g_test_cancel_on_wait;
 static bool g_test_cancel_on_entry_wait;
 static uint64_t g_test_mode_zero_ms;
 static unsigned int g_test_close_failures;
+static unsigned int g_test_destroy_failures;
 static unsigned int g_test_restarts;
 static linkg_network_cellular_task_run_t g_test_run;
 static linkg_network_cellular_task_finish_t g_test_finish;
@@ -185,9 +186,16 @@ int at_channel_stop(at_channel_t *channel)
 /**
  * @brief 确认通道只在停机后销毁。
  */
-void at_channel_destroy(at_channel_t *channel)
+int at_channel_destroy(at_channel_t *channel)
 {
     assert(!channel->started);
+    if (g_test_destroy_failures != 0U)
+    {
+        g_test_destroy_failures--;
+        return -EBUSY;
+    }
+
+    return 0;
 }
 
 /**
@@ -558,6 +566,15 @@ int main(void)
     _test_replies(recover, sizeof(recover) / sizeof(recover[0]));
     assert(linkg_rf_test_recover_pending() == 0);
     assert(!g_test_channel.started && g_test_reply_index == g_test_reply_count);
+
+    // RX已停止但销毁失败时仍保留通道，不能提前恢复正常Owner。
+    g_test_destroy_failures = 1U;
+    _test_replies(success, sizeof(success) / sizeof(success[0]));
+    _test_run(0, -EBUSY, false, true, 10000U);
+    assert(!g_test_channel.started && __real_access(g_test_marker, F_OK) == 0);
+    _test_replies(recover, sizeof(recover) / sizeof(recover[0]));
+    assert(linkg_rf_test_recover_pending() == 0);
+    assert(g_test_reply_index == g_test_reply_count && __real_access(g_test_marker, F_OK) != 0);
 
     g_test_cancel_on_wait = true;
     _test_replies(success, sizeof(success) / sizeof(success[0]));

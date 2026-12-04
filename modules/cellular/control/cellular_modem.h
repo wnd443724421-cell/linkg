@@ -18,8 +18,8 @@ extern "C" {
 
 /****************************** 生命周期 ******************************/
 
-int  cellular_modem_start(const linkg_cellular_config_t *config);
-void cellular_modem_stop(void);
+int cellular_modem_start(const linkg_cellular_config_t *config);
+int cellular_modem_stop(void);
 
 /****************************** 运行配置 ******************************/
 

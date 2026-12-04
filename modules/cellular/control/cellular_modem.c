@@ -76,6 +76,8 @@ static int _cellular_modem_apply_at_baseline(at_channel_t *channel)
 
 /**
  * @brief 创建AT通道并等待RG255进入可执行命令状态。
+ *
+ * @note 销毁失败时out仍返回未释放的通道，调用方必须保留所有权。
  */
 static int _cellular_modem_create_ready_channel(at_channel_t **out)
 {
@@ -87,6 +89,7 @@ static int _cellular_modem_create_ready_channel(at_channel_t **out)
     unsigned int  attempt;
     int           error;
     int           ret;
+    int           cleanup_ret;
 
     if (out == NULL)
     {
@@ -159,7 +162,13 @@ static int _cellular_modem_create_ready_channel(at_channel_t **out)
             }
 
             error = ret;
-            at_channel_destroy(channel);
+            cleanup_ret = at_channel_destroy(channel);
+            if (cleanup_ret != 0)
+            {
+                // 销毁失败时交还仍有效的通道，由Owner后续清理。
+                *out = channel;
+                return cleanup_ret;
+            }
         }
 
         now_ms = linkg_time_elapsed_ms();
@@ -358,9 +367,8 @@ static int _cellular_modem_converge_persistent_config(at_channel_t *channel, con
  */
 static int _cellular_modem_prepare_persistent_config(at_channel_t **channel, const linkg_cellular_config_t *config)
 {
-    at_channel_t *replacement;
-    bool          changed;
-    int           ret;
+    bool changed;
+    int  ret;
 
     if (channel == NULL || *channel == NULL || config == NULL)
     {
@@ -389,7 +397,12 @@ static int _cellular_modem_prepare_persistent_config(at_channel_t **channel, con
         return ret;
     }
 
-    at_channel_destroy(*channel);
+    ret = at_channel_destroy(*channel);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
     *channel = NULL;
 
     ret = linkg_time_sleep_ms(CELLULAR_MODEM_RESTART_SETTLE_MS);
@@ -398,22 +411,18 @@ static int _cellular_modem_prepare_persistent_config(at_channel_t **channel, con
         return ret;
     }
 
-    replacement = NULL;
-    ret = _cellular_modem_create_ready_channel(&replacement);
+    ret = _cellular_modem_create_ready_channel(channel);
     if (ret != 0)
     {
         return ret;
     }
 
     changed = false;
-    ret = _cellular_modem_converge_persistent_config(replacement, config, false, &changed);
+    ret = _cellular_modem_converge_persistent_config(*channel, config, false, &changed);
     if (ret != 0)
     {
-        at_channel_destroy(replacement);
         return ret;
     }
-
-    *channel = replacement;
 
     CELLULAR_INFO("persistent config verified after modem restart");
 
@@ -425,12 +434,12 @@ static int _cellular_modem_prepare_persistent_config(at_channel_t **channel, con
 /**
  * @brief 启动RG255 AT通道并完成模组持久配置收敛。
  *
- * @note 仅由Owner串行调用。成功后Modem拥有AT通道；失败时释放本次创建的通道。
+ * @note 仅由Owner串行调用。失败时尽量释放本次创建的通道；销毁失败则保留所有权。
  */
 int cellular_modem_start(const linkg_cellular_config_t *config)
 {
-    at_channel_t *channel;
-    int           ret;
+    int cleanup_ret;
+    int ret;
 
     if (config == NULL)
     {
@@ -442,30 +451,29 @@ int cellular_modem_start(const linkg_cellular_config_t *config)
         return -EALREADY;
     }
 
-    channel = NULL;
-    ret = _cellular_modem_create_ready_channel(&channel);
+    ret = _cellular_modem_create_ready_channel(&g_cellular_modem_channel);
     if (ret != 0)
     {
         return ret;
     }
 
-    ret = _cellular_modem_prepare_persistent_config(&channel, config);
+    ret = _cellular_modem_prepare_persistent_config(&g_cellular_modem_channel, config);
     if (ret != 0)
     {
-        if (channel != NULL)
+        cleanup_ret = cellular_modem_stop();
+        if (cleanup_ret != 0)
         {
-            at_channel_destroy(channel);
+            CELLULAR_WARN("AT startup cleanup failed, start_error=%d, cleanup_error=%d", ret, cleanup_ret);
+            return cleanup_ret;
         }
 
         return ret;
     }
 
-    if (channel == NULL)
+    if (g_cellular_modem_channel == NULL)
     {
         return -EIO;
     }
-
-    g_cellular_modem_channel = channel;
 
     return 0;
 }
@@ -474,18 +482,21 @@ int cellular_modem_start(const linkg_cellular_config_t *config)
  * @brief 停止RG255 AT通道并释放Modem持有的资源。
  *
  * @note 调用前必须保证Monitor和Status已经停止使用借用的AT通道。
+ *       只有销毁成功才清除所有权，失败时禁止创建新通道。
  */
-void cellular_modem_stop(void)
+int cellular_modem_stop(void)
 {
-    at_channel_t *channel;
+    int ret;
 
-    channel = g_cellular_modem_channel;
+    ret = at_channel_destroy(g_cellular_modem_channel);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
     g_cellular_modem_channel = NULL;
 
-    if (channel != NULL)
-    {
-        at_channel_destroy(channel);
-    }
+    return 0;
 }
 
 /****************************** 运行配置 ******************************/

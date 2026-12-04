@@ -243,7 +243,12 @@ static int _rf_open(linkg_thread_t *thread, at_channel_t **out)
                 *out = channel;
                 return ret;
             }
-            at_channel_destroy(channel);
+            ret = at_channel_destroy(channel);
+            if (ret != 0)
+            {
+                *out = channel;
+                return ret;
+            }
         }
         (void)linkg_time_sleep_ms(LINKG_RF_RETRY_MS);
     }
@@ -267,8 +272,15 @@ static int _rf_close(at_channel_t **channel)
     LINKG_LOG_INFO("RF-TEST: AT channel stop error=%d", ret);
     if (ret == 0)
     {
-        at_channel_destroy(*channel);
-        *channel = NULL;
+        ret = at_channel_destroy(*channel);
+        if (ret == 0)
+        {
+            *channel = NULL;
+        }
+        else
+        {
+            LINKG_LOG_ERROR("RF-TEST: AT channel destroy failed, error=%d", ret);
+        }
     }
     return ret;
 }

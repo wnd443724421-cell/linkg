@@ -604,7 +604,7 @@ static int _linkg_cellular_stop_runtime(void)
         ret = cellular_status_stop();
         if (ret != 0)
         {
-            _linkg_cellular_record_first_error(&first_error, ret);
+            return ret;
         }
 
         g_cellular.status_started = false;
@@ -615,13 +615,19 @@ static int _linkg_cellular_stop_runtime(void)
         ret = cellular_monitor_stop();
         if (ret != 0)
         {
-            _linkg_cellular_record_first_error(&first_error, ret);
+            return ret;
         }
 
         g_cellular.monitor_started = false;
     }
 
-    cellular_modem_stop();
+    ret = cellular_modem_stop();
+    if (ret != 0)
+    {
+        CELLULAR_ERROR("stop cellular modem failed, error=%d", ret);
+        return ret;
+    }
+
     cellular_fsm_reset(&g_cellular.fsm, linkg_time_elapsed_ms());
     _linkg_cellular_publish_data_ready();
 
@@ -794,6 +800,13 @@ int linkg_cellular_start(void)
     ret = cellular_modem_start(&g_cellular.config);
     if (ret != 0)
     {
+        if (cellular_modem_get_channel() != NULL)
+        {
+            _linkg_cellular_set_lifecycle(LINKG_CELLULAR_LIFECYCLE_FAILED, ret);
+            CELLULAR_ERROR("modem start failed with retained AT channel, error=%d", ret);
+            return ret;
+        }
+
         goto fail;
     }
 
@@ -876,7 +889,13 @@ fail_runtime:
     return ret;
 
 fail_modem:
-    cellular_modem_stop();
+    cleanup_ret = cellular_modem_stop();
+    if (cleanup_ret != 0)
+    {
+        _linkg_cellular_set_lifecycle(LINKG_CELLULAR_LIFECYCLE_FAILED, cleanup_ret);
+        CELLULAR_ERROR("modem start cleanup failed, start_error=%d, cleanup_error=%d", ret, cleanup_ret);
+        return cleanup_ret;
+    }
 
 fail:
     _linkg_cellular_set_lifecycle(LINKG_CELLULAR_LIFECYCLE_INITIALIZED, ret);
