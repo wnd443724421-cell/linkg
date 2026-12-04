@@ -446,7 +446,7 @@
 
         if (bandwidth === 40)
         {
-            return channel !== 165;
+            return channel !== 140 && channel !== 165;
         }
 
         if (bandwidth === 80)
@@ -495,7 +495,7 @@
                 "原信道不适用于当前模式或发布范围，请重新选择" :
                 (!extendedChannelsEnabled ?
                  "发布信道 149–165；165 仅支持 10/20 MHz" :
-                 "调试信道；165 仅支持 10/20 MHz"));
+                 "调试信道；140、165 仅支持 10/20 MHz"));
     }
 
     /**
