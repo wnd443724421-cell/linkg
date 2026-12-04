@@ -28,7 +28,7 @@
     let drafts = {};
     let results = {};
     const FORM_FIELDS = ["speedtestServerMode", "speedtestServer", "speedtestPort", "speedtestProtocol",
-                         "speedtestDirection", "speedtestDuration", "speedtestBandwidth",
+                         "speedtestDuration", "speedtestBandwidth",
                          "speedtestPacket", "speedtestListenPort"];
     let statusBusy = false;
     let statusRequest = 0;
@@ -100,7 +100,7 @@
         field("speedtestTargetLinkg").setAttribute("aria-pressed", String(!cellular));
         field("speedtestConfigTitle").textContent = cellular ? "蜂窝测速配置" : "LinkG 测速配置";
         field("speedtestScopeHint").textContent = cellular ?
-            "本机蜂窝网络 → 公共或自定义服务器" : "本机 → 对端组网地址 · 承载链路由当前策略决定";
+            "本机蜂窝网络 ↔ 公共或自定义服务器" : "本机 ↔ 对端组网地址 · 承载链路由当前策略决定";
         field("speedtestServerLabel").textContent = cellular ? "服务器地址" : "对端组网地址";
         field("speedtestServer").placeholder = cellular ? "请输入服务器地址" : "请输入对端组网地址";
         if (draft)
@@ -121,7 +121,7 @@
         if (actionBusy || (lastStatus && active(lastStatus.state)) || target === selectedTarget) { return; }
         saveDraft();
         showTarget(target);
-        renderStatus(results[target] || emptyStatus());
+        renderStatus(results[target] && results[target].mode === selectedMode ? results[target] : emptyStatus());
     }
 
     function onTargetCellular() { changeTarget("cellular"); }
@@ -186,7 +186,7 @@
         }
         const running = !!lastStatus && active(lastStatus.state);
         const locked = running || actionBusy;
-        const ids = ["speedtestServerMode", "speedtestProtocol", "speedtestDirection", "speedtestDuration",
+        const ids = ["speedtestServerMode", "speedtestProtocol", "speedtestDuration",
                      "speedtestBandwidth", "speedtestPacket", "speedtestListenPort"];
 
         ids.forEach(function (id) {
@@ -204,17 +204,23 @@
     /**
      * SVG网格和曲线由后端累计的区间样本直接绘制，无需第三方图表库。
      */
-    function drawChart(samples)
+    function drawChart(samples, uploadSamples, phaseDuration)
     {
         const grid = field("speedtestChartGrid");
         const dots = field("speedtestChartDots");
         const line = field("speedtestChartLine");
         const area = field("speedtestChartArea");
-        const valid = Array.isArray(samples) ? samples.filter(function (item) {
+        const uploadLine = field("speedtestChartUpload");
+        const filter = items => Array.isArray(items) ? items.filter(function (item) {
             return Number.isFinite(Number(item.sec)) && Number.isFinite(Number(item.mbps)) &&
                    Number(item.sec) >= 0 && Number(item.mbps) >= 0;
         }) : [];
-        const chartKey = valid.map(function (p) { return Number(p.sec) + ":" + Number(p.mbps); }).join("|");
+        const dual = phaseDuration > 0;
+        const down = filter(samples).map(p => ({sec: dual ? Math.min(phaseDuration, Number(p.sec)) : p.sec, mbps: p.mbps}));
+        const up = filter(uploadSamples);
+        const valid = down.concat(up.map(p => ({sec: phaseDuration + Math.min(phaseDuration, Number(p.sec)), mbps: p.mbps})));
+        const chartKey = String(phaseDuration || 0) + "/" + down.length + "/" +
+            valid.map(p => Number(p.sec) + ":" + Number(p.mbps)).join("|");
         const w = 640;
         const h = 204;
         const left = 44;
@@ -237,16 +243,17 @@
         grid.replaceChildren();
         dots.replaceChildren();
         line.setAttribute("d", "");
+        uploadLine.setAttribute("d", "");
         area.setAttribute("d", "");
         if (!valid.length)
         {
             field("speedtestAxisStart").textContent = "0 秒";
-            field("speedtestAxisEnd").textContent = "时间 / 秒";
+            field("speedtestAxisEnd").textContent = dual ? phaseDuration * 2 + " 秒" : "时间 / 秒";
             return;
         }
 
         maxY = Math.max(1, Math.max.apply(null, valid.map(function (p) { return Number(p.mbps); })) * 1.2);
-        maxX = Math.max(1, Number(valid[valid.length - 1].sec));
+        maxX = dual ? phaseDuration * 2 : Math.max(1, Number(valid[valid.length - 1].sec));
         positions = valid.map(function (p) {
             const x = left + (Number(p.sec) / maxX) * plotW;
             const y = top + plotH - (Number(p.mbps) / maxY) * plotH;
@@ -273,14 +280,30 @@
             grid.appendChild(label);
         }
 
-        const route = positions.map(function (p, index) {
-            return (index === 0 ? "M " : "L ") + p.x.toFixed(2) + " " + p.y.toFixed(2);
-        }).join(" ");
-        const last = positions[positions.length - 1];
-        const first = positions[0];
-        line.setAttribute("d", route);
-        area.setAttribute("d", route + " L " + last.x.toFixed(2) + " " + (top + plotH) +
-                                   " L " + first.x.toFixed(2) + " " + (top + plotH) + " Z");
+        const routeFor = points => points.map((p, index) =>
+            (index === 0 ? "M " : "L ") + p.x.toFixed(2) + " " + p.y.toFixed(2)).join(" ");
+        const downPoints = positions.slice(0, down.length);
+        const upPoints = positions.slice(down.length);
+        if (downPoints.length)
+        {
+            const route = routeFor(downPoints);
+            const first = downPoints[0];
+            const last = downPoints[downPoints.length - 1];
+            line.setAttribute("d", route);
+            area.setAttribute("d", route + " L " + last.x.toFixed(2) + " " + (top + plotH) +
+                                       " L " + first.x.toFixed(2) + " " + (top + plotH) + " Z");
+        }
+        uploadLine.setAttribute("d", routeFor(upPoints));
+        if (dual)
+        {
+            const separator = document.createElementNS(SVG_NS, "line");
+            separator.setAttribute("x1", String(left + plotW / 2));
+            separator.setAttribute("x2", String(left + plotW / 2));
+            separator.setAttribute("y1", String(top));
+            separator.setAttribute("y2", String(top + plotH));
+            separator.setAttribute("class", "speedtest-chart-grid");
+            grid.appendChild(separator);
+        }
         positions.forEach(function (p, index) {
             if (positions.length > 24 && index % 3 !== 0 && index !== positions.length - 1)
             {
@@ -290,7 +313,7 @@
             circle.setAttribute("cx", p.x.toFixed(2));
             circle.setAttribute("cy", p.y.toFixed(2));
             circle.setAttribute("r", "3");
-            circle.setAttribute("class", "speedtest-chart-dots");
+            circle.setAttribute("class", index >= down.length ? "speedtest-upload-dot" : "speedtest-chart-dots");
             dots.appendChild(circle);
         });
         field("speedtestAxisStart").textContent = "0 秒";
@@ -308,7 +331,6 @@
         field("speedtestServer").value = status.server || "";
         field("speedtestPort").value = String(status.port);
         field("speedtestProtocol").value = status.protocol;
-        field("speedtestDirection").value = status.direction;
 
         const duration = Number(status.duration_sec);
         const durationField = field("speedtestDuration");
@@ -354,8 +376,36 @@
             }
         }
         loadedInitially = true;
-        renderStatus(status.target === selectedTarget ? status : (results[selectedTarget] || emptyStatus()), restore);
+        const visible = status.target === selectedTarget ? status : results[selectedTarget];
+        renderStatus(visible && visible.mode === selectedMode ? visible : emptyStatus(), restore);
         updateControls();
+    }
+
+    /**
+     * 双向结果仅展示已完成方向的接收端均速，分别提示UDP发送达标及丢包情况。
+     */
+    function renderPairResult(prefix, result, protocol, bandwidth)
+    {
+        const valid = !!result && result.completed;
+        field("speedtest" + prefix + "Average").textContent = valid ? formatMbps(result.average_mbps) + " Mbps" : "—";
+        const details = [];
+        if (valid && result.port)
+        {
+            details.push("端口 " + result.port);
+        }
+        if (valid && protocol === "udp")
+        {
+            if (result.sender_valid)
+            {
+                details.push("发送 " + formatMbps(result.sender_mbps) + " Mbps");
+                if (Number(result.sender_mbps) < bandwidth * 0.95)
+                {
+                    details.push("未达到目标速率");
+                }
+            }
+            details.push("未接收率 " + (result.packet_loss_valid ? Number(result.packet_loss_percent).toFixed(2) + "%" : "—"));
+        }
+        field("speedtest" + prefix + "Detail").textContent = details.join(" · ");
     }
 
     function renderStatus(status, restore)
@@ -364,43 +414,60 @@
         const running = active(status.state);
         const server = status.mode === "server";
         const duration = Number(status.duration_sec) || 0;
-        const seconds = Math.min(duration, Math.floor((Number(status.elapsed_ms) || 0) / 1000));
-        const progress = duration ? Math.min(100, Math.round(seconds * 100 / duration)) : 0;
+        const pair = !server && (status.bidirectional === true || !activeJobId);
+        const upload = status.direction === "upload";
+        const download = status.download || {};
+        const samples = status.samples || [];
+        const phaseSeconds = pair ? Math.min(duration, Math.floor(samples.length ? Number(samples[samples.length - 1].sec) || 0 : 0)) :
+            Math.min(duration, Math.floor((Number(status.elapsed_ms) || 0) / 1000));
+        const totalDuration = pair ? duration * 2 : duration;
+        const seconds = status.state === "completed" ? totalDuration :
+            (pair && download.completed ? duration : 0) + (pair && download.completed && !upload ? 0 : phaseSeconds);
+        const progress = totalDuration ? Math.min(100, Math.round(seconds * 100 / totalDuration)) : 0;
+        field("speedtestPairResults").hidden = !pair;
+        field("speedtestAverageRow").hidden = pair;
+        field("speedtestChartLegend").hidden = !pair;
+        if (pair)
+        {
+            renderPairResult("Download", download, status.protocol, Number(status.bandwidth_mbps));
+            renderPairResult("Upload", {...status, completed: upload && status.state === "completed" && status.average_valid},
+                             status.protocol, Number(status.bandwidth_mbps));
+        }
         const hasSamples = Array.isArray(status.samples) && status.samples.length > 0;
         const state = field("speedtestState");
 
         field("speedtestResultTitle").textContent = selectedTarget === "cellular" ?
             "蜂窝测速结果" : "LinkG 测速结果";
-        state.textContent = STATE_TEXT[status.state] || "未知状态";
+        state.textContent = pair && running ? (upload ? "上行测试中" : "下行测试中") : (STATE_TEXT[status.state] || "未知状态");
         state.className = "speedtest-state" + (running ? " is-active" : status.state === "completed" ? " is-success" :
                           status.state === "failed" ? " is-error" : "");
         field("speedtestJobLabel").textContent = server ? "服务会话 / 任务" : "测试任务";
         field("speedtestJob").textContent = activeJobId ? (server ?
             "#" + (status.session_id || 0) + " / #" + activeJobId : "#" + activeJobId) : "—";
         field("speedtestCurrentLabel").textContent = server ? "服务端本地区间速率" :
-            (status.rate_is_sender ? "当前发送速率" : "当前接收速率");
+            (pair ? (upload ? "当前上行发送速率" : "当前下行接收速率") : (status.rate_is_sender ? "当前发送速率" : "当前接收速率"));
         field("speedtestCurrent").textContent = hasSamples ? formatMbps(status.current_mbps) : "—";
         field("speedtestRateHint").textContent = server ?
             (!running ? "服务端已停止，保留最近会话统计" :
                 status.server_connected ? "客户端已接入，展示本机每秒区间统计" : "等待组网客户端连接") :
             (status.rate_is_sender ? "本机每秒发送统计，非远端实时接收速率" : "每秒更新本机接收区间统计");
-        field("speedtestProgressText").textContent = seconds + " / " + duration + " 秒";
+        field("speedtestProgressText").textContent = seconds + " / " + totalDuration + " 秒";
         field("speedtestProgressBar").style.width = (status.state === "completed" ? 100 : progress) + "%";
         field("speedtestProgress").setAttribute("aria-valuenow", String(status.state === "completed" ? 100 : progress));
         field("speedtestAverageLabel").textContent = server ?
             (status.average_is_sender ? "最近会话本机发送均速" : "最近会话接收平均带宽") : "最终平均接收带宽";
         field("speedtestAverage").textContent = status.average_valid ? formatMbps(status.average_mbps) + " Mbps" : "—";
-        field("speedtestLossRow").hidden = server ? !status.packet_loss_valid : status.protocol !== "udp";
+        field("speedtestLossRow").hidden = pair || (server ? !status.packet_loss_valid : status.protocol !== "udp");
         field("speedtestLoss").textContent = status.packet_loss_valid ? Number(status.packet_loss_percent).toFixed(2) + "%" : "—";
         field("speedtestActualPort").textContent = activeJobId ? String(status.port) : "—";
         field("speedtestResultHint").textContent = server ?
             "服务端持续监听，每个客户端测试结束后保留该会话的曲线与平均值。" :
             "实时为本机区间速率；最终带宽优先使用远端或本机接收端汇总。";
-        if (status.sender_valid)
+        if (!pair && status.sender_valid)
         {
             field("speedtestResultHint").textContent += " 实际发送总速率 " + formatMbps(status.sender_mbps) + " Mbps。";
         }
-        if (status.packet_loss_valid)
+        if (!pair && status.packet_loss_valid)
         {
             field("speedtestResultHint").textContent += " UDP未接收率包含端点、传输队列和无线链路的影响。";
         }
@@ -419,10 +486,23 @@
         {
             field("speedtestPort").value = String(status.port);
         }
-        drawChart(status.samples || []);
+        if (pair)
+        {
+            field("speedtestResultHint").textContent = "依次测试下行和上行；最终均速使用接收端汇总，上行实时曲线为本机发送速率。";
+            if (status.protocol === "udp")
+            {
+                field("speedtestResultHint").textContent += " 未接收率包含端点、传输队列和无线链路的影响。";
+            }
+            drawChart(download.completed ? download.samples : upload ? [] : status.samples,
+                      upload ? status.samples : [], duration);
+        }
+        else
+        {
+            drawChart(status.samples || []);
+        }
         if (status.message)
         {
-            setMessage(status.message, status.state === "failed");
+            setMessage(pair && status.state === "failed" ? (upload ? "上行：" : "下行：") + status.message : status.message, status.state === "failed");
         }
         else if (running)
         {
@@ -454,10 +534,9 @@
         const port = preset ? preset.port : Number(field("speedtestPort").value);
         const duration = Number(field("speedtestDuration").value);
         const protocol = field("speedtestProtocol").value;
-        const direction = field("speedtestDirection").value;
         const params = {
             target: selectedTarget, mode: "client", server: server, port: port, auto_port: !!preset,
-            protocol: protocol, direction: direction, duration_sec: duration
+            protocol: protocol, direction: "both", duration_sec: duration
         };
         if (!server || server.length > 127 || !Number.isInteger(port) || port < 1 || port > 65535)
         {
@@ -723,6 +802,7 @@
         if (!actionBusy && !(lastStatus && active(lastStatus.state)))
         {
             showMode("client");
+            renderStatus(results[selectedTarget] && results[selectedTarget].mode === "client" ? results[selectedTarget] : emptyStatus());
         }
     }
 
@@ -734,6 +814,7 @@
         if (!actionBusy && !(lastStatus && active(lastStatus.state)))
         {
             showMode("server");
+            renderStatus(results[selectedTarget] && results[selectedTarget].mode === "server" ? results[selectedTarget] : emptyStatus());
         }
     }
 

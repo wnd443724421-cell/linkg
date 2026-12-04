@@ -15,7 +15,7 @@
             <strong>LinkG 链路测速</strong><span>测试当前策略下的节点间吞吐量</span>
         </button>
     </div>
-    <p class="speedtest-context"><span id="speedtestScopeHint">本机蜂窝网络 → 公共或自定义服务器</span><span>测速可能影响当前业务并消耗流量。</span></p>
+    <p class="speedtest-context"><span id="speedtestScopeHint">本机蜂窝网络 ↔ 公共或自定义服务器</span><span>测速可能影响当前业务并消耗流量。</span></p>
 
     <div class="speedtest-grid">
         <section class="page-card speedtest-control-card">
@@ -59,16 +59,7 @@
                             </select>
                         </div>
                         <div class="speedtest-field speedtest-grow">
-                            <label for="speedtestDirection">测试方向</label>
-                            <select id="speedtestDirection">
-                                <option value="download">下行（服务器 → 本机）</option>
-                                <option value="upload">上行（本机 → 服务器）</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="speedtest-fields-row">
-                        <div class="speedtest-field speedtest-grow">
-                            <label for="speedtestDuration">测试时长</label>
+                            <label for="speedtestDuration">单向测试时长</label>
                             <select id="speedtestDuration">
                                 <option value="5">5 秒</option>
                                 <option value="10" selected>10 秒</option>
@@ -82,6 +73,7 @@
                             <input id="speedtestBandwidth" type="number" min="0.1" max="200" step="0.1" value="20">
                         </div>
                     </div>
+                    <p class="speedtest-field-note">依次测试下行和上行，每个方向使用相同的测试时长。</p>
                     <div id="speedtestPacketField" class="speedtest-field" hidden>
                         <label for="speedtestPacket">UDP 数据长度（字节）</label>
                         <input id="speedtestPacket" type="number" min="200" max="1472" step="1" value="1300">
@@ -121,6 +113,18 @@
                 <span id="speedtestState" class="speedtest-state">尚未执行</span>
             </div>
             <div class="page-card-body">
+                <div id="speedtestPairResults" class="speedtest-pair-results" hidden>
+                    <div class="speedtest-pair-result">
+                        <span>下行平均速率</span>
+                        <strong id="speedtestDownloadAverage">—</strong>
+                        <small id="speedtestDownloadDetail"></small>
+                    </div>
+                    <div class="speedtest-pair-result speedtest-pair-upload">
+                        <span>上行平均速率</span>
+                        <strong id="speedtestUploadAverage">—</strong>
+                        <small id="speedtestUploadDetail"></small>
+                    </div>
+                </div>
                 <div class="speedtest-rate-box">
                     <span id="speedtestCurrentLabel">当前区间速率</span>
                     <div class="speedtest-rate-value">
@@ -140,11 +144,13 @@
                             <g id="speedtestChartGrid"></g>
                             <path id="speedtestChartArea" class="speedtest-chart-area" d=""></path>
                             <path id="speedtestChartLine" class="speedtest-chart-line" d=""></path>
+                            <path id="speedtestChartUpload" class="speedtest-chart-line speedtest-chart-upload" d=""></path>
                             <g id="speedtestChartDots"></g>
                         </svg>
                         <span id="speedtestChartEmpty" class="speedtest-chart-empty">等待测速数据…</span>
                     </div>
                     <div class="speedtest-chart-axis"><span id="speedtestAxisStart">0 秒</span><span id="speedtestAxisEnd">时间 / 秒</span></div>
+                    <div id="speedtestChartLegend" class="speedtest-chart-legend" hidden><span>下行接收</span><span>上行发送</span></div>
                 </div>
 
                 <div id="speedtestProgressWrap">
@@ -158,7 +164,7 @@
                 </div>
 
                 <div class="speedtest-summary">
-                    <div>
+                    <div id="speedtestAverageRow">
                         <span id="speedtestAverageLabel">最终平均接收带宽</span>
                         <strong id="speedtestAverage">— <small>Mbps</small></strong>
                     </div>

@@ -371,6 +371,68 @@ static void test_worker_reuse(void)
 }
 
 /**
+ * @brief 验证双向任务先下行后上行、独立统计及失败或取消时保留已完成结果。
+ */
+static void test_client_pair(void)
+{
+    linkg_web_speedtest_params_t params = client_params();
+    linkg_web_speedtest_status_t status;
+    uint32_t                     job;
+    uint32_t                     rejected;
+    bool                         upload_started = false;
+
+    params.bidirectional = true;
+    assert(_linkg_web_speedtest_init() == 0 && _linkg_web_speedtest_start() == 0);
+    assert(setenv("LINKG_TEST_IPERF_MODE", "pair", 1) == 0);
+    assert(_linkg_web_speedtest_submit(&params, &job) == 0);
+    status = wait_terminal(job);
+    assert(status.state == LINKG_WEB_SPEEDTEST_COMPLETED && status.params.direction == LINKG_WEB_SPEEDTEST_UPLOAD);
+    assert(status.download.completed && status.download.average_mbps == 17.5);
+    assert(status.download.sample_count == 1U && status.download.samples[0].mbps == 18.0);
+    assert(status.download.packet_loss_valid && status.download.packet_loss_percent == 2.0);
+    assert(status.average_valid && status.average_mbps == 7.5 && status.rate_is_sender);
+    assert(status.packet_loss_valid && status.packet_loss_percent == 1.0);
+
+    params.protocol = LINKG_WEB_SPEEDTEST_TCP;
+    assert(_linkg_web_speedtest_submit(&params, &job) == 0);
+    status = wait_terminal(job);
+    assert(status.state == LINKG_WEB_SPEEDTEST_COMPLETED && status.download.completed);
+    assert(status.download.average_mbps == 17.5 && status.average_mbps == 7.5);
+
+    assert(setenv("LINKG_TEST_IPERF_MODE", "pair_upload_failure", 1) == 0);
+    assert(_linkg_web_speedtest_submit(&params, &job) == 0);
+    status = wait_terminal(job);
+    assert(status.state == LINKG_WEB_SPEEDTEST_FAILED && status.params.direction == LINKG_WEB_SPEEDTEST_UPLOAD);
+    assert(status.download.completed && !status.average_valid);
+
+    assert(setenv("LINKG_TEST_IPERF_MODE", "pair_download_failure", 1) == 0);
+    assert(_linkg_web_speedtest_submit(&params, &job) == 0);
+    status = wait_terminal(job);
+    assert(status.state == LINKG_WEB_SPEEDTEST_FAILED && status.params.direction == LINKG_WEB_SPEEDTEST_DOWNLOAD);
+    assert(!status.download.completed);
+
+    assert(setenv("LINKG_TEST_IPERF_MODE", "pair_cancel_upload", 1) == 0);
+    assert(_linkg_web_speedtest_submit(&params, &job) == 0);
+    for (uint32_t index = 0U; index < 100U; index++)
+    {
+        assert(_linkg_web_speedtest_get(job, &status) == 0);
+        if (status.download.completed && status.params.direction == LINKG_WEB_SPEEDTEST_UPLOAD)
+        {
+            upload_started = true;
+            break;
+        }
+        poll(NULL, 0, 20);
+    }
+    assert(upload_started);
+    assert(_linkg_web_speedtest_submit(&params, &rejected) == -EBUSY);
+    assert(_linkg_web_speedtest_cancel(job) == 0);
+    status = wait_terminal(job);
+    assert(status.state == LINKG_WEB_SPEEDTEST_CANCELLED && status.download.completed);
+    assert(!status.average_valid);
+    _linkg_web_speedtest_deinit();
+}
+
+/**
  * @brief 使用本地夹具验证公网繁忙端口轮换，不访问外部服务器。
  */
 static void test_public_port_retry(void)
@@ -492,6 +554,10 @@ int main(int argc, char **argv)
     if (strcmp(name, "worker") == 0 || strcmp(name, "all") == 0)
     {
         test_worker_reuse();
+    }
+    if (strcmp(name, "pair") == 0 || strcmp(name, "all") == 0)
+    {
+        test_client_pair();
     }
     if (strcmp(name, "reap") == 0 || strcmp(name, "all") == 0)
     {

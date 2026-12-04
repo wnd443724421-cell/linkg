@@ -22,6 +22,7 @@ int main(int argc, char **argv)
 {
     const char *mode = getenv("LINKG_TEST_IPERF_MODE");
     int         port = 0;
+    int         reverse = 0;
     int         udp = 0;
     const char *window = NULL;
     const char *device = NULL;
@@ -109,6 +110,38 @@ int main(int argc, char **argv)
     {
         fputs("unexpected UDP arguments for TCP or server mode\n", stderr);
         return 2;
+    }
+    for (int index = 1; index < argc; index++)
+    {
+        if (strcmp(argv[index], "-R") == 0)
+        {
+            reverse = 1;
+        }
+    }
+    if (mode != NULL && strcmp(mode, "pair_upload_failure") == 0 && !reverse)
+    {
+        return 2;
+    }
+    if (mode != NULL && strcmp(mode, "pair_download_failure") == 0 && reverse)
+    {
+        return 2;
+    }
+    if (mode != NULL && (strcmp(mode, "pair") == 0 || strcmp(mode, "pair_upload_failure") == 0 ||
+                         strcmp(mode, "pair_download_failure") == 0 || strcmp(mode, "pair_cancel_upload") == 0))
+    {
+        if (!reverse && strcmp(mode, "pair_cancel_upload") == 0)
+        {
+            puts("connected");
+            poll(NULL, 0, 10000);
+            return 0;
+        }
+        if (reverse)
+        {
+            puts("[  5] 0.00-1.00 sec 1 MBytes 18.00 Mbits/sec");
+            puts("[  5] 0.00-5.00 sec 5 MBytes 18.00 Mbits/sec sender");
+            puts("[  5] 0.00-5.00 sec 4 MBytes 17.50 Mbits/sec 0.100 ms 2/100 (2%) receiver");
+            return 0;
+        }
     }
     if (mode != NULL && strcmp(mode, "busy") == 0 && port < 5203)
     {

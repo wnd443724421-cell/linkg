@@ -63,6 +63,7 @@ typedef struct
     linkg_web_speedtest_mode_t      mode;           // 客户端或服务端模式
     linkg_web_speedtest_protocol_t  protocol;       // 客户端TCP或UDP
     linkg_web_speedtest_direction_t direction;      // 客户端上传或下载
+    bool                            bidirectional;  // 客户端依次执行下行和上行
     bool                            auto_port;      // 公共节点繁忙时递增5201至5220
 } linkg_web_speedtest_params_t;
 
@@ -71,6 +72,19 @@ typedef struct
     double second; // 当前区间结束时间，秒
     double mbps;   // 本地区间发送或接收速率
 } linkg_web_speedtest_sample_t;
+
+typedef struct
+{
+    linkg_web_speedtest_sample_t samples[LINKG_WEB_SPEEDTEST_SAMPLE_MAX]; // 已完成方向的区间样本
+    uint32_t                     sample_count;                            // 有效样本数
+    uint16_t                     port;                                    // 实际连接端口
+    double                       average_mbps;                            // 接收端平均速率
+    double                       sender_mbps;                             // 发送端平均速率
+    double                       packet_loss_percent;                     // UDP接收端丢包率
+    bool                         completed;                               // 本方向已成功结束
+    bool                         sender_valid;                            // 发送端统计有效
+    bool                         packet_loss_valid;                       // 丢包统计有效
+} linkg_web_speedtest_result_t;
 
 typedef struct
 {
@@ -93,6 +107,7 @@ typedef struct
     bool                         server_connected;                        // 服务端当前有测试连接
     bool                         rate_is_sender;                          // 实时速率是否为发送端统计
     bool                         average_is_sender;                       // 最终速率是否为发送端汇总
+    linkg_web_speedtest_result_t download;                                // 双向任务已完成的下行结果
     char                         bind_address[48];                        // 服务端实际监听IP或客户端绑定源地址
     char                         message[192];                            // 错误信息或状态说明
 } linkg_web_speedtest_status_t;

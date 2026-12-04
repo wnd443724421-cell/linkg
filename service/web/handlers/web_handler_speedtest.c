@@ -102,6 +102,54 @@ static const char *_linkg_web_speedtest_state_name(linkg_web_speedtest_state_t s
     }
 }
 
+/**
+ * @brief 序列化已完成的下行结果，保留第二阶段执行期间的统计。
+ */
+static int _linkg_web_speedtest_add_download(cJSON *data, const linkg_web_speedtest_result_t *result)
+{
+    cJSON    *object;
+    cJSON    *samples;
+    cJSON    *sample;
+    uint32_t  index;
+
+    object = cJSON_AddObjectToObject(data, "download");
+    if (object == NULL ||
+        cJSON_AddBoolToObject(object, "completed", result->completed) == NULL ||
+        cJSON_AddNumberToObject(object, "port", result->port) == NULL ||
+        cJSON_AddNumberToObject(object, "average_mbps", result->average_mbps) == NULL ||
+        cJSON_AddNumberToObject(object, "sender_mbps", result->sender_mbps) == NULL ||
+        cJSON_AddBoolToObject(object, "sender_valid", result->sender_valid) == NULL ||
+        cJSON_AddBoolToObject(object, "packet_loss_valid", result->packet_loss_valid) == NULL ||
+        cJSON_AddNumberToObject(object, "packet_loss_percent", result->packet_loss_percent) == NULL)
+    {
+        return -ENOMEM;
+    }
+
+    samples = cJSON_AddArrayToObject(object, "samples");
+    if (samples == NULL)
+    {
+        return -ENOMEM;
+    }
+
+    for (index = 0U; index < result->sample_count && index < LINKG_WEB_SPEEDTEST_SAMPLE_MAX; index++)
+    {
+        sample = cJSON_CreateObject();
+        if (sample == NULL)
+        {
+            return -ENOMEM;
+        }
+        if (cJSON_AddNumberToObject(sample, "sec", result->samples[index].second) == NULL ||
+            cJSON_AddNumberToObject(sample, "mbps", result->samples[index].mbps) == NULL ||
+            !cJSON_AddItemToArray(samples, sample))
+        {
+            cJSON_Delete(sample);
+            return -ENOMEM;
+        }
+    }
+
+    return 0;
+}
+
 /****************************** 请求处理 ******************************/
 
 /**
@@ -251,6 +299,11 @@ int _linkg_web_handler_speedtest_start(const cJSON *param, char **response)
         {
             params.direction = LINKG_WEB_SPEEDTEST_DOWNLOAD;
         }
+        else if (strcmp(direction->valuestring, "both") == 0)
+        {
+            params.direction     = LINKG_WEB_SPEEDTEST_DOWNLOAD;
+            params.bidirectional = true;
+        }
         else
         {
             return _linkg_web_response_error(LINKG_WEB_CMD_SPEEDTEST_START, "不支持的测试方向", response);
@@ -360,6 +413,7 @@ int _linkg_web_handler_speedtest_get(const cJSON *param, char **response)
         cJSON_AddBoolToObject(data, "auto_port", status.params.auto_port) == NULL ||
         cJSON_AddStringToObject(data, "protocol", status.params.protocol == LINKG_WEB_SPEEDTEST_UDP ? "udp" : "tcp") == NULL ||
         cJSON_AddStringToObject(data, "direction", status.params.direction == LINKG_WEB_SPEEDTEST_DOWNLOAD ? "download" : "upload") == NULL ||
+        cJSON_AddBoolToObject(data, "bidirectional", status.params.bidirectional) == NULL ||
         cJSON_AddBoolToObject(data, "rate_is_sender", status.rate_is_sender) == NULL ||
         cJSON_AddBoolToObject(data, "average_is_sender", status.average_is_sender) == NULL ||
         cJSON_AddNumberToObject(data, "duration_sec", status.params.duration_sec) == NULL ||
@@ -405,6 +459,12 @@ int _linkg_web_handler_speedtest_get(const cJSON *param, char **response)
             cJSON_Delete(data);
             return -ENOMEM;
         }
+    }
+
+    if (status.params.bidirectional && _linkg_web_speedtest_add_download(data, &status.download) != 0)
+    {
+        cJSON_Delete(data);
+        return -ENOMEM;
     }
 
     return _linkg_web_response_success(LINKG_WEB_CMD_SPEEDTEST_GET, data, NULL, response);

@@ -250,7 +250,7 @@ static bool _linkg_web_speedtest_params_valid(const linkg_web_speedtest_params_t
 
     if (params->mode == LINKG_WEB_SPEEDTEST_MODE_SERVER)
     {
-        return params->target == LINKG_WEB_SPEEDTEST_TARGET_LINKG && !params->auto_port;
+        return params->target == LINKG_WEB_SPEEDTEST_TARGET_LINKG && !params->auto_port && !params->bidirectional;
     }
 
     if (!_linkg_web_speedtest_server_valid(params->server) ||
@@ -1036,6 +1036,34 @@ static int _linkg_web_speedtest_run(const linkg_web_speedtest_params_t *params, 
 }
 
 /**
+ * @brief 清空当前方向的统计并更新实际执行参数，调用方持有状态锁。
+ */
+static void _linkg_web_speedtest_reset_attempt_locked(const linkg_web_speedtest_params_t *params)
+{
+    g_web_speedtest.server_busy                 = false;
+    g_web_speedtest.last_summary_sum            = false;
+    g_web_speedtest.last_sender_sum             = false;
+    g_web_speedtest.status.sender_valid         = false;
+    g_web_speedtest.status.sender_mbps          = 0.0;
+    g_web_speedtest.status.params.port          = params->port;
+    g_web_speedtest.status.current_mbps         = 0.0;
+    g_web_speedtest.status.average_mbps         = 0.0;
+    g_web_speedtest.status.packet_loss_percent  = 0.0;
+    g_web_speedtest.status.sample_count         = 0U;
+    g_web_speedtest.status.interval_count       = 0U;
+    g_web_speedtest.status.average_valid        = false;
+    g_web_speedtest.status.packet_loss_valid    = false;
+    g_web_speedtest.started_ms                  = linkg_time_elapsed_ms();
+    g_web_speedtest.status.params.direction     = params->direction;
+    g_web_speedtest.status.rate_is_sender       = params->mode == LINKG_WEB_SPEEDTEST_MODE_CLIENT &&
+                                                params->direction == LINKG_WEB_SPEEDTEST_UPLOAD;
+    g_web_speedtest.status.average_is_sender    = false;
+    g_web_speedtest.status.elapsed_ms           = 0U;
+    g_web_speedtest.status.bind_address[0]      = '\0';
+    g_web_speedtest.status.message[0]           = '\0';
+}
+
+/**
  * @brief 公共节点仅在收到明确繁忙错误后自动尝试下一个端口。
  */
 static int _linkg_web_speedtest_run_with_retry(const linkg_web_speedtest_params_t *params, const linkg_thread_t *thread)
@@ -1052,20 +1080,7 @@ static int _linkg_web_speedtest_run_with_retry(const linkg_web_speedtest_params_
             return -ECANCELED;
         }
         pthread_mutex_lock(&g_web_speedtest.lock);
-        g_web_speedtest.server_busy                = false;
-        g_web_speedtest.last_summary_sum           = false;
-        g_web_speedtest.last_sender_sum            = false;
-        g_web_speedtest.status.sender_valid        = false;
-        g_web_speedtest.status.sender_mbps         = 0.0;
-        g_web_speedtest.status.params.port         = attempt.port;
-        g_web_speedtest.status.current_mbps        = 0.0;
-        g_web_speedtest.status.average_mbps        = 0.0;
-        g_web_speedtest.status.packet_loss_percent = 0.0;
-        g_web_speedtest.status.sample_count        = 0U;
-        g_web_speedtest.status.interval_count      = 0U;
-        g_web_speedtest.status.average_valid       = false;
-        g_web_speedtest.status.packet_loss_valid   = false;
-        g_web_speedtest.started_ms                 = linkg_time_elapsed_ms();
+        _linkg_web_speedtest_reset_attempt_locked(&attempt);
         if (params->auto_port)
         {
             snprintf(g_web_speedtest.status.message, sizeof(g_web_speedtest.status.message),
@@ -1096,6 +1111,50 @@ static int _linkg_web_speedtest_run_with_retry(const linkg_web_speedtest_params_
         pthread_mutex_unlock(&g_web_speedtest.lock);
         poll(NULL, 0, LINKG_WEB_SPEEDTEST_RETRY_DELAY_MS);
     }
+}
+
+/**
+ * @brief 在同一任务内依次执行下行和上行，保留已完成的下行统计。
+ */
+static int _linkg_web_speedtest_run_client_pair(const linkg_web_speedtest_params_t *params, const linkg_thread_t *thread)
+{
+    linkg_web_speedtest_params_t  attempt;
+    linkg_web_speedtest_result_t *download;
+    int                           ret;
+
+    attempt           = *params;
+    attempt.direction = LINKG_WEB_SPEEDTEST_DOWNLOAD;
+    ret = _linkg_web_speedtest_run_with_retry(&attempt, thread);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    pthread_mutex_lock(&g_web_speedtest.lock);
+    download = &g_web_speedtest.status.download;
+    download->sample_count        = g_web_speedtest.status.sample_count;
+    download->port                = g_web_speedtest.status.params.port;
+    download->average_mbps        = g_web_speedtest.status.average_mbps;
+    download->sender_mbps         = g_web_speedtest.status.sender_mbps;
+    download->packet_loss_percent = g_web_speedtest.status.packet_loss_percent;
+    download->sender_valid        = g_web_speedtest.status.sender_valid;
+    download->packet_loss_valid   = g_web_speedtest.status.packet_loss_valid;
+    download->completed           = true;
+    memcpy(download->samples, g_web_speedtest.status.samples, download->sample_count * sizeof(download->samples[0]));
+
+    if (g_web_speedtest.status.cancel_requested || !linkg_thread_is_running(thread))
+    {
+        pthread_mutex_unlock(&g_web_speedtest.lock);
+        return -ECANCELED;
+    }
+
+    // 优先复用已连接成功的端口；若繁忙，沿用公共节点端口轮换机制。
+    attempt.port      = download->port;
+    attempt.direction = LINKG_WEB_SPEEDTEST_UPLOAD;
+    _linkg_web_speedtest_reset_attempt_locked(&attempt);
+    pthread_mutex_unlock(&g_web_speedtest.lock);
+
+    return _linkg_web_speedtest_run_with_retry(&attempt, thread);
 }
 
 /****************************** Worker线程 ******************************/
@@ -1140,17 +1199,23 @@ static void _linkg_web_speedtest_worker(linkg_thread_t *thread, void *user_data)
         }
 
         start_ms = linkg_time_elapsed_ms();
-        ret      = _linkg_web_speedtest_run_with_retry(&params, thread);
+        ret = params.bidirectional ? _linkg_web_speedtest_run_client_pair(&params, thread) :
+                                     _linkg_web_speedtest_run_with_retry(&params, thread);
 
         pthread_mutex_lock(&g_web_speedtest.lock);
-        g_web_speedtest.status.elapsed_ms       = linkg_time_elapsed_ms() - start_ms;
+        g_web_speedtest.status.elapsed_ms = linkg_time_elapsed_ms() -
+                                           (params.bidirectional ? g_web_speedtest.started_ms : start_ms);
+        if (ret == 0 && (g_web_speedtest.status.cancel_requested || !linkg_thread_is_running(thread)))
+        {
+            ret = -ECANCELED;
+        }
         g_web_speedtest.status.server_connected = false;
 
         if (ret == 0)
         {
             g_web_speedtest.status.state = LINKG_WEB_SPEEDTEST_COMPLETED;
             snprintf(g_web_speedtest.status.message, sizeof(g_web_speedtest.status.message), "%s", "测速完成");
-            if (params.mode == LINKG_WEB_SPEEDTEST_MODE_CLIENT && params.protocol == LINKG_WEB_SPEEDTEST_UDP &&
+            if (!params.bidirectional && params.mode == LINKG_WEB_SPEEDTEST_MODE_CLIENT && params.protocol == LINKG_WEB_SPEEDTEST_UDP &&
                 g_web_speedtest.status.sender_valid &&
                 g_web_speedtest.status.sender_mbps < params.bandwidth_mbps * 0.95)
             {
@@ -1341,8 +1406,12 @@ int _linkg_web_speedtest_submit(const linkg_web_speedtest_params_t *params, uint
     g_web_speedtest.status.job_id = g_web_speedtest.next_job_id;
     g_web_speedtest.status.state  = LINKG_WEB_SPEEDTEST_STARTING;
     g_web_speedtest.status.params = *params;
+    if (params->bidirectional)
+    {
+        g_web_speedtest.status.params.direction = LINKG_WEB_SPEEDTEST_DOWNLOAD;
+    }
     g_web_speedtest.status.rate_is_sender = params->mode == LINKG_WEB_SPEEDTEST_MODE_CLIENT &&
-                                              params->direction == LINKG_WEB_SPEEDTEST_UPLOAD;
+                                            g_web_speedtest.status.params.direction == LINKG_WEB_SPEEDTEST_UPLOAD;
     g_web_speedtest.pending_params = *params;
     g_web_speedtest.pending        = true;
     *job_id                        = g_web_speedtest.next_job_id;
@@ -1363,7 +1432,7 @@ int _linkg_web_speedtest_submit(const linkg_web_speedtest_params_t *params, uint
     LINKG_LOG_INFO("WEB-SPEEDTEST: job=%u server=%s:%u protocol=%s direction=%s duration=%u",
                    (unsigned int)*job_id, params->server, (unsigned int)params->port,
                    params->protocol == LINKG_WEB_SPEEDTEST_UDP ? "udp" : "tcp",
-                   params->direction == LINKG_WEB_SPEEDTEST_DOWNLOAD ? "download" : "upload",
+                   params->bidirectional ? "both" : params->direction == LINKG_WEB_SPEEDTEST_DOWNLOAD ? "download" : "upload",
                    (unsigned int)params->duration_sec);
     return 0;
 }
