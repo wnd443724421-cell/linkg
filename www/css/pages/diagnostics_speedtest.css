@@ -2,7 +2,7 @@
 .speedtest-page { container-type: inline-size; }
 .speedtest-page [hidden] { display: none !important; }
 .speedtest-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.speedtest-type-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.speedtest-type-tabs, .speedtest-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; }
 .speedtest-type-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; border: 1px solid #dce3ed; border-radius: 8px; background: #fff; text-align: left; cursor: pointer; }
 .speedtest-type-tab strong { font-size: 16px; font-weight: var(--linkg-weight-title); color: var(--linkg-color-value); }
 .speedtest-type-tab span { font-size: 13px; color: var(--linkg-color-text-secondary); }
@@ -11,7 +11,7 @@
 .speedtest-type-tab:disabled { cursor: not-allowed; }
 .speedtest-type-tab:focus-visible { outline: 2px solid #2864c5; outline-offset: 3px; }
 .speedtest-context { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 12px; font-size: 12px; color: var(--linkg-color-text-secondary); }
-.speedtest-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; align-items: stretch; }
+.speedtest-grid { align-items: stretch; }
 .speedtest-grid > .page-card { display: flex; flex-direction: column; min-width: 0; box-shadow: 0 6px 20px rgba(31, 52, 80, .05); }
 .speedtest-grid > .page-card > .page-card-header { min-height: 44px; padding: 10px 16px; }
 .speedtest-grid > .page-card > .page-card-body { display: flex; flex: 1; flex-direction: column; justify-content: flex-start; padding: 14px 16px; }
@@ -91,10 +91,10 @@
 .speedtest-summary > div strong small { font-size: 12px; color: var(--linkg-color-text-secondary); }
 .speedtest-result-hint { margin: 8px 0 0; color: var(--linkg-color-text-secondary); font-size: 12px; line-height: 1.65; }
 @container (max-width: 900px) {
-    .speedtest-grid { grid-template-columns: minmax(0, 1fr); }
+    .speedtest-type-tabs, .speedtest-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @container (max-width: 560px) {
-    .speedtest-type-tabs { grid-template-columns: 1fr; gap: 8px; }
+    .speedtest-type-tabs, .speedtest-grid { gap: 8px; }
     .speedtest-control-footer { align-items: flex-start; flex-direction: column; }
     .speedtest-message { flex: none; text-align: left; }
     .speedtest-rate-box { grid-template-columns: minmax(0, 1fr) auto; }
