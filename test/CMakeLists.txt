@@ -329,3 +329,16 @@ add_linkg_logic_test(test_path_lifecycle
     "${LINKG_ROOT}/infra/base/linkg_time.c"
 )
 target_link_options(test_path_lifecycle PRIVATE -Wl,--wrap=pthread_mutex_lock,--wrap=pthread_mutex_unlock)
+
+add_linkg_logic_test(test_web_wifi_role
+    unit/test_web_wifi_role.c
+    "${LINKG_ROOT}/service/web/handlers/web_handler_wifi.c"
+    "${LINKG_ROOT}/service/web/handlers/web_handler_wifi_scan.c"
+    "${LINKG_ROOT}/service/web/web_response.c"
+    "${LINKG_ROOT}/infra/base/linkg_json.c"
+    "${LINKG_ROOT}/infra/config/config_internal.c"
+    "${LINKG_ROOT}/infra/config/linkg_wifi_config.c"
+    "${LINKG_ROOT}/modules/wifi/linkg_wifi_ops.c"
+    "${LINKG_ROOT}/third_party/cjson/cJSON.c"
+)
+target_include_directories(test_web_wifi_role PRIVATE "${LINKG_ROOT}/service/web" "${LINKG_ROOT}/include/linkg/service/network")
