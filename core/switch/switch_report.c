@@ -215,7 +215,6 @@ static uint32_t _linkg_switch_report_allocate_message_id_locked(void)
 static int _linkg_switch_report_collect_path(uint8_t peer_node_id, uint32_t link_id, bool cellular, linkg_switch_report_path_sample_t *sample)
 {
     linkg_path_endpoint_t endpoint;
-    linkg_link_t         *link;
     linkg_path_t         *path;
     uint32_t              class_index;
     int                   first_error;
@@ -233,8 +232,7 @@ static int _linkg_switch_report_collect_path(uint8_t peer_node_id, uint32_t link
         return 0;
     }
 
-    link = linkg_link_manager_get(link_id);
-    if (link == NULL || !linkg_link_is_running(link))
+    if (linkg_link_manager_check_running(link_id) != 0)
     {
         return 0;
     }
@@ -342,7 +340,6 @@ static int _linkg_switch_report_collect_sample(uint8_t peer_node_id, uint32_t wi
 static void _linkg_switch_report_collect_wifi_hcc(uint32_t wifi_link_id, linkg_switch_wire_hcc_t *hcc)
 {
     wal_tx_flowctrl_status_stru status;
-    linkg_link_t                *link;
     int                         ret;
 
     if (hcc == NULL)
@@ -357,8 +354,7 @@ static void _linkg_switch_report_collect_wifi_hcc(uint32_t wifi_link_id, linkg_s
         return;
     }
 
-    link = linkg_link_manager_get(wifi_link_id);
-    if (link == NULL || !linkg_link_is_running(link))
+    if (linkg_link_manager_check_running(wifi_link_id) != 0)
     {
         return;
     }

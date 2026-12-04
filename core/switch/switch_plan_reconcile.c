@@ -101,7 +101,6 @@ static int _linkg_switch_reconcile_snapshot_peer(uint32_t index, linkg_switch_re
 static int _linkg_switch_reconcile_get_link(uint8_t node_id, linkg_link_access_t access, bool blocked, uint32_t *link_id)
 {
     linkg_path_endpoint_t endpoint;
-    linkg_link_t         *link;
     linkg_path_t         *path;
     uint32_t              current_id;
     int                   ret;
@@ -118,13 +117,7 @@ static int _linkg_switch_reconcile_get_link(uint8_t node_id, linkg_link_access_t
         return 0;
     }
 
-    link = linkg_link_manager_get_by_access(access);
-    if (link == NULL || !linkg_link_is_running(link))
-    {
-        return 0;
-    }
-
-    current_id = linkg_link_get_id(link);
+    current_id = linkg_link_manager_get_running_id(access);
     if (current_id == LINKG_LINK_ID_INVALID)
     {
         return 0;

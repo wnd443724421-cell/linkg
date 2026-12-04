@@ -179,7 +179,6 @@ static uint64_t _linkg_switch_observation_elapsed_to_monotonic(uint64_t updated_
 static int _linkg_switch_observation_collect_path(uint8_t peer_node_id, uint32_t link_id, linkg_switch_observation_state_t *state, bool *stats_valid, linkg_path_stats_t *stats)
 {
     linkg_path_endpoint_t endpoint;
-    linkg_link_t         *link;
     linkg_path_t         *path;
     int                   ret;
 
@@ -198,13 +197,13 @@ static int _linkg_switch_observation_collect_path(uint8_t peer_node_id, uint32_t
         return 0;
     }
 
-    link = linkg_link_manager_get(link_id);
-    if (link == NULL)
+    ret = linkg_link_manager_check_running(link_id);
+    if (ret == -ENOENT)
     {
         return 0;
     }
 
-    if (!linkg_link_is_running(link))
+    if (ret != 0)
     {
         *state = LINKG_SWITCH_OBSERVATION_UNUSABLE;
         return 0;
@@ -308,13 +307,13 @@ static void _linkg_switch_observation_collect_wifi_path(uint8_t peer_node_id, li
         return;
     }
 
-    link = linkg_link_manager_get(raw->wifi_link_id);
-    if (link == NULL || !linkg_link_is_running(link))
+    if (linkg_link_manager_acquire(raw->wifi_link_id, &link) != 0)
     {
         return;
     }
 
     ret = linkg_wifi_link_get_rx_stats(link, peer_node_id, &raw->wifi_rx_stats);
+    linkg_link_manager_release(link);
     if (ret == 0)
     {
         raw->wifi_rx_stats_valid = true;
@@ -410,13 +409,13 @@ static void _linkg_switch_observation_collect_cellular(uint8_t peer_node_id, lin
         return;
     }
 
-    link = linkg_link_manager_get(raw->cellular_link_id);
-    if (link == NULL || !linkg_link_is_running(link))
+    if (linkg_link_manager_acquire(raw->cellular_link_id, &link) != 0)
     {
         return;
     }
 
     ret = linkg_cellular_link_get_rx_stats(link, peer_node_id, &raw->cellular_rx_stats);
+    linkg_link_manager_release(link);
     if (ret == 0)
     {
         raw->cellular_rx_stats_valid = true;

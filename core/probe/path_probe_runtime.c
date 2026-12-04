@@ -77,7 +77,6 @@ bool linkg_path_probe_endpoint_equal(const linkg_path_endpoint_t *left, const li
 int linkg_path_probe_read_target(linkg_device_role_t role, uint8_t local_node_id, uint8_t peer_node_id, uint32_t link_id, linkg_path_endpoint_t *endpoint)
 {
     linkg_node_peer_snapshot_t peer;
-    linkg_link_t              *link;
     linkg_path_t              *path;
     int                        ret;
 
@@ -104,15 +103,10 @@ int linkg_path_probe_read_target(linkg_device_role_t role, uint8_t local_node_id
         return -EINVAL;
     }
 
-    link = linkg_link_manager_get(link_id);
-    if (link == NULL)
+    ret = linkg_link_manager_check_running(link_id);
+    if (ret != 0)
     {
-        return -ENOENT;
-    }
-
-    if (!linkg_link_is_running(link))
-    {
-        return -ENETDOWN;
+        return ret;
     }
 
     path = NULL;

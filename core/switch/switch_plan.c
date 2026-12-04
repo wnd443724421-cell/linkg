@@ -510,7 +510,6 @@ static bool _linkg_switch_plan_access_blocked_locked(const linkg_switch_peer_run
 static int _linkg_switch_plan_validate_path(uint8_t peer_node_id, uint32_t link_id)
 {
     linkg_path_endpoint_t endpoint;
-    linkg_link_t          *link;
     linkg_path_t          *path;
     int                   ret;
 
@@ -519,15 +518,10 @@ static int _linkg_switch_plan_validate_path(uint8_t peer_node_id, uint32_t link_
         return -ENOENT;
     }
 
-    link = linkg_link_manager_get(link_id);
-    if (link == NULL)
+    ret = linkg_link_manager_check_running(link_id);
+    if (ret != 0)
     {
-        return -ENOENT;
-    }
-
-    if (!linkg_link_is_running(link))
-    {
-        return -ENETDOWN;
+        return ret;
     }
 
     memset(&endpoint, 0, sizeof(endpoint));

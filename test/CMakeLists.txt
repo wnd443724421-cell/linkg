@@ -92,6 +92,13 @@ add_linkg_logic_test(test_packet_pool
     "${LINKG_ROOT}/core/packet/linkg_packet_pool.c"
 )
 
+add_linkg_logic_test(test_link_reference
+    unit/test_link_reference.c
+    "${LINKG_ROOT}/core/link/linkg_link_manager.c"
+)
+target_include_directories(test_link_reference PRIVATE "${LINKG_ROOT}/core/link")
+target_link_options(test_link_reference PRIVATE -Wl,--wrap=pthread_cond_timedwait)
+
 add_linkg_logic_test(test_node_path
     unit/test_node_path.c
     "${LINKG_ROOT}/core/link/linkg_path.c"

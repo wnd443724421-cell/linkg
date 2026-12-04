@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include <time.h>
 
 #include "linkg_log.h"
 
@@ -20,7 +21,8 @@
 
 /****************************** 模块常量 ******************************/
 
-#define LINKG_LINK_MANAGER_MAX_LINKS 2U // 最大同时注册业务链路数量
+#define LINKG_LINK_MANAGER_MAX_LINKS       2U  // 最大同时注册业务链路数量
+#define LINKG_LINK_MANAGER_DRAIN_TIMEOUT_S 10U // 单次引用排空等待上限，单位秒
 
 /****************************** 内部类型 ******************************/
 
@@ -40,10 +42,11 @@ typedef struct
  * @brief Link Manager全局运行上下文。
  *
  * Manager仅借用已注册Link对象，不负责具体Link的创建、启动、停止和销毁。
- * 注册表访问由统一互斥锁保护；外部借用Link指针的生命周期仍由调用方保证。
+ * 注册表和外部引用由同一把锁保护；Owner负责停止和最终销毁。
  */
 static linkg_link_manager_context_t g_link_manager;
-static pthread_mutex_t g_link_manager_lock = PTHREAD_MUTEX_INITIALIZER; // 保护注册表、ID分配、计数和接收回调，独立于Context生命周期
+static pthread_mutex_t g_link_manager_lock = PTHREAD_MUTEX_INITIALIZER; // 保护注册表、外部引用和接收回调
+static pthread_cond_t  g_link_manager_cond;                            // 引用归零通知，使用单调时钟
 
 /****************************** 内部辅助 ******************************/
 
@@ -239,6 +242,76 @@ static void _linkg_link_manager_receive(linkg_link_t *link, linkg_link_rx_item_t
     receive(link, items, count, receive_user_data);
 }
 
+/**
+ * @brief 等待外部Link引用归零，调用方持有Manager锁。
+ *
+ * 等待期间释放Manager锁；Owner不得持有外部使用者退出所依赖的其他锁。
+ * 超时保留对象和注册关系，绝不强制回收。
+ */
+static int _linkg_link_manager_wait_idle_locked(linkg_link_t *link)
+{
+    struct timespec deadline;
+    int             ret;
+
+    if (link->runtime->reference_count == 0U)
+    {
+        return 0;
+    }
+
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0)
+    {
+        return -errno;
+    }
+
+    deadline.tv_sec += LINKG_LINK_MANAGER_DRAIN_TIMEOUT_S;
+
+    while (link->runtime->reference_count != 0U)
+    {
+        ret = pthread_cond_timedwait(&g_link_manager_cond, &g_link_manager_lock, &deadline);
+        if (ret != 0)
+        {
+            if (ret == ETIMEDOUT && link->runtime->reference_count == 0U)
+            {
+                return 0;
+            }
+
+            LINKG_LOG_ERROR("link reference drain failed, link=%s, id=%u, references=%u, error=%d",
+                            link->name, link->id, link->runtime->reference_count, ret);
+            return -ret;
+        }
+    }
+
+    return 0;
+}
+
+/**
+ * @brief 获取Manager锁保护的一个Link引用。
+ *
+ * 普通访问仅允许RUNNING；队列清理允许访问尚未注销的Link，
+ * 其运行资源由Link io_lock保护。
+ */
+static int _linkg_link_manager_acquire_locked(linkg_link_t *link, bool cleanup)
+{
+    if (link == NULL)
+    {
+        return -ENOENT;
+    }
+
+    if (link->runtime->retiring || (!cleanup && !linkg_link_is_running(link)))
+    {
+        return -ENETDOWN;
+    }
+
+    if (link->runtime->reference_count == UINT32_MAX)
+    {
+        return -EOVERFLOW;
+    }
+
+    link->runtime->reference_count++;
+
+    return 0;
+}
+
 /****************************** 生命周期 ******************************/
 
 /**
@@ -246,12 +319,35 @@ static void _linkg_link_manager_receive(linkg_link_t *link, linkg_link_rx_item_t
  */
 int linkg_link_manager_init(void)
 {
+    pthread_condattr_t attr;
+    int                ret;
+
     pthread_mutex_lock(&g_link_manager_lock);
 
     if (g_link_manager.initialized)
     {
         pthread_mutex_unlock(&g_link_manager_lock);
         return -EALREADY;
+    }
+
+    ret = pthread_condattr_init(&attr);
+    if (ret != 0)
+    {
+        pthread_mutex_unlock(&g_link_manager_lock);
+        return -ret;
+    }
+
+    ret = pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+    if (ret == 0)
+    {
+        ret = pthread_cond_init(&g_link_manager_cond, &attr);
+    }
+
+    pthread_condattr_destroy(&attr);
+    if (ret != 0)
+    {
+        pthread_mutex_unlock(&g_link_manager_lock);
+        return -ret;
     }
 
     memset(&g_link_manager, 0, sizeof(g_link_manager));
@@ -273,6 +369,8 @@ int linkg_link_manager_init(void)
  */
 int linkg_link_manager_deinit(void)
 {
+    int ret;
+
     pthread_mutex_lock(&g_link_manager_lock);
 
     if (!g_link_manager.initialized)
@@ -285,6 +383,13 @@ int linkg_link_manager_deinit(void)
     {
         pthread_mutex_unlock(&g_link_manager_lock);
         return -EBUSY;
+    }
+
+    ret = pthread_cond_destroy(&g_link_manager_cond);
+    if (ret != 0)
+    {
+        pthread_mutex_unlock(&g_link_manager_lock);
+        return -ret;
     }
 
     memset(&g_link_manager, 0, sizeof(g_link_manager));
@@ -390,6 +495,9 @@ int linkg_link_manager_register(linkg_link_t *link)
 
     link->id = link_id;
 
+    runtime->reference_count = 0U;
+    runtime->retiring        = false;
+
     runtime->receive           = _linkg_link_manager_receive;
     runtime->receive_user_data = NULL;
 
@@ -415,8 +523,8 @@ out:
 /**
  * @brief 注销已经停止的业务链路。
  *
- * 本接口只解除Manager对Link的注册关系，不销毁Link对象。调用方必须保证与该Link
- * 关联的Path和外部借用引用已经完成退役，返回后由具体链路模块负责销毁对象。
+ * 先关闭全部引用入口，再排空已有引用。超时保留注册关系及退役标志，允许Owner重试。
+ * 调用方负责Path退役，成功注销后由具体链路模块负责销毁对象。
  */
 int linkg_link_manager_unregister(linkg_link_t *link)
 {
@@ -452,6 +560,14 @@ int linkg_link_manager_unregister(linkg_link_t *link)
     }
 
     runtime = link->runtime;
+    runtime->retiring = true;
+
+    ret = _linkg_link_manager_wait_idle_locked(link);
+    if (ret != 0)
+    {
+        goto out;
+    }
+
     link_id = linkg_link_get_id(link);
 
     g_link_manager.links[slot] = NULL;
@@ -565,12 +681,13 @@ out:
  * @brief 清理目标Path所属链路发送队列中引用该Path的待发送Packet。
  *
  * 目标Path必须已经退出ACTIVE状态。调用前缓存其link_id，只查找并清理唯一归属Link；
- * 下层返回后不得再次读取Path字段。调用方保证Link在清理结束前不会销毁。
+ * 下层返回后不得再次读取Path字段。Manager为清理操作持有一个独立Link引用。
  */
 int linkg_link_manager_purge_tx_path(linkg_path_t *path, uint32_t *purged_count)
 {
     linkg_link_t *link;
     uint32_t      link_id;
+    int           ret;
 
     if (path == NULL || purged_count == NULL)
     {
@@ -602,53 +719,73 @@ int linkg_link_manager_purge_tx_path(linkg_path_t *path, uint32_t *purged_count)
 
     link = _linkg_link_manager_find_locked(link_id);
 
+    // 已停止且正在注销的Link已清空运行队列，不再获取清理引用。
+    if (link != NULL && link->runtime->retiring)
+    {
+        pthread_mutex_unlock(&g_link_manager_lock);
+        return 0;
+    }
+
+    ret = _linkg_link_manager_acquire_locked(link, true);
+
     pthread_mutex_unlock(&g_link_manager_lock);
 
-    if (link == NULL)
+    if (ret != 0)
     {
-        return -ENOENT;
+        return ret;
     }
 
     // 不跨越下层发送队列清理持有Manager锁。
-    return linkg_link_purge_tx_path(link, path, purged_count);
+    ret = linkg_link_purge_tx_path(link, path, purged_count);
+    linkg_link_manager_release(link);
+
+    return ret;
 }
 
 /****************************** 链路查询 ******************************/
 
 /**
- * @brief 根据运行实例标识获取业务链路。
- *
- * 返回借用指针，调用方仍需保证Link对象在使用期间不会销毁。
+ * @brief 查询指定Link是否正在运行，不向调用方暴露对象地址。
  */
-linkg_link_t *linkg_link_manager_get(uint32_t link_id)
+int linkg_link_manager_check_running(uint32_t link_id)
 {
     linkg_link_t *link;
+    int           ret;
 
     pthread_mutex_lock(&g_link_manager_lock);
 
     link = g_link_manager.initialized ? _linkg_link_manager_find_locked(link_id) : NULL;
+    if (link == NULL)
+    {
+        ret = -ENOENT;
+    }
+    else
+    {
+        ret = !link->runtime->retiring && linkg_link_is_running(link) ? 0 : -ENETDOWN;
+    }
 
     pthread_mutex_unlock(&g_link_manager_lock);
 
-    return link;
+    return ret;
 }
 
 /**
- * @brief 根据接入类型获取业务链路。
- *
- * 返回借用指针，调用方仍需保证Link对象在使用期间不会销毁。
+ * @brief 获取指定接入类型正在运行的Link ID快照。
  */
-linkg_link_t *linkg_link_manager_get_by_access(linkg_link_access_t access)
+uint32_t linkg_link_manager_get_running_id(linkg_link_access_t access)
 {
     linkg_link_t *link;
+    uint32_t      link_id;
 
     pthread_mutex_lock(&g_link_manager_lock);
 
     link = g_link_manager.initialized ? _linkg_link_manager_find_access_locked(access) : NULL;
+    link_id = link != NULL && !link->runtime->retiring && linkg_link_is_running(link)
+        ? linkg_link_get_id(link) : LINKG_LINK_ID_INVALID;
 
     pthread_mutex_unlock(&g_link_manager_lock);
 
-    return link;
+    return link_id;
 }
 
 /**
@@ -683,4 +820,112 @@ uint32_t linkg_link_manager_count(void)
     pthread_mutex_unlock(&g_link_manager_lock);
 
     return count;
+}
+
+/****************************** 引用管理 ******************************/
+
+/**
+ * @brief 获取正在运行的Link引用，成功后必须调用release。
+ *
+ * 查找、运行状态检查和增加引用均在Manager锁内完成。
+ */
+int linkg_link_manager_acquire(uint32_t link_id, linkg_link_t **out)
+{
+    linkg_link_t *link;
+    int           ret;
+
+    if (out == NULL)
+    {
+        return -EINVAL;
+    }
+
+    *out = NULL;
+
+    pthread_mutex_lock(&g_link_manager_lock);
+
+    link = g_link_manager.initialized ? _linkg_link_manager_find_locked(link_id) : NULL;
+    ret = _linkg_link_manager_acquire_locked(link, false);
+    if (ret == 0)
+    {
+        *out = link;
+    }
+
+    pthread_mutex_unlock(&g_link_manager_lock);
+
+    return ret;
+}
+
+/**
+ * @brief 释放一个Link引用，最后一个引用退出时通知Owner。
+ *
+ * 调用方必须持有有效引用，返回后不得再访问Link。
+ */
+void linkg_link_manager_release(linkg_link_t *link)
+{
+    if (link == NULL)
+    {
+        return;
+    }
+
+    pthread_mutex_lock(&g_link_manager_lock);
+
+    if (link->runtime->reference_count == 0U)
+    {
+        LINKG_LOG_ERROR("link reference underflow, link=%s", link->name);
+        pthread_mutex_unlock(&g_link_manager_lock);
+        return;
+    }
+
+    link->runtime->reference_count--;
+    if (link->runtime->reference_count == 0U)
+    {
+        pthread_cond_broadcast(&g_link_manager_cond);
+    }
+
+    pthread_mutex_unlock(&g_link_manager_lock);
+}
+
+/**
+ * @brief 禁止已进入注销流程的Link重新启动。
+ *
+ * Owner串行执行start、stop及unregister；注销超时只能继续回收。
+ */
+int linkg_link_manager_check_start(linkg_link_t *link)
+{
+    int ret;
+
+    if (link == NULL || link->runtime == NULL)
+    {
+        return -EINVAL;
+    }
+
+    pthread_mutex_lock(&g_link_manager_lock);
+    ret = link->runtime->retiring ? -EBUSY : 0;
+    pthread_mutex_unlock(&g_link_manager_lock);
+
+    return ret;
+}
+
+/**
+ * @brief Owner在STOPPING后等待已有外部访问退出。
+ *
+ * STOPPING阻止普通引用；队列清理仍可通过独立引用与io_lock安全协调，
+ * 最终注销再次关闭清理入口并排空全部引用。
+ */
+int linkg_link_manager_wait_idle(linkg_link_t *link)
+{
+    int ret;
+
+    if (link == NULL || link->runtime == NULL)
+    {
+        return -EINVAL;
+    }
+
+    pthread_mutex_lock(&g_link_manager_lock);
+
+    ret = _linkg_link_manager_wait_idle_locked(link);
+
+    pthread_mutex_unlock(&g_link_manager_lock);
+
+    return ret;
 }

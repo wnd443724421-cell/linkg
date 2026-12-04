@@ -35,10 +35,15 @@ int linkg_link_manager_purge_tx_path(linkg_path_t *path, uint32_t *purged_count)
 
 /****************************** 链路查询 ******************************/
 
-linkg_link_t *linkg_link_manager_get(uint32_t link_id);
-linkg_link_t *linkg_link_manager_get_by_access(linkg_link_access_t access);
-uint32_t      linkg_link_manager_get_id(linkg_link_access_t access);
-uint32_t      linkg_link_manager_count(void);
+int      linkg_link_manager_check_running(uint32_t link_id);
+uint32_t linkg_link_manager_get_running_id(linkg_link_access_t access);
+uint32_t linkg_link_manager_get_id(linkg_link_access_t access);
+uint32_t linkg_link_manager_count(void);
+
+/****************************** 引用管理 ******************************/
+
+int  linkg_link_manager_acquire(uint32_t link_id, linkg_link_t **out);
+void linkg_link_manager_release(linkg_link_t *link);
 
 #ifdef __cplusplus
 }

@@ -52,9 +52,14 @@ static void _linkg_switch_member_collect(uint8_t node_id, uint32_t index, linkg_
     {
         return;
     }
-    link = linkg_link_manager_get(raw->link_id);
-    if (link == NULL || !linkg_link_is_running(link) || linkg_node_acquire_path(node_id, raw->link_id, &path, &endpoint) != 0)
+    if (linkg_link_manager_acquire(raw->link_id, &link) != 0)
     {
+        return;
+    }
+
+    if (linkg_node_acquire_path(node_id, raw->link_id, &path, &endpoint) != 0)
+    {
+        linkg_link_manager_release(link);
         return;
     }
     raw->available = true;
@@ -82,6 +87,8 @@ static void _linkg_switch_member_collect(uint8_t node_id, uint32_t index, linkg_
             raw->lost = rx.confirmed_lost_packets;
         }
     }
+
+    linkg_link_manager_release(link);
 }
 
 /****************************** 独立差分 ******************************/

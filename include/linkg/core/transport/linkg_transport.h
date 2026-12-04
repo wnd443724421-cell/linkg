@@ -31,7 +31,7 @@ typedef struct linkg_packet linkg_packet_t;
 
 typedef struct
 {
-    linkg_link_t          *link;        // Scheduler确定的具体Link，仅借用
+    linkg_link_t          *link;        // Scheduler持有Link引用，Transport仅借用
     linkg_path_t          *path;        // Scheduler确定的直接Peer Path，仅借用
     linkg_path_endpoint_t  destination; // Scheduler确定的下一跳Endpoint快照
 } linkg_transport_tx_target_t;

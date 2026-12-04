@@ -124,18 +124,31 @@ int linkg_link_start(linkg_link_t *link)
         return -EBUSY;
     }
 
+    ret = linkg_link_manager_check_start(link);
+    if (ret != 0)
+    {
+        pthread_mutex_unlock(&runtime->control_lock);
+        return ret;
+    }
+
     atomic_store(&link->state, LINKG_LINK_STATE_STARTING);
 
     pthread_mutex_unlock(&runtime->control_lock);
 
+    // 与可能仍在退出的Path队列清理串行化运行资源打开。
+    pthread_rwlock_wrlock(&runtime->io_lock);
+
     ret = link->ops->open(link);
     if (ret != 0)
     {
+        pthread_rwlock_unlock(&runtime->io_lock);
         LINKG_LOG_ERROR("open link failed, link=%s, error=%d", link->name, ret);
         goto fail_stopped;
     }
 
     runtime->opened = true;
+
+    pthread_rwlock_unlock(&runtime->io_lock);
 
     ret = linkg_thread_start(&runtime->rx_thread);
     if (ret != 0)
@@ -155,14 +168,19 @@ int linkg_link_start(linkg_link_t *link)
     return 0;
 
 fail_close:
+    pthread_rwlock_wrlock(&runtime->io_lock);
+
     cleanup_ret = link->ops->close(link);
     if (cleanup_ret != 0)
     {
+        pthread_rwlock_unlock(&runtime->io_lock);
         LINKG_LOG_ERROR("rollback link close failed, link=%s, error=%d", link->name, cleanup_ret);
         goto fail_failed;
     }
 
     runtime->opened = false;
+
+    pthread_rwlock_unlock(&runtime->io_lock);
 
 fail_stopped:
     pthread_mutex_lock(&runtime->control_lock);
@@ -187,7 +205,7 @@ fail_failed:
  * @brief 停止链路并回收运行期资源。
  *
  * @note 切换到STOPPING后会阻止新的同步发送进入；io_lock写锁负责等待已经进入的发送全部退出。
- *       调用方必须保证stop完成后，不会在仍存在旧submit调用时并发重新start或销毁链路对象。
+ *       STOPPING后先排空普通外部引用；Owner仍负责串行调用生命周期接口。
  */
 int linkg_link_stop(linkg_link_t *link)
 {
@@ -235,6 +253,16 @@ int linkg_link_stop(linkg_link_t *link)
     atomic_store(&link->state, LINKG_LINK_STATE_STOPPING);
 
     pthread_mutex_unlock(&runtime->control_lock);
+
+    // 不持有control_lock或io_lock等待外部引用，避免阻塞使用者退出。
+    ret = linkg_link_manager_wait_idle(link);
+    if (ret != 0)
+    {
+        pthread_mutex_lock(&runtime->control_lock);
+        atomic_store(&link->state, LINKG_LINK_STATE_FAILED);
+        pthread_mutex_unlock(&runtime->control_lock);
+        return ret;
+    }
 
     first_error      = 0;
     cleanup_complete = false;
@@ -331,6 +359,13 @@ void linkg_link_destroy(linkg_link_t *link)
     if (state != LINKG_LINK_STATE_STOPPED)
     {
         LINKG_LOG_ERROR("destroy running link rejected, link=%s, state=%d", link->name, (int)state);
+        return;
+    }
+
+    // 注册中的Link仍可能被外部获取，必须先成功注销。
+    if (link->id != LINKG_LINK_ID_INVALID)
+    {
+        LINKG_LOG_ERROR("destroy registered link rejected, link=%s, id=%u", link->name, link->id);
         return;
     }
 

@@ -206,16 +206,28 @@ uint32_t linkg_link_manager_get_id(linkg_link_access_t access)
     return access == LINKG_LINK_ACCESS_WIFI ? 1U : 2U;
 }
 
-linkg_link_t *linkg_link_manager_get(uint32_t link_id)
+static uint32_t g_test_link_references;
+
+/**
+ * @brief 模拟成员采集持有的Link引用。
+ */
+int linkg_link_manager_acquire(uint32_t link_id, linkg_link_t **out)
 {
     (void)link_id;
-    return (linkg_link_t *)&path_token;
+    *out = (linkg_link_t *)&path_token;
+    g_test_link_references++;
+
+    return 0;
 }
 
-bool linkg_link_is_running(const linkg_link_t *link)
+/**
+ * @brief 检查成员采集对称释放Link引用。
+ */
+void linkg_link_manager_release(linkg_link_t *link)
 {
-    (void)link;
-    return true;
+    TEST_CHECK(link == (linkg_link_t *)&path_token);
+    TEST_CHECK(g_test_link_references > 0U);
+    g_test_link_references--;
 }
 
 int linkg_node_acquire_path(uint8_t node_id, uint32_t link_id, linkg_path_t **path, linkg_path_endpoint_t *next_hop)
@@ -366,6 +378,7 @@ static void test_worker_collection_and_forwarding(void)
     sent_count = 0U;
     TEST_CHECK_EQ(linkg_switch_member_status_process(test_now), 0);
     TEST_CHECK_EQ(sent_count, 1U);
+    TEST_CHECK_EQ(g_test_link_references, 0U);
     TEST_CHECK_EQ(sent_reports[0].signal_flags, 1U);
     TEST_CHECK_EQ(sent_reports[0].rsrp_dbm, -91);
     TEST_CHECK_EQ(sent_reports[0].signal_age_ms, 0U);

@@ -51,8 +51,6 @@ static const char *_linkg_discovery_access_name(linkg_link_access_t access)
  */
 static uint32_t _linkg_discovery_report_link_id(const linkg_discovery_report_t *report, linkg_link_access_t access)
 {
-    linkg_link_t *link;
-
     if (report == NULL)
     {
         return LINKG_LINK_ID_INVALID;
@@ -77,13 +75,7 @@ static uint32_t _linkg_discovery_report_link_id(const linkg_discovery_report_t *
         return LINKG_LINK_ID_INVALID;
     }
 
-    link = linkg_link_manager_get_by_access(access);
-    if (link == NULL || !linkg_link_is_running(link))
-    {
-        return LINKG_LINK_ID_INVALID;
-    }
-
-    return linkg_link_get_id(link);
+    return linkg_link_manager_get_running_id(access);
 }
 
 /**

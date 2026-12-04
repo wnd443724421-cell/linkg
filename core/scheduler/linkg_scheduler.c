@@ -303,7 +303,7 @@ static void _linkg_scheduler_set_forward_group_result(int *results, const linkg_
 /**
  * @brief 获取一个Transport发送Target并持有对应Path引用。
  *
- * @note Link仅借用Link Manager生命周期内稳定对象；Path成功获取后由调用方负责释放一次引用。
+ * @note 成功后Scheduler分别持有一个Link和Path引用，Transport同步借用。
  */
 static int _linkg_scheduler_acquire_target(uint8_t peer_node_id, uint32_t link_id, linkg_transport_tx_target_t *target)
 {
@@ -321,19 +321,16 @@ static int _linkg_scheduler_acquire_target(uint8_t peer_node_id, uint32_t link_i
 
     memset(target, 0, sizeof(*target));
 
-    link = linkg_link_manager_get(link_id);
-    if (link == NULL)
+    ret = linkg_link_manager_acquire(link_id, &link);
+    if (ret != 0)
     {
-        return -ENOENT;
-    }
-    if (!linkg_link_is_running(link))
-    {
-        return -ENETDOWN;
+        return ret;
     }
 
     // 在获取Path前阻止选取本机或对端正在Maintenance的Access。
     if (linkg_switch_access_blocked(peer_node_id, linkg_link_get_access(link)))
     {
+        linkg_link_manager_release(link);
         return -EBUSY;
     }
 
@@ -343,6 +340,7 @@ static int _linkg_scheduler_acquire_target(uint8_t peer_node_id, uint32_t link_i
     ret = linkg_node_acquire_path(peer_node_id, link_id, &path, &destination);
     if (ret != 0)
     {
+        linkg_link_manager_release(link);
         return ret;
     }
 
@@ -354,7 +352,7 @@ static int _linkg_scheduler_acquire_target(uint8_t peer_node_id, uint32_t link_i
 }
 
 /**
- * @brief 释放Scheduler为Transport Target持有的全部Path引用。
+ * @brief 释放Scheduler为Transport Target持有的全部Path和Link引用。
  */
 static void _linkg_scheduler_release_targets(linkg_transport_tx_target_t *targets, uint32_t target_count)
 {
@@ -371,6 +369,12 @@ static void _linkg_scheduler_release_targets(linkg_transport_tx_target_t *target
         {
             linkg_path_release(targets[index].path);
             targets[index].path = NULL;
+        }
+
+        if (targets[index].link != NULL)
+        {
+            linkg_link_manager_release(targets[index].link);
+            targets[index].link = NULL;
         }
     }
 }
@@ -597,7 +601,7 @@ static int _linkg_scheduler_submit_tx_group(const linkg_scheduler_tx_context_t *
 
     ret = linkg_transport_send_batch(&transport_context, transport_items, group->count, transport_results);
 
-    // Transport同步返回后释放Scheduler持有的全部Path引用。
+    // Transport同步返回后释放Scheduler持有的全部Path和Link引用。
     _linkg_scheduler_release_targets(targets, target_count);
 
     if (ret < 0)
@@ -778,7 +782,7 @@ static int _linkg_scheduler_submit_forward_group(linkg_transport_class_t traffic
 
     ret = linkg_transport_forward_batch(&transport_context, transport_items, group->count, transport_results);
 
-    // Transport同步返回后释放Scheduler持有的全部Path引用。
+    // Transport同步返回后释放Scheduler持有的全部Path和Link引用。
     _linkg_scheduler_release_targets(targets, target_count);
 
     if (ret < 0)

@@ -30,6 +30,8 @@ struct linkg_link_runtime
     uint32_t                         tx_batch_size;     // 单次发送批次最大包数
     uint32_t                         rx_batch_size;     // 单次接收队列消费最大包数
 
+    uint32_t                         reference_count;   // 外部Link引用数量，由Manager锁保护
+    bool                             retiring;          // 注销中，禁止获取任何新引用，由Manager锁保护
     bool                             opened;            // 具体链路运行资源是否已经打开
 };
 
@@ -39,5 +41,7 @@ void linkg_link_rx_thread(linkg_thread_t *thread, void *user_data);
 
 int  linkg_link_runtime_create(linkg_link_t *link, const linkg_link_config_t *config);
 void linkg_link_runtime_destroy(linkg_link_t *link);
+int  linkg_link_manager_check_start(linkg_link_t *link);
+int  linkg_link_manager_wait_idle(linkg_link_t *link);
 
 #endif
