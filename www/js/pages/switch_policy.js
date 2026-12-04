@@ -68,7 +68,6 @@
         const editable = !busy && saved !== null;
         const config = editable ? draft() : null;
 
-        field("ReloadButton").disabled = busy;
         field("Enabled").disabled = !editable;
         field("Threshold").disabled = !editable || !field("Enabled").checked;
         field("ApplyButton").disabled = !editable || !changed(config);
@@ -248,7 +247,6 @@
 
         document.addEventListener("click", handleHelpOutsideClick);
         document.addEventListener("keydown", handleHelpKeyDown);
-        field("ReloadButton").addEventListener("click", loadConfig);
         field("Form").addEventListener("submit", applyConfig);
         field("Form").addEventListener("input", onDraftChanged);
         field("Form").addEventListener("change", onDraftChanged);
@@ -258,22 +256,33 @@
 
     function unmount()
     {
+        if (!mounted) { return; }
         mounted = false;
         sessionSerial++;
         saved = null;
 
         document.removeEventListener("click", handleHelpOutsideClick);
         document.removeEventListener("keydown", handleHelpKeyDown);
-        field("ReloadButton").removeEventListener("click", loadConfig);
         field("Form").removeEventListener("submit", applyConfig);
         field("Form").removeEventListener("input", onDraftChanged);
         field("Form").removeEventListener("change", onDraftChanged);
         field("ResetButton").removeEventListener("click", resetConfig);
     }
 
-    window.LinkGPages = window.LinkGPages || {};
-    window.LinkGPages["switch/policy"] = {
+    function refresh()
+    {
+        if (!mounted || busy) { return; }
+        if (saved !== null && (draft() === null || changed(draft())))
+        {
+            message("已保留未保存的策略修改");
+            return;
+        }
+        return loadConfig();
+    }
+
+    window.LinkGSwitchPolicyPanel = {
         mount: mount,
-        unmount: unmount
+        unmount: unmount,
+        refresh: refresh
     };
 })();

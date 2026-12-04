@@ -216,15 +216,6 @@
     font-size: 13px;
     text-align: center;
 }
-.cellular-peers.is-single { grid-template-columns: minmax(0, 1fr); }
-.cellular-peers.is-single .cellular-peer {
-    display: grid;
-    grid-template-columns: minmax(190px, 0.45fr) minmax(0, 1.55fr);
-}
-.cellular-peers.is-single .cellular-peer-head {
-    border-right: 1px solid var(--linkg-color-border-light);
-    border-bottom: 0;
-}
 .cellular-config-form { margin: 0; }
 .cellular-toggle-grid {
     display: grid;
@@ -400,17 +391,10 @@
     border-left: 0;
 }
     .cellular-summary-item:nth-child(4) { border-top: 1px solid var(--linkg-color-border-light); }
-    .cellular-status-grid,
-    .cellular-peers,
     .cellular-toggle-grid { grid-template-columns: minmax(0, 1fr); }
     .cellular-toggle-row + .cellular-toggle-row {
     border-top: 1px solid var(--linkg-color-border-light);
     border-left: 0;
-}
-    .cellular-peers.is-single .cellular-peer { display: block; }
-    .cellular-peers.is-single .cellular-peer-head {
-    border-right: 0;
-    border-bottom: 1px solid var(--linkg-color-border-light);
 }
 }
 @media (max-width: 720px) {
@@ -419,4 +403,60 @@
 @media (prefers-reduced-motion: reduce) {
     .cellular-switch-track,
     .cellular-switch-track::after { transition: none; }
+}
+
+/* 与 Wi-Fi 保持相同的等高双栏及独立对端列表。 */
+.cellular-page { container-type: inline-size; }
+.cellular-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: var(--page-space);
+}
+.cellular-layout > .cellular-section { margin-top: 0; }
+.cellular-config-panel,
+.cellular-status-panel { display: flex; flex-direction: column; }
+.cellular-layout .page-card-header { padding: 12px 16px; }
+.cellular-layout .cellular-config-form { display: flex; flex: 1; flex-direction: column; }
+.cellular-layout .cellular-toggle-grid { grid-template-columns: minmax(0, 1fr); }
+.cellular-layout .cellular-toggle-row { min-height: 68px; padding: 12px 16px; gap: 12px; }
+.cellular-layout .cellular-toggle-row + .cellular-toggle-row {
+    border-top: 1px solid var(--linkg-color-border-light);
+    border-left: 0;
+}
+.cellular-layout .cellular-form-body { display: flex; flex: 1; flex-direction: column; padding: 14px 16px; }
+.cellular-layout .cellular-form-grid { flex: 1; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 14px; }
+.cellular-layout .cellular-form-footer { min-height: 58px; padding: 10px 16px; gap: 12px; }
+#cellularStatusBody { display: flex; flex: 1; flex-direction: column; }
+.cellular-status-panel .cellular-summary { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cellular-status-panel .cellular-summary-item { padding: 14px 16px; }
+.cellular-status-panel .cellular-summary-item:nth-child(3) { border-left: 0; border-top: 1px solid var(--linkg-color-border-light); }
+.cellular-status-panel .cellular-summary-item:nth-child(4) { border-top: 1px solid var(--linkg-color-border-light); }
+.cellular-status-panel .cellular-status-grid { flex: 1; gap: 16px; padding: 16px 16px 10px; }
+.cellular-status-panel .cellular-status-block { display: flex; flex-direction: column; }
+.cellular-status-panel .cellular-detail-list { display: grid; flex: 1; grid-template-rows: repeat(6, minmax(36px, 1fr)); }
+.cellular-status-panel .cellular-detail-list > div { min-height: 36px; grid-template-columns: 78px minmax(0, 1fr); gap: 10px; }
+.cellular-status-panel .cellular-detail-list dd { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+.cellular-peers-section .cellular-peers-head { border-top: 0; padding: 0; margin-bottom: 12px; }
+.cellular-peers-head .page-card-title { margin: 0; }
+.cellular-peers-section .cellular-peers { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+.cellular-peers-section .cellular-peer { background: var(--linkg-color-surface); }
+@container (max-width: 900px) {
+    .cellular-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 760px) {
+    .cellular-peers-section .cellular-peers { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 560px) {
+    .cellular-status-panel .cellular-status-grid { grid-template-columns: minmax(0, 1fr); }
+    .cellular-layout .cellular-form-footer { flex-wrap: wrap; }
+    .cellular-layout .cellular-form-actions { margin-left: auto; }
+}
+
+
+.cellular-status-panel .cellular-detail-list dd.is-address,
+.cellular-status-panel .cellular-detail-list dd.is-apn {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }

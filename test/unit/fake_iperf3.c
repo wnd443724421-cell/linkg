@@ -24,12 +24,18 @@ int main(int argc, char **argv)
     int         port = 0;
     int         udp = 0;
     const char *window = NULL;
+    const char *device = NULL;
+    const char *expected_device = getenv("LINKG_TEST_EXPECT_DEVICE");
     const char *bandwidth = NULL;
     const char *expected_burst = getenv("LINKG_TEST_EXPECT_BURST");
 
     setvbuf(stdout, NULL, _IOLBF, 0);
     for (int index = 1; index + 1 < argc; index++)
     {
+        if (strcmp(argv[index], "--bind-dev") == 0)
+        {
+            device = argv[index + 1];
+        }
         if (strcmp(argv[index], "-p") == 0)
         {
             port = atoi(argv[index + 1]);
@@ -51,6 +57,12 @@ int main(int argc, char **argv)
             fputs("unexpected parallel argument\n", stderr);
             return 2;
         }
+    }
+    if ((expected_device == NULL && device != NULL) ||
+        (expected_device != NULL && (device == NULL || strcmp(device, expected_device) != 0)))
+    {
+        fputs("incorrect measurement interface binding\n", stderr);
+        return 2;
     }
     if (udp && (window == NULL || strcmp(window, "2M") != 0))
     {

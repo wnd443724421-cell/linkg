@@ -32,6 +32,15 @@ static char g_test_wmem_path[256];
 #undef kill
 
 static linkg_cellular_status_snapshot_t g_cellular;
+static const char *g_virtual_network = "172.28.0.0";
+
+int linkg_network_get_running_config(linkg_network_config_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->node_id = 2;
+    inet_pton(AF_INET, g_virtual_network, &out->virtual_network);
+    return 0;
+}
 static atomic_bool                     g_cancel_after_reap;
 static atomic_int                      g_reaped_pid;
 static atomic_int                      g_signals_after_reap;
@@ -215,6 +224,8 @@ static void test_binding_and_validation(void)
     assert(_linkg_web_speedtest_bind_address(&params, address, sizeof(address), &family) == 0);
     assert(address[0] == '\0' && strcmp(family, "-4") == 0);
     strcpy(params.server, "203.0.113.1");
+    assert(!_linkg_web_speedtest_params_valid(&params));
+    params.target = LINKG_WEB_SPEEDTEST_TARGET_CELLULAR;
     assert(_linkg_web_speedtest_bind_address(&params, address, sizeof(address), &family) == -ENETDOWN);
     g_cellular.data.pdp_active = true;
     g_cellular.data.ipv4_valid = true;
@@ -230,6 +241,27 @@ static void test_binding_and_validation(void)
     strcpy(params.server, "example.test");
     assert(_linkg_web_speedtest_bind_address(&params, address, sizeof(address), &family) == 0);
     assert(strcmp(family, "-4") == 0);
+    params.mode = LINKG_WEB_SPEEDTEST_MODE_SERVER;
+    assert(!_linkg_web_speedtest_params_valid(&params));
+    params.mode = LINKG_WEB_SPEEDTEST_MODE_CLIENT;
+    for (size_t index = 0; index < 3; index++)
+    {
+        const char *servers[] = {"116.169.118.91", "114.230.93.99", "123.53.44.221"};
+        strcpy(params.server, servers[index]);
+        params.port = 5201;
+        params.auto_port = true;
+        assert(_linkg_web_speedtest_params_valid(&params));
+    }
+    params.auto_port = false;
+    params.target = LINKG_WEB_SPEEDTEST_TARGET_LINKG;
+    g_virtual_network = "10.42.0.0";
+    strcpy(params.server, "10.42.3.1");
+    assert(_linkg_web_speedtest_params_valid(&params));
+    assert(_linkg_web_speedtest_bind_address(&params, address, sizeof(address), &family) == 0);
+    strcpy(params.server, "172.28.3.1");
+    assert(!_linkg_web_speedtest_params_valid(&params));
+    g_virtual_network = "172.28.0.0";
+    strcpy(params.server, "172.28.1.1");
     params.bandwidth_mbps = NAN;
     assert(!_linkg_web_speedtest_params_valid(&params));
     params.bandwidth_mbps = 2;
@@ -351,9 +383,11 @@ static void test_public_port_retry(void)
     g_cellular.data.pdp_active = true;
     g_cellular.data.ipv4_valid = true;
     inet_pton(AF_INET, "192.0.2.1", &g_cellular.data.ipv4);
+    params.target = LINKG_WEB_SPEEDTEST_TARGET_CELLULAR;
     strcpy(params.server, LINKG_WEB_SPEEDTEST_PUBLIC_SERVER);
     params.port      = 5201;
     params.auto_port = true;
+    setenv("LINKG_TEST_EXPECT_DEVICE", LINKG_RESOURCE_INTERFACE_CELLULAR, 1);
     setenv("LINKG_TEST_IPERF_MODE", "busy", 1);
     assert(_linkg_web_speedtest_init() == 0 && _linkg_web_speedtest_start() == 0);
     assert(_linkg_web_speedtest_submit(&params, &job) == 0);
@@ -366,6 +400,7 @@ static void test_public_port_retry(void)
     assert(status.state == LINKG_WEB_SPEEDTEST_FAILED);
     assert(strstr(status.message, "=2") != NULL);
     _linkg_web_speedtest_deinit();
+    unsetenv("LINKG_TEST_EXPECT_DEVICE");
 }
 
 /**

@@ -215,6 +215,7 @@
         setText("wifiStatusEmptyText", description);
         setHidden("wifiStatusEmpty", false);
         setHidden("wifiStatusBody", true);
+        setHidden("wifiPeersSection", true);
         setText("wifiLocalAge", "约每 2 秒更新");
     }
 
@@ -391,7 +392,6 @@
 
         if (container != null)
         {
-            container.classList.toggle("is-single", peers.length === 1);
             container.replaceChildren(fragment);
         }
     }
@@ -410,7 +410,7 @@
 
         if (data.path_enabled === false)
         {
-            showStatusEmpty("Wi-Fi 链路未启用", "可在下方配置区启用链路；当前没有无线运行状态");
+            showStatusEmpty("Wi-Fi 链路未启用", "可在配置区启用链路；当前没有无线运行状态");
             return;
         }
 
@@ -429,6 +429,7 @@
 
         setHidden("wifiStatusEmpty", true);
         setHidden("wifiStatusBody", false);
+        setHidden("wifiPeersSection", false);
 
         connectedCount = data.role === "ap" ?
             (data.ap != null && Number.isInteger(data.ap.connected_count) ?
@@ -713,8 +714,6 @@
                 input.value = original.password;
             }
 
-            setText("wifi" + role + "PasswordHint",
-                    open ? "开放网络无密码" : "当前密码已填入；点击眼睛查看或直接修改");
         });
     }
 

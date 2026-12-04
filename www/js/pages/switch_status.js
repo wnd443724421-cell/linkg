@@ -29,6 +29,11 @@
         const summary = document.getElementById("switchStatusSummary");
         const staSection = document.getElementById("switchStatusStaSection");
         const apSection = document.getElementById("switchStatusApSection");
+        const policyPanel = document.getElementById("switchPolicyPanel");
+        policyPanel.hidden = role !== "sta";
+        if (role === "sta") { LinkGSwitchPolicyPanel.mount(); }
+        else { LinkGSwitchPolicyPanel.unmount(); }
+
 
         if (summary != null)
         {
@@ -535,6 +540,7 @@
             refreshTimer = null;
         }
 
+        LinkGSwitchPolicyPanel.refresh();
         refresh(sessionSerial);
     }
 
@@ -571,6 +577,7 @@
     function unmount()
     {
         const button = document.getElementById("switchStatusRefreshButton");
+        LinkGSwitchPolicyPanel.unmount();
 
         mounted = false;
         sessionSerial++;

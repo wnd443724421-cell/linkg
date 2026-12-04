@@ -97,6 +97,7 @@
         setText("cellularStatusEmptyText", description);
         setHidden("cellularStatusEmpty", false);
         setHidden("cellularStatusBody", true);
+        setHidden("cellularPeersSection", true);
     }
 
     /****************************** 状态格式化 ******************************/
@@ -393,7 +394,6 @@
 
         if (container != null)
         {
-            container.classList.toggle("is-single", peers.length === 1);
             container.replaceChildren(fragment);
         }
     }
@@ -490,7 +490,7 @@
 
         if (!data.enabled)
         {
-            showStatusEmpty("5G 模块未启用", "可在下方配置区启用模块和 LinkG 5G Path");
+            showStatusEmpty("5G 模块未启用", "可在配置区启用模块和 LinkG 5G Path");
             return;
         }
 
@@ -521,6 +521,7 @@
 
         setHidden("cellularStatusEmpty", true);
         setHidden("cellularStatusBody", false);
+        setHidden("cellularPeersSection", false);
 
         setStateText("cellularSimState", formatSimState(local.sim_state),
                      simStateTone(local.sim_state));

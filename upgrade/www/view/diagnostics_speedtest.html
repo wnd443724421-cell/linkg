@@ -1,57 +1,61 @@
 <div id="speedtestPage" class="page speedtest-page">
     <div class="page-header speedtest-header">
         <div>
-            <h1 class="page-title">链路性能测试</h1>
-            <p class="page-description">测量 LinkG 组网、远端节点或公网路径的实际吞吐量，支持客户端发起和组网服务端监听。</p>
+            <h1 class="page-title">网络测速</h1>
+            <p class="page-description">分别测试蜂窝网络速度与 LinkG 节点间的当前链路速度。</p>
         </div>
-        <div class="page-header-actions"><span class="speedtest-tag">链路诊断</span><button id="speedtestRefresh" class="page-refresh-button" type="button"><span class="page-refresh-icon" aria-hidden="true">↻</span>刷新</button></div>
+        <div class="page-header-actions"><button id="speedtestRefresh" class="page-refresh-button" type="button"><span class="page-refresh-icon" aria-hidden="true">↻</span>刷新</button></div>
     </div>
 
-    <section class="page-card speedtest-notice">
-        <div class="speedtest-notice-symbol">!</div>
-        <div>
-            <strong>测试注意事项</strong>
-            <p>性能测试可能影响视频与遥测业务，并消耗蜂窝流量。以 172.28.x.x 为目标时走 LinkG 组网路径，实际承载链路由当前策略决定；公网结果同时包含运营商和目标服务器的路径瓶颈。</p>
-        </div>
-    </section>
+    <div class="speedtest-type-tabs" role="group" aria-label="测速类型">
+        <button id="speedtestTargetCellular" class="speedtest-type-tab is-selected" type="button" aria-pressed="true">
+            <strong>蜂窝测速</strong><span>测试蜂窝网络的上行与下行速度</span>
+        </button>
+        <button id="speedtestTargetLinkg" class="speedtest-type-tab" type="button" aria-pressed="false">
+            <strong>LinkG 链路测速</strong><span>测试当前策略下的节点间吞吐量</span>
+        </button>
+    </div>
+    <p class="speedtest-context"><span id="speedtestScopeHint">本机蜂窝网络 → 公共或自定义服务器</span><span>测速可能影响当前业务并消耗流量。</span></p>
 
     <div class="speedtest-grid">
         <section class="page-card speedtest-control-card">
             <div class="page-card-header">
-                <h2 class="page-card-title">测试配置</h2>
-                <span class="speedtest-card-hint">单任务 · 参数配置</span>
+                <h2 id="speedtestConfigTitle" class="page-card-title">蜂窝测速配置</h2>
+
             </div>
             <div class="page-card-body speedtest-fields">
-                <div class="speedtest-mode-tabs" role="group" aria-label="测试角色">
-                    <button id="speedtestModeClient" class="speedtest-mode-tab is-selected" type="button" aria-pressed="true">客户端测速</button>
-                    <button id="speedtestModeServer" class="speedtest-mode-tab" type="button" aria-pressed="false">组网服务端</button>
+                <div id="speedtestRoleTabs" class="speedtest-mode-tabs" role="group" aria-label="LinkG 测试角色" hidden>
+                    <button id="speedtestModeClient" class="speedtest-mode-tab is-selected" type="button" aria-pressed="true">客户端</button>
+                    <button id="speedtestModeServer" class="speedtest-mode-tab" type="button" aria-pressed="false">服务端</button>
                 </div>
 
                 <div id="speedtestClientSettings">
-                    <div class="speedtest-field">
+                    <div id="speedtestPublicField" class="speedtest-field">
                         <label for="speedtestServerMode">目标服务器</label>
                         <select id="speedtestServerMode">
-                            <option value="public">公共节点 · 成都电信（参考）</option>
-                            <option value="custom">自定义服务器 / 远端 LinkG</option>
+                            <option value="public">成都 · 公共服务器</option>
+                            <option value="nanjing">南京 · 公共服务器</option>
+                            <option value="zhengzhou">郑州 · 公共服务器</option>
+                            <option value="custom">自定义服务器</option>
                         </select>
                     </div>
                     <div class="speedtest-fields-row">
                         <div class="speedtest-field speedtest-grow">
-                            <label for="speedtestServer">IP 地址或域名</label>
-                            <input id="speedtestServer" type="text" maxlength="127" autocomplete="off" value="116.169.118.91" disabled>
+                            <label id="speedtestServerLabel" for="speedtestServer">服务器地址</label>
+                            <input id="speedtestServer" type="text" maxlength="127" autocomplete="off" value="116.169.118.91" placeholder="请输入服务器地址" disabled>
                         </div>
                         <div class="speedtest-field speedtest-port">
                             <label for="speedtestPort">端口</label>
                             <input id="speedtestPort" type="number" min="1" max="65535" step="1" value="5201" disabled>
                         </div>
                     </div>
-                    <p id="speedtestPortHint" class="speedtest-field-note">默认公共节点端口繁忙时自动尝试 5202–5220，正在使用的端口会同步显示。</p>
+                    <p id="speedtestPortHint" class="speedtest-field-note">公共节点繁忙时可切换服务器重试。</p>
                     <div class="speedtest-fields-row">
                         <div class="speedtest-field speedtest-grow">
                             <label for="speedtestProtocol">测试协议</label>
                             <select id="speedtestProtocol">
-                                <option value="tcp">TCP · 自动拥塞控制</option>
-                                <option value="udp">UDP · 指定发送速率</option>
+                                <option value="tcp">TCP</option>
+                                <option value="udp">UDP</option>
                             </select>
                         </div>
                         <div class="speedtest-field speedtest-grow">
@@ -87,8 +91,8 @@
 
                 <div id="speedtestServerSettings" hidden>
                     <div class="speedtest-server-info">
-                        <strong>仅监听本机 LinkG 虚拟组网地址</strong>
-                        <p>后端自动选择本机可用的 172.28.x.x 地址，不需要填写 IP。启动后，另一台 LinkG 通过该地址和端口运行 iperf3 客户端。</p>
+                        <strong>在本机启动测速服务</strong>
+                        <p>使用本机组网地址监听。对端选择「客户端」，填写下方监听地址后开始测速。</p>
                     </div>
                     <div class="speedtest-field">
                         <label for="speedtestListenPort">监听端口</label>
@@ -113,7 +117,7 @@
 
         <section class="page-card speedtest-result-card">
             <div class="page-card-header">
-                <h2 class="page-card-title">实时测试结果</h2>
+                <h2 id="speedtestResultTitle" class="page-card-title">蜂窝测速结果</h2>
                 <span id="speedtestState" class="speedtest-state">尚未执行</span>
             </div>
             <div class="page-card-body">

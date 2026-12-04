@@ -14,10 +14,11 @@
         </div>
     </div>
 
-    <section class="page-card cellular-section">
+    <div class="cellular-layout">
+    <section class="page-card cellular-section cellular-config-panel">
         <div class="page-card-header">
             <h2 class="page-card-title">5G 配置</h2>
-            <span class="cellular-config-note">APN 通过 AT+APN 配置；网络参数变更后需要重新连接</span>
+            <span class="cellular-config-note">网络参数变更后需重新连接</span>
         </div>
         <form id="cellularConfigForm" class="cellular-config-form" novalidate>
             <div class="cellular-toggle-grid">
@@ -88,7 +89,7 @@
         </form>
     </section>
 
-    <section class="page-card cellular-section">
+    <section class="page-card cellular-section cellular-status-panel">
         <div class="page-card-header">
             <h2 class="page-card-title">运行状态</h2>
             <span class="cellular-card-note">约每 2 秒更新</span>
@@ -122,43 +123,48 @@
                     <h3>移动网络</h3>
                     <dl class="cellular-detail-list">
                         <div><dt>运营商</dt><dd id="cellularOperator">--</dd></div>
-                        <div><dt>PLMN</dt><dd id="cellularPlmn">--</dd></div>
+                        <div><dt>运营商代码</dt><dd id="cellularPlmn">--</dd></div>
                         <div><dt>网络模式</dt><dd id="cellularNetworkMode">--</dd></div>
                         <div><dt>频段</dt><dd id="cellularBand">--</dd></div>
                         <div><dt>当前小区</dt><dd id="cellularCellId">--</dd></div>
-                        <div><dt>当前 PDP / APN（只读）</dt><dd id="cellularPdpApn" class="is-apn">--</dd></div>
+                        <div><dt>APN</dt><dd id="cellularPdpApn" class="is-apn">--</dd></div>
                     </dl>
                 </div>
                 <div class="cellular-status-block">
                     <h3>信号与地址</h3>
                     <dl class="cellular-detail-list">
                         <div>
-                            <dt>RSRP（信号强度）</dt>
+                            <dt>信号强度</dt>
                             <dd id="cellularRsrp">--</dd>
                         </div>
                         <div>
-                            <dt>RSRQ（信号质量）</dt>
+                            <dt>信号质量</dt>
                             <dd id="cellularRsrq">--</dd>
                         </div>
                         <div>
-                            <dt>SINR（信噪比）</dt>
+                            <dt>信噪比</dt>
                             <dd id="cellularSinr">--</dd>
                         </div>
                         <div><dt>IPv4</dt><dd id="cellularIpv4" class="is-address">--</dd></div>
                         <div><dt>IPv6</dt><dd id="cellularIpv6" class="is-address">--</dd></div>
-                        <div><dt>公网连通状态</dt><dd id="cellularInternetProbe">--</dd></div>
+                        <div><dt>公网连通</dt><dd id="cellularInternetProbe">--</dd></div>
                     </dl>
                 </div>
             </div>
 
+
+        </div>
+    </section>
+    </div>
+
+    <section id="cellularPeersSection" class="cellular-section cellular-peers-section" hidden>
             <div class="cellular-peers-head">
                 <div>
-                    <h3>链路探测</h3>
+                    <h2 class="page-card-title">链路探测</h2>
                     <p>分别显示实时、视频与数据业务的当前往返时延</p>
                 </div>
                 <span id="cellularPeersMeta">--</span>
             </div>
             <div id="cellularPeers" class="cellular-peers"></div>
-        </div>
     </section>
 </div>

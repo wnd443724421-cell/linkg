@@ -1,8 +1,6 @@
-.menu-list a[data-route="switch/policy"][hidden] { display: none; }
-
-.switch-policy-page { max-width: 800px; }
-.switch-policy-page .page-card { overflow: visible; }
-.switch-policy-page .page-card-header { position: relative; }
+.switch-policy-panel { overflow: visible; }
+.switch-policy-panel[hidden] { display: none; }
+.switch-policy-panel > .page-card-header { position: relative; }
 .switch-policy-title { display: flex; align-items: center; gap: 8px; }
 .switch-policy-help { flex: none; }
 .switch-policy-help-trigger {
@@ -121,4 +119,17 @@
     .switch-policy-range { display: block; margin: 4px 0 0; }
     .switch-policy-number input { width: 75px; color: var(--linkg-color-value); font-weight: var(--linkg-weight-normal); }
     .switch-policy-footer { align-items: flex-start; }
+}
+
+.switch-policy-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.switch-policy-fields .switch-policy-row { min-height: 42px; padding: 0; border-bottom: 0; }
+.switch-policy-panel .switch-policy-row > div > label {
+    font-size: 13px;
+    color: var(--linkg-color-label);
+    font-weight: var(--linkg-weight-label);
+}
+.switch-policy-panel .switch-policy-footer { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linkg-color-border-light); }
+@media (max-width: 740px) {
+    .switch-policy-fields { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .switch-policy-fields .switch-policy-row { padding: 10px 0; border-bottom: 1px solid var(--linkg-color-border-light); }
 }

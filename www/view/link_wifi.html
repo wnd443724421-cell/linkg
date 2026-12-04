@@ -14,7 +14,8 @@
         </div>
     </div>
 
-    <section class="page-card wifi-section">
+    <div class="wifi-layout">
+    <section class="page-card wifi-section wifi-config-panel">
         <div class="page-card-header">
             <h2 class="page-card-title">Wi-Fi 配置</h2>
             <span id="wifiConfigRole" class="wifi-role-tag">--</span>
@@ -59,7 +60,6 @@
                                     </svg>
                                 </button>
                             </div>
-                            <small id="wifiApPasswordHint">当前密码已填入；点击眼睛查看或直接修改</small>
                         </div>
                         <label class="wifi-field">
                             <span>信道</span>
@@ -95,7 +95,6 @@
                                     </svg>
                                 </button>
                             </div>
-                            <small id="wifiStaPasswordHint">当前密码已填入；点击眼睛查看或直接修改</small>
                         </div>
                     </div>
                 </div>
@@ -159,7 +158,7 @@
         </form>
     </section>
 
-    <section class="page-card wifi-section">
+    <section class="page-card wifi-section wifi-status-panel">
         <div class="page-card-header">
             <h2 class="page-card-title">运行状态</h2>
             <span id="wifiLocalAge" class="wifi-card-note">约每 2 秒更新</span>
@@ -209,14 +208,19 @@
                     </dl>
                 </div>
             </div>
+
+        </div>
+    </section>
+    </div>
+
+    <section id="wifiPeersSection" class="wifi-section wifi-peers-section" hidden>
             <div class="wifi-peers-head">
                 <div>
-                    <h3 id="wifiPeersTitle">对端状态</h3>
+                    <h2 id="wifiPeersTitle" class="page-card-title">对端状态</h2>
                     <p>RSSI、PHY 速率与驱动累计统计均按本机视角显示</p>
                 </div>
                 <span id="wifiPeersMeta">--</span>
             </div>
             <div id="wifiPeers" class="wifi-peers"></div>
-        </div>
     </section>
 </div>

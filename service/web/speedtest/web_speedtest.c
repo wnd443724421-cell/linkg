@@ -33,6 +33,8 @@
 
 #include "linkg_cellular.h"
 #include "linkg_log.h"
+#include "linkg_network.h"
+#include "linkg_system_resources.h"
 #include "linkg_thread.h"
 #include "linkg_time.h"
 
@@ -216,11 +218,30 @@ static bool _linkg_web_speedtest_server_valid(const char *server)
 }
 
 /**
+ * @brief 判断目标是否属于当前运行的LinkG组网网段。
+ */
+static bool _linkg_web_speedtest_overlay_target(const char *server)
+{
+    linkg_network_config_t network;
+    struct in_addr         address;
+
+    if (inet_pton(AF_INET, server, &address) != 1 ||
+        linkg_network_get_running_config(&network) != 0)
+    {
+        return false;
+    }
+    return (ntohl(address.s_addr) & 0xFFFF0000U) ==
+           (ntohl(network.virtual_network.s_addr) & 0xFFFF0000U);
+}
+
+/**
  * @brief 校验服务端和客户端两种任务参数。
  */
 static bool _linkg_web_speedtest_params_valid(const linkg_web_speedtest_params_t *params)
 {
     if (params == NULL || params->port == 0U ||
+        (params->target != LINKG_WEB_SPEEDTEST_TARGET_LINKG &&
+         params->target != LINKG_WEB_SPEEDTEST_TARGET_CELLULAR) ||
         (params->mode != LINKG_WEB_SPEEDTEST_MODE_CLIENT &&
          params->mode != LINKG_WEB_SPEEDTEST_MODE_SERVER))
     {
@@ -229,7 +250,7 @@ static bool _linkg_web_speedtest_params_valid(const linkg_web_speedtest_params_t
 
     if (params->mode == LINKG_WEB_SPEEDTEST_MODE_SERVER)
     {
-        return !params->auto_port;
+        return params->target == LINKG_WEB_SPEEDTEST_TARGET_LINKG && !params->auto_port;
     }
 
     if (!_linkg_web_speedtest_server_valid(params->server) ||
@@ -240,9 +261,19 @@ static bool _linkg_web_speedtest_params_valid(const linkg_web_speedtest_params_t
         return false;
     }
 
-    // 只允许已知公共IP由5201逐步尝试至5220，自定义服务器端口保持固定。
+    // 两种用途显式选择路径，组网测速只接受当前运行网段内的IPv4目标。
+    if ((params->target == LINKG_WEB_SPEEDTEST_TARGET_LINKG) !=
+        _linkg_web_speedtest_overlay_target(params->server))
+    {
+        return false;
+    }
+
+    // 已验证公共节点由5201逐步尝试至5220，自定义服务器端口保持固定。
     if (params->auto_port &&
-        (strcmp(params->server, LINKG_WEB_SPEEDTEST_PUBLIC_SERVER) != 0 ||
+        (params->target != LINKG_WEB_SPEEDTEST_TARGET_CELLULAR ||
+         (strcmp(params->server, LINKG_WEB_SPEEDTEST_PUBLIC_SERVER) != 0 &&
+          strcmp(params->server, "114.230.93.99") != 0 &&
+          strcmp(params->server, "123.53.44.221") != 0) ||
          params->port != LINKG_WEB_SPEEDTEST_PUBLIC_PORT_FIRST))
     {
         return false;
@@ -580,35 +611,27 @@ static void _linkg_web_speedtest_consume_bytes(const char *bytes, size_t count, 
 /****************************** 子进程执行 ******************************/
 
 /**
- * @brief 判断目标是否为LinkG虚拟聚合网段172.28.0.0/16。
- */
-static bool _linkg_web_speedtest_overlay_target(const char *server)
-{
-    struct in_addr address;
-    uint32_t       ip;
-
-    if (inet_pton(AF_INET, server, &address) != 1)
-    {
-        return false;
-    }
-    ip = ntohl(address.s_addr);
-    return (ip & 0xFFFF0000U) == 0xAC1C0000U;
-}
-
-/**
- * @brief 获取本机172.28网段的地址，用于iperf3服务端监听。
+ * @brief 获取当前运行配置对应的本机组网地址，用于服务端监听。
  *
- * 优先匹配主机地址为1的虚拟子网网关，避免要求用户填写本机地址。
+ * 精确匹配本机节点的虚拟子网网关，避免误选其他组网地址。
  */
 static int _linkg_web_speedtest_local_overlay(char *address, size_t size)
 {
-    struct ifaddrs *list;
-    struct ifaddrs *current;
-    struct in_addr  selected;
-    uint32_t        value;
-    bool            found;
-    int             ret;
+    linkg_network_config_t network;
+    uint32_t               expected;
+    struct ifaddrs        *list;
+    struct ifaddrs        *current;
+    struct in_addr         selected;
+    uint32_t               value;
+    bool                   found;
+    int                    ret;
 
+    if (linkg_network_get_running_config(&network) != 0)
+    {
+        return -ENETDOWN;
+    }
+    expected = (ntohl(network.virtual_network.s_addr) & 0xFFFF0000U) |
+               ((uint32_t)network.node_id << 8U) | 1U;
     if (getifaddrs(&list) != 0)
     {
         return -errno;
@@ -628,16 +651,13 @@ static int _linkg_web_speedtest_local_overlay(char *address, size_t size)
         }
         sockaddr_ipv4 = (const struct sockaddr_in *)current->ifa_addr;
         value         = ntohl(sockaddr_ipv4->sin_addr.s_addr);
-        if ((value & 0xFFFF0000U) != 0xAC1C0000U)
+        if (value != expected)
         {
             continue;
         }
         selected = sockaddr_ipv4->sin_addr;
         found    = true;
-        if ((value & 0xFFU) == 1U)
-        {
-            break;
-        }
+        break;
     }
 
     if (found && inet_ntop(AF_INET, &selected, address, (socklen_t)size) != NULL)
@@ -662,10 +682,10 @@ static int _linkg_web_speedtest_bind_address(const linkg_web_speedtest_params_t 
     address[0] = '\0';
     *family    = "-4";
 
-    // 172.28目标应走LinkG虚拟路由，禁止强制绑定RG255A物理蜂窝IP。
-    if (_linkg_web_speedtest_overlay_target(params->server))
+    // 组网任务交给当前LinkG路由；蜂窝任务始终绑定蜂窝源地址。
+    if (params->target == LINKG_WEB_SPEEDTEST_TARGET_LINKG)
     {
-        return 0;
+        return _linkg_web_speedtest_overlay_target(params->server) ? 0 : -EINVAL;
     }
 
     ret = linkg_cellular_get_status(&snapshot);
@@ -725,7 +745,7 @@ static int _linkg_web_speedtest_run(const linkg_web_speedtest_params_t *params, 
     char          packet_length[8];
     char          line[LINKG_WEB_SPEEDTEST_LINE_SIZE];
     char          chunk[512];
-    char         *argv[24];
+    char         *argv[28];
     const char   *family;
     struct pollfd descriptor;
     uint64_t      start_ms;
@@ -760,7 +780,7 @@ static int _linkg_web_speedtest_run(const linkg_web_speedtest_params_t *params, 
         family = "-4";
         if (ret != 0)
         {
-            _linkg_web_speedtest_set_message("本机没有可用的172.28.x.x地址，无法启动组网服务器");
+            _linkg_web_speedtest_set_message("本机组网地址尚未就绪，无法启动监听");
             return ret;
         }
     }
@@ -769,7 +789,7 @@ static int _linkg_web_speedtest_run(const linkg_web_speedtest_params_t *params, 
         ret = _linkg_web_speedtest_bind_address(params, bind_address, sizeof(bind_address), &family);
         if (ret != 0)
         {
-            _linkg_web_speedtest_set_message("蜂窝网络不可用或缺少匹配地址；172.28组网目标无需蜂窝绑定");
+            _linkg_web_speedtest_set_message("测速网络未就绪或缺少匹配地址，请检查所选网络");
             return ret;
         }
     }
@@ -820,6 +840,12 @@ static int _linkg_web_speedtest_run(const linkg_web_speedtest_params_t *params, 
     {
         argv[arg_count++] = "-B";
         argv[arg_count++] = bind_address;
+    }
+    if (!server_mode && params->target == LINKG_WEB_SPEEDTEST_TARGET_CELLULAR)
+    {
+        // 同时绑定源地址与蜂窝设备，禁止借用其他公网出口。
+        argv[arg_count++] = "--bind-dev";
+        argv[arg_count++] = LINKG_RESOURCE_INTERFACE_CELLULAR;
     }
     if (!server_mode && params->direction == LINKG_WEB_SPEEDTEST_DOWNLOAD)
     {

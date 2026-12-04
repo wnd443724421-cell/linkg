@@ -105,16 +105,17 @@ static const char *_linkg_web_speedtest_state_name(linkg_web_speedtest_state_t s
 /****************************** 请求处理 ******************************/
 
 /**
- * @brief 启动客户端测速或在本机172.28地址上启动iperf3服务端。
+ * @brief 按指定网络启动客户端测速或在本机组网地址启动服务端。
  */
 int _linkg_web_handler_speedtest_start(const cJSON *param, char **response)
 {
     static const char *const client_keys[] =
     {
-        "mode", "server", "port", "auto_port", "protocol", "direction", "duration_sec", "bandwidth_mbps", "packet_length"
+        "target", "mode", "server", "port", "auto_port", "protocol", "direction", "duration_sec", "bandwidth_mbps", "packet_length"
     };
-    static const char *const server_keys[] = {"mode", "port"};
+    static const char *const server_keys[] = {"target", "mode", "port"};
     linkg_web_speedtest_params_t params;
+    const cJSON                 *target;
     const cJSON                 *mode;
     const cJSON                 *server;
     const cJSON                 *protocol;
@@ -136,9 +137,26 @@ int _linkg_web_handler_speedtest_start(const cJSON *param, char **response)
     }
 
     memset(&params, 0, sizeof(params));
+    target = cJSON_GetObjectItemCaseSensitive(param, "target");
+    if (!cJSON_IsString(target) || target->valuestring == NULL)
+    {
+        return _linkg_web_response_error(LINKG_WEB_CMD_SPEEDTEST_START, "请选择测速类型", response);
+    }
+    if (strcmp(target->valuestring, "cellular") == 0)
+    {
+        params.target = LINKG_WEB_SPEEDTEST_TARGET_CELLULAR;
+    }
+    else if (strcmp(target->valuestring, "linkg") == 0)
+    {
+        params.target = LINKG_WEB_SPEEDTEST_TARGET_LINKG;
+    }
+    else
+    {
+        return _linkg_web_response_error(LINKG_WEB_CMD_SPEEDTEST_START, "不支持的测速类型", response);
+    }
     mode = cJSON_GetObjectItemCaseSensitive(param, "mode");
-    if (mode == NULL || (cJSON_IsString(mode) && mode->valuestring != NULL &&
-                         strcmp(mode->valuestring, "client") == 0))
+    if (cJSON_IsString(mode) && mode->valuestring != NULL &&
+        strcmp(mode->valuestring, "client") == 0)
     {
         params.mode = LINKG_WEB_SPEEDTEST_MODE_CLIENT;
     }
@@ -154,10 +172,11 @@ int _linkg_web_handler_speedtest_start(const cJSON *param, char **response)
 
     if (params.mode == LINKG_WEB_SPEEDTEST_MODE_SERVER)
     {
-        if (!_linkg_web_speedtest_has_keys(param, server_keys, sizeof(server_keys) / sizeof(server_keys[0])))
+        if (params.target != LINKG_WEB_SPEEDTEST_TARGET_LINKG ||
+            !_linkg_web_speedtest_has_keys(param, server_keys, sizeof(server_keys) / sizeof(server_keys[0])))
         {
             return _linkg_web_response_error(LINKG_WEB_CMD_SPEEDTEST_START,
-                                             "服务器模式只接受mode和port", response);
+                                             "只有LinkG测速支持服务端，参数为target、mode和port", response);
         }
         item = cJSON_GetObjectItemCaseSensitive(param, "port");
         if (!_linkg_web_speedtest_get_uint32(item, &number) || number == 0U || number > 65535U)
@@ -267,7 +286,7 @@ int _linkg_web_handler_speedtest_start(const cJSON *param, char **response)
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_SPEEDTEST_START,
                                          ret == -EBUSY ? "已有测速任务或服务器正在运行" :
-                                         ret == -EINVAL ? "测速参数不合法" : "启动网络测速任务失败", response);
+                                         ret == -EINVAL ? "测速参数无效：LinkG目标须使用当前组网网段，蜂窝目标须在组网外" : "启动网络测速任务失败", response);
     }
     data = cJSON_CreateObject();
     if (data == NULL)
@@ -333,6 +352,7 @@ int _linkg_web_handler_speedtest_get(const cJSON *param, char **response)
     }
     if (cJSON_AddNumberToObject(data, "job_id", status.job_id) == NULL ||
         cJSON_AddStringToObject(data, "state", _linkg_web_speedtest_state_name(status.state)) == NULL ||
+        cJSON_AddStringToObject(data, "target", status.params.target == LINKG_WEB_SPEEDTEST_TARGET_CELLULAR ? "cellular" : "linkg") == NULL ||
         cJSON_AddStringToObject(data, "mode", status.params.mode == LINKG_WEB_SPEEDTEST_MODE_SERVER ? "server" : "client") == NULL ||
         cJSON_AddStringToObject(data, "server", status.params.server) == NULL ||
         cJSON_AddStringToObject(data, "bind_address", status.bind_address) == NULL ||

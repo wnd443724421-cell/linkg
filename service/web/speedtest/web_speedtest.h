@@ -17,6 +17,12 @@
 
 typedef enum
 {
+    LINKG_WEB_SPEEDTEST_TARGET_LINKG = 0, // 当前组网策略决定承载链路
+    LINKG_WEB_SPEEDTEST_TARGET_CELLULAR   // 固定使用蜂窝公网出口
+} linkg_web_speedtest_target_t;
+
+typedef enum
+{
     LINKG_WEB_SPEEDTEST_MODE_CLIENT = 0, // 连接远端iperf3服务端
     LINKG_WEB_SPEEDTEST_MODE_SERVER      // 在本机组网IPv4地址上监听
 } linkg_web_speedtest_mode_t;
@@ -53,6 +59,7 @@ typedef struct
     uint32_t                        duration_sec;   // 客户端测试持续秒数
     uint32_t                        packet_length;  // 客户端UDP应用层数据报长度
     double                          bandwidth_mbps; // 客户端UDP目标发送速率
+    linkg_web_speedtest_target_t    target;         // 蜂窝公网或LinkG组网测速
     linkg_web_speedtest_mode_t      mode;           // 客户端或服务端模式
     linkg_web_speedtest_protocol_t  protocol;       // 客户端TCP或UDP
     linkg_web_speedtest_direction_t direction;      // 客户端上传或下载

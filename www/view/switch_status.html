@@ -1,7 +1,7 @@
 <div class="page switch-status-page">
     <div class="page-header switch-status-page-header">
         <div>
-            <h1 class="page-title">切换状态</h1>
+            <h1 class="page-title">链路切换</h1>
             <div id="switchStatusSummary" class="switch-status-summary" hidden>
                 <span id="switchStatusRole" class="switch-status-role"></span>
                 <span id="switchStatusOverall"></span>
@@ -18,6 +18,58 @@
             <button id="switchStatusRefreshButton" class="page-refresh-button" type="button"><span class="page-refresh-icon" aria-hidden="true">↻</span>刷新</button>
         </div>
     </div>
+
+    <section id="switchPolicyPanel" class="page-card switch-policy-panel" hidden>
+        <div class="page-card-header">
+            <div class="switch-policy-title">
+                <h2 class="page-card-title">实时业务保护</h2>
+                <details id="switchPolicyHelp" class="switch-policy-help">
+                    <summary class="switch-policy-help-trigger" aria-label="查看实时业务保护说明"
+                        aria-controls="switchPolicyHelpContent">?</summary>
+                    <div id="switchPolicyHelpContent" class="switch-policy-help-popover" role="region" aria-label="实时业务保护说明">
+                        <p>开启后，LinkG 根据实时业务的往返延时自动调整链路策略，尽可能将实时业务延时控制在设定阈值以内。</p>
+                        <p>适用于遥控、遥测等对延时敏感的业务。</p>
+                    </div>
+                </details>
+            </div>
+
+        </div>
+
+        <form id="switchPolicyForm" class="page-card-body" novalidate>
+            <div class="switch-policy-fields">
+            <div class="switch-policy-row">
+                <div>
+                    <label for="switchPolicyEnabled">启用实时业务保护</label>
+                </div>
+                <label class="switch-policy-toggle">
+                    <input id="switchPolicyEnabled" type="checkbox" aria-label="启用实时业务保护" disabled>
+                    <span class="switch-policy-track" aria-hidden="true"></span>
+                </label>
+            </div>
+
+            <div class="switch-policy-row">
+                <div>
+                    <label for="switchPolicyThreshold">实时业务延时阈值</label>
+                    <span id="switchPolicyRange" class="switch-policy-range">10～200 ms</span>
+                </div>
+                <div class="switch-policy-number">
+                    <input id="switchPolicyThreshold" type="number" min="10" max="200" step="1"
+                        inputmode="numeric" aria-describedby="switchPolicyRange" disabled>
+                    <span>ms</span>
+                </div>
+            </div>
+
+            </div>
+
+            <div class="switch-policy-footer">
+                <span id="switchPolicyMessage" role="status" aria-live="polite">正在读取配置…</span>
+                <div class="switch-policy-actions">
+                    <button id="switchPolicyResetButton" class="switch-policy-button" type="button" disabled>还原</button>
+                    <button id="switchPolicyApplyButton" class="switch-policy-button is-primary" type="submit" disabled>应用配置</button>
+                </div>
+            </div>
+        </form>
+    </section>
 
     <div id="switchStatusStaSection" class="page-card switch-status-panel" hidden>
         <div class="switch-status-link-grid">

@@ -8,7 +8,6 @@
     let pageLoadController = null;
     let activePageModule = null;
     let initialized = false;
-    let runningRole = null;
     let headerConnected = false;
     let headerRestartState = {busy:false, phase:"idle", message:"", kind:""};
 
@@ -298,6 +297,11 @@
     {
         const hash = window.location.hash;
 
+        if (hash === "#/switch/policy")
+        {
+            return "switch/status";
+        }
+
         if (hash === "#/network/dhcp")
         {
             return "network/basic";
@@ -339,23 +343,9 @@
     {
         let route = getCurrentRoute();
 
-        // 直接访问策略页时先确认角色，避免AP短暂显示STA配置表单。
-        if (route === "switch/policy" && runningRole === null)
+        if (findRouteLink(route) == null)
         {
-            unmountActivePage();
-            if (pageLoadController != null)
-            {
-                pageLoadController.abort();
-            }
-            pageLoadSerial++;
-            setActiveMenu(route);
-            showPageLoading();
-            return;
-        }
-
-        if (findRouteLink(route) == null || (route === "switch/policy" && runningRole === "ap"))
-        {
-            route = route === "switch/policy" ? "switch/status" : LINKG_DEFAULT_ROUTE;
+            route = LINKG_DEFAULT_ROUTE;
 
             window.history.replaceState(
                 null,
@@ -528,25 +518,6 @@
             text += " · 直连 STA：" + data.peer_count;
         }
 
-        const firstRole = runningRole === null;
-        runningRole = data.role;
-        const policyLink = findRouteLink("switch/policy");
-        if (policyLink != null)
-        {
-            policyLink.hidden = runningRole !== "sta";
-        }
-        if (getCurrentRoute() === "switch/policy")
-        {
-            if (runningRole === "ap")
-            {
-                navigate("switch/status");
-            }
-            else if (firstRole)
-            {
-                handleRouteChange();
-            }
-        }
-
         statusText.title = "状态查询正常；三类业务计划请在概览或切换状态页查看。";
         statusText.textContent = text;
         headerConnected = true;
@@ -570,11 +541,6 @@
         headerConnected = false;
         updateHeaderRestartControls();
         setHeaderIndicator("is-offline");
-
-        if (runningRole === null && getCurrentRoute() === "switch/policy")
-        {
-            showPageError("无法确认设备角色，连接恢复后自动重试");
-        }
 
         if (error)
         {

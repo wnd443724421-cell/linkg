@@ -2,8 +2,12 @@
     "use strict";
 
     const REFRESH_INTERVAL_MS = 1000;
-    const DEFAULT_SERVER = "116.169.118.91";
-    const DEFAULT_PORT = 5201;
+    // 2026-12-04：研发主机完成TCP/UDP双向数据传输验证。
+    const PUBLIC_SERVERS = {
+        public: {host: "116.169.118.91", port: 5201},
+        nanjing: {host: "114.230.93.99", port: 5201},
+        zhengzhou: {host: "123.53.44.221", port: 5201}
+    };
     const SVG_NS = "http://www.w3.org/2000/svg";
     const STATE_TEXT = {
         idle: "尚未执行",
@@ -20,6 +24,12 @@
     let session = 0;
     let activeJobId = 0;
     let selectedMode = "client";
+    let selectedTarget = "cellular";
+    let drafts = {};
+    let results = {};
+    const FORM_FIELDS = ["speedtestServerMode", "speedtestServer", "speedtestPort", "speedtestProtocol",
+                         "speedtestDirection", "speedtestDuration", "speedtestBandwidth",
+                         "speedtestPacket", "speedtestListenPort"];
     let statusBusy = false;
     let statusRequest = 0;
     let actionBusy = false;
@@ -65,6 +75,58 @@
         }
     }
 
+    function emptyStatus()
+    {
+        return {job_id: 0, state: "idle", target: selectedTarget, mode: selectedMode, samples: []};
+    }
+
+    function saveDraft()
+    {
+        const draft = {mode: selectedMode};
+        FORM_FIELDS.forEach(id => { draft[id] = field(id).value; });
+        drafts[selectedTarget] = draft;
+    }
+
+    function showTarget(target)
+    {
+        selectedTarget = target;
+        const cellular = target === "cellular";
+        const draft = drafts[target];
+        field("speedtestRoleTabs").hidden = cellular;
+        field("speedtestPublicField").hidden = !cellular;
+        field("speedtestTargetCellular").classList.toggle("is-selected", cellular);
+        field("speedtestTargetLinkg").classList.toggle("is-selected", !cellular);
+        field("speedtestTargetCellular").setAttribute("aria-pressed", String(cellular));
+        field("speedtestTargetLinkg").setAttribute("aria-pressed", String(!cellular));
+        field("speedtestConfigTitle").textContent = cellular ? "蜂窝测速配置" : "LinkG 测速配置";
+        field("speedtestScopeHint").textContent = cellular ?
+            "本机蜂窝网络 → 公共或自定义服务器" : "本机 → 对端组网地址 · 承载链路由当前策略决定";
+        field("speedtestServerLabel").textContent = cellular ? "服务器地址" : "对端组网地址";
+        field("speedtestServer").placeholder = cellular ? "请输入服务器地址" : "请输入对端组网地址";
+        if (draft)
+        {
+            FORM_FIELDS.forEach(id => { field(id).value = draft[id]; });
+        }
+        else
+        {
+            field("speedtestServerMode").value = cellular ? "public" : "custom";
+            field("speedtestServer").value = cellular ? PUBLIC_SERVERS.public.host : "";
+            field("speedtestPort").value = cellular ? "5201" : "5600";
+        }
+        showMode(cellular ? "client" : draft ? draft.mode : "client");
+    }
+
+    function changeTarget(target)
+    {
+        if (actionBusy || (lastStatus && active(lastStatus.state)) || target === selectedTarget) { return; }
+        saveDraft();
+        showTarget(target);
+        renderStatus(results[target] || emptyStatus());
+    }
+
+    function onTargetCellular() { changeTarget("cellular"); }
+    function onTargetLinkg() { changeTarget("linkg"); }
+
     /**
      * 同步模式页签与不同模式的配置区域。
      */
@@ -93,24 +155,23 @@
      */
     function toggleSettings()
     {
-        const custom = field("speedtestServerMode").value === "custom";
+        const preset = selectedTarget === "cellular" ? PUBLIC_SERVERS[field("speedtestServerMode").value] : null;
         const udp = field("speedtestProtocol").value === "udp";
         const locked = actionBusy || (lastStatus && active(lastStatus.state));
 
-        field("speedtestServer").disabled = !custom || !!locked;
-        field("speedtestPort").disabled = !custom || !!locked;
+        field("speedtestServer").disabled = !!preset || !!locked;
+        field("speedtestPort").disabled = !!preset || !!locked;
         field("speedtestBandwidthField").hidden = !udp;
         field("speedtestPacketField").hidden = !udp;
-        field("speedtestPortHint").textContent = custom ?
-            "自定义服务器使用固定端口。目标为172.28.x.x时使用LinkG组网路由，不强制绑定蜂窝IP。" :
-            "公共节点端口繁忙时自动尝试5202–5220，正在使用的端口会同步显示。";
-        if (!custom)
+        field("speedtestPortHint").textContent = selectedTarget === "linkg" ?
+            "使用对端的组网地址，测试当前切换策略下的链路。" :
+            (preset ? "公共节点繁忙时可切换服务器重试。" : "填写支持 iperf3 的服务器地址与端口。");
+        if (preset)
         {
-            field("speedtestServer").value = DEFAULT_SERVER;
-            if (!lastStatus || !active(lastStatus.state))
-            {
-                field("speedtestPort").value = String(DEFAULT_PORT);
-            }
+            field("speedtestServer").value = preset.host;
+            const sameJob = lastStatus && active(lastStatus.state) &&
+                lastStatus.target === selectedTarget && lastStatus.server === preset.host;
+            field("speedtestPort").value = String(sameJob ? lastStatus.port : preset.port);
         }
     }
 
@@ -131,6 +192,8 @@
         ids.forEach(function (id) {
             field(id).disabled = locked;
         });
+        field("speedtestTargetCellular").disabled = locked;
+        field("speedtestTargetLinkg").disabled = locked;
         field("speedtestModeClient").disabled = locked;
         field("speedtestModeServer").disabled = locked;
         field("speedtestStart").disabled = locked;
@@ -239,7 +302,9 @@
      */
     function restoreClientSettings(status)
     {
-        field("speedtestServerMode").value = status.auto_port ? "public" : "custom";
+        const preset = Object.keys(PUBLIC_SERVERS).find(key =>
+            status.auto_port && PUBLIC_SERVERS[key].host === status.server);
+        field("speedtestServerMode").value = preset || "custom";
         field("speedtestServer").value = status.server || "";
         field("speedtestPort").value = String(status.port);
         field("speedtestProtocol").value = status.protocol;
@@ -274,6 +339,29 @@
     function showStatus(status)
     {
         const running = active(status.state);
+        const restore = !loadedInitially || (running && (!lastStatus || lastStatus.job_id !== status.job_id));
+        lastStatus = status;
+        activeJobId = Number(status.job_id) || 0;
+        if (activeJobId > 0)
+        {
+            results[status.target] = status;
+            if (restore)
+            {
+                if (loadedInitially) { saveDraft(); }
+                showTarget(status.target);
+                if (status.mode !== "server") { restoreClientSettings(status); }
+                showMode(status.mode);
+            }
+        }
+        loadedInitially = true;
+        renderStatus(status.target === selectedTarget ? status : (results[selectedTarget] || emptyStatus()), restore);
+        updateControls();
+    }
+
+    function renderStatus(status, restore)
+    {
+        const activeJobId = Number(status.job_id) || 0;
+        const running = active(status.state);
         const server = status.mode === "server";
         const duration = Number(status.duration_sec) || 0;
         const seconds = Math.min(duration, Math.floor((Number(status.elapsed_ms) || 0) / 1000));
@@ -281,20 +369,8 @@
         const hasSamples = Array.isArray(status.samples) && status.samples.length > 0;
         const state = field("speedtestState");
 
-        const restore = !loadedInitially || (running && (!lastStatus || lastStatus.job_id !== status.job_id));
-        lastStatus = status;
-        activeJobId = Number(status.job_id) || 0;
-        if (activeJobId > 0 && !server && restore)
-        {
-            restoreClientSettings(status);
-        }
-        // 进入页面首次同步上一任务；用户手动切换模式后不被历史任务强行覆盖。
-        if (activeJobId > 0 && selectedMode !== status.mode &&
-            (!loadedInitially || running))
-        {
-            showMode(server ? "server" : "client");
-        }
-        loadedInitially = true;
+        field("speedtestResultTitle").textContent = selectedTarget === "cellular" ?
+            "蜂窝测速结果" : "LinkG 测速结果";
         state.textContent = STATE_TEXT[status.state] || "未知状态";
         state.className = "speedtest-state" + (running ? " is-active" : status.state === "completed" ? " is-success" :
                           status.state === "failed" ? " is-error" : "");
@@ -338,7 +414,8 @@
             field("speedtestListenAddress").textContent = status.bind_address ?
                 status.bind_address + ":" + status.port : "正在获取组网IP…";
         }
-        else if (status.auto_port && field("speedtestServerMode").value === "public")
+        else if (status.auto_port && lastStatus && active(lastStatus.state) &&
+                 status.target === selectedTarget && PUBLIC_SERVERS[field("speedtestServerMode").value])
         {
             field("speedtestPort").value = String(status.port);
         }
@@ -350,6 +427,10 @@
         else if (running)
         {
             setMessage(status.cancel_requested ? "正在停止任务…" : "测速运行中…", false);
+        }
+        else if (status.state === "idle")
+        {
+            setMessage("尚未执行测试", false);
         }
         updateControls();
     }
@@ -366,16 +447,16 @@
             {
                 throw new Error("监听端口必须为1至65535");
             }
-            return {mode: "server", port: port};
+            return {target: "linkg", mode: "server", port: port};
         }
-        const publicMode = field("speedtestServerMode").value === "public";
-        const server = publicMode ? DEFAULT_SERVER : field("speedtestServer").value.trim();
-        const port = publicMode ? DEFAULT_PORT : Number(field("speedtestPort").value);
+        const preset = selectedTarget === "cellular" ? PUBLIC_SERVERS[field("speedtestServerMode").value] : null;
+        const server = preset ? preset.host : field("speedtestServer").value.trim();
+        const port = preset ? preset.port : Number(field("speedtestPort").value);
         const duration = Number(field("speedtestDuration").value);
         const protocol = field("speedtestProtocol").value;
         const direction = field("speedtestDirection").value;
         const params = {
-            mode: "client", server: server, port: port, auto_port: publicMode,
+            target: selectedTarget, mode: "client", server: server, port: port, auto_port: !!preset,
             protocol: protocol, direction: direction, duration_sec: duration
         };
         if (!server || server.length > 127 || !Number.isInteger(port) || port < 1 || port > 65535)
@@ -518,7 +599,7 @@
                 return;
             }
             activeJobId = Number(result.data.job_id) || 0;
-            lastStatus = {state: "starting", mode: selectedMode, cancel_requested: false};
+            lastStatus = {job_id: activeJobId, target: selectedTarget, state: "starting", mode: selectedMode, cancel_requested: false};
             lastChartKey = "";
             await refreshOnce(token);
         }
@@ -592,16 +673,9 @@
      */
     function handleServerChange()
     {
-        if (field("speedtestServerMode").value === "public")
-        {
-            field("speedtestServer").value = DEFAULT_SERVER;
-            field("speedtestPort").value = String(DEFAULT_PORT);
-        }
-        else
-        {
-            field("speedtestServer").value = "172.28.2.1";
-            field("speedtestPort").value = "5600";
-        }
+        const preset = PUBLIC_SERVERS[field("speedtestServerMode").value];
+        field("speedtestServer").value = preset ? preset.host : "";
+        field("speedtestPort").value = String(preset ? preset.port : 5201);
         toggleSettings();
     }
 
@@ -622,7 +696,12 @@
         lastStatus = null;
         lastChartKey = "";
         selectedMode = "client";
+        selectedTarget = "cellular";
+        drafts = {};
+        results = {};
         loadedInitially = false;
+        field("speedtestTargetCellular").addEventListener("click", onTargetCellular);
+        field("speedtestTargetLinkg").addEventListener("click", onTargetLinkg);
         field("speedtestModeClient").addEventListener("click", onModeClient);
         field("speedtestModeServer").addEventListener("click", onModeServer);
         field("speedtestServerMode").addEventListener("change", handleServerChange);
@@ -630,7 +709,7 @@
         field("speedtestRefresh").addEventListener("click", reload);
         field("speedtestStart").addEventListener("click", startTest);
         field("speedtestStop").addEventListener("click", stopTest);
-        showMode("client");
+        showTarget("cellular");
         toggleSettings();
         drawChart([]);
         refresh(session);
@@ -667,6 +746,8 @@
         {
             return;
         }
+        field("speedtestTargetCellular").removeEventListener("click", onTargetCellular);
+        field("speedtestTargetLinkg").removeEventListener("click", onTargetLinkg);
         field("speedtestModeClient").removeEventListener("click", onModeClient);
         field("speedtestModeServer").removeEventListener("click", onModeServer);
         field("speedtestServerMode").removeEventListener("change", handleServerChange);

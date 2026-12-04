@@ -155,7 +155,7 @@ add_linkg_logic_test(test_web_speedtest
     "${LINKG_ROOT}/infra/base/linkg_thread.c"
     "${LINKG_ROOT}/infra/base/linkg_time.c"
 )
-target_include_directories(test_web_speedtest PRIVATE "${LINKG_ROOT}/service/web/speedtest")
+target_include_directories(test_web_speedtest PRIVATE "${LINKG_ROOT}/service/web/speedtest" "${LINKG_ROOT}/include/linkg/service/network")
 add_dependencies(test_web_speedtest fake_iperf3)
 set_tests_properties(test_web_speedtest PROPERTIES TIMEOUT 40 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;PATH=${CMAKE_BINARY_DIR}/fake-bin:$ENV{PATH}")
 
