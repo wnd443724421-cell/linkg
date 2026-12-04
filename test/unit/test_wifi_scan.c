@@ -54,6 +54,12 @@ int main(void)
     assert(!linkg_wifi_wide_channel_bandwidth_valid(144U, LINKG_WIFI_WIDE_BANDWIDTH_20_MHZ));
     assert(!linkg_wifi_wide_channel_bandwidth_valid(144U, LINKG_WIFI_WIDE_BANDWIDTH_40_MHZ));
     assert(!linkg_wifi_wide_channel_bandwidth_valid(144U, LINKG_WIFI_WIDE_BANDWIDTH_80_MHZ));
+    assert(linkg_wifi_channel_valid(LINKG_WIFI_WORK_MODE_NARROW, 140U) == (LINKG_WIFI_ENABLE_EXTENDED_CHANNELS != 0));
+    assert(linkg_wifi_wide_channel_bandwidth_valid(140U, LINKG_WIFI_WIDE_BANDWIDTH_20_MHZ) == (LINKG_WIFI_ENABLE_EXTENDED_CHANNELS != 0));
+    assert(!linkg_wifi_wide_channel_bandwidth_valid(140U, LINKG_WIFI_WIDE_BANDWIDTH_40_MHZ));
+    assert(!linkg_wifi_wide_channel_bandwidth_valid(140U, LINKG_WIFI_WIDE_BANDWIDTH_80_MHZ));
+    assert(!linkg_wifi_wide_channel_bandwidth_valid(165U, LINKG_WIFI_WIDE_BANDWIDTH_40_MHZ));
+    assert(!linkg_wifi_wide_channel_bandwidth_valid(165U, LINKG_WIFI_WIDE_BANDWIDTH_80_MHZ));
     assert(result.channel_count <= LINKG_WIFI_SCAN_CHANNEL_MAX);
     for (index = 0U; index < result.channel_count; index++)
     {
