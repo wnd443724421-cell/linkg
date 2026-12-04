@@ -23,6 +23,7 @@
 #include "linkg_json.h"
 #include "linkg_lifecycle.h"
 #include "linkg_node.h"
+#include "linkg_wifi_ops.h"
 #include "web_internal.h"
 #include "uart_internal.h"
 #include <pthread.h>
@@ -316,6 +317,100 @@ static void test_load_recovery(void)
     TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
     TEST_CHECK_EQ(current.network.node_id, user.network.node_id);
     linkg_config_deinit();
+}
+
+/**
+ * @brief 验证历史信道兼容只修改信道，不恢复其他用户配置。
+ */
+static void test_load_wifi_channel_compatibility(void)
+{
+    const uint16_t channels[] = {36U, 165U, 153U};
+    linkg_config_t config;
+    linkg_config_t current;
+    cJSON         *root;
+    cJSON         *ap;
+    cJSON         *item;
+    cJSON         *actual;
+    char          *text;
+    char          *stored;
+    size_t         length;
+    size_t         index;
+    uint16_t       expected;
+    unsigned int   reads;
+
+    reads = g_test_factory_reads;
+
+    for (index = 0U; index < sizeof(channels) / sizeof(channels[0]); index++)
+    {
+        fixture(&config);
+        config.device.role = index == 0U ? LINKG_DEVICE_ROLE_STA : LINKG_DEVICE_ROLE_AP;
+        config.network.node_id = 37U;
+        memcpy(config.links.wifi.ap.ssid, "Custom-AP", sizeof("Custom-AP"));
+        memcpy(config.links.wifi.sta.ssid, "Custom-STA", sizeof("Custom-STA"));
+        config.switch_policy.realtime_protection.enabled = true;
+
+        if (channels[index] == 165U)
+        {
+            config.links.wifi.wideband.work_mode = LINKG_WIFI_WORK_MODE_WIDE;
+            config.links.wifi.wideband.wide_params.ap_bandwidth = LINKG_WIFI_WIDE_BANDWIDTH_40_MHZ;
+        }
+
+        TEST_CHECK_EQ(linkg_config_to_json(&config, &root), CONFIG_OK);
+        TEST_CHECK(cJSON_AddStringToObject(root, "future_field", "keep") != NULL);
+        ap = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(root, "links"), "wifi"), "ap");
+        item = cJSON_GetObjectItemCaseSensitive(ap, "channel");
+        TEST_CHECK(cJSON_IsNumber(item));
+        cJSON_SetNumberValue(item, channels[index]);
+
+        expected = channels[index];
+        if (!linkg_wifi_channel_valid(config.links.wifi.wideband.work_mode, expected) ||
+            (config.links.wifi.wideband.work_mode == LINKG_WIFI_WORK_MODE_WIDE &&
+             !linkg_wifi_wide_channel_bandwidth_valid(expected, config.links.wifi.wideband.wide_params.ap_bandwidth)))
+        {
+            expected = 149U;
+            // 普通配置解析仍然拒绝不兼容信道，只有启动加载允许修正。
+            TEST_CHECK_EQ(linkg_config_parse_json(root, &current), CONFIG_ERR_VALIDATE);
+        }
+
+        TEST_CHECK_EQ(linkg_json_print_formatted(root, &text), 0);
+        TEST_CHECK_EQ(__real_linkg_file_write_all_atomic(g_test_file, text, strlen(text), 0600), 0);
+
+        if (expected != channels[index])
+        {
+            // 原子写失败不能被误判为无效配置并恢复出厂。
+            g_test_write_fail = 1;
+            TEST_CHECK_EQ(linkg_config_load(), CONFIG_ERR_FILE);
+            TEST_CHECK_EQ(g_test_factory_reads, reads);
+            TEST_CHECK_EQ(__real_linkg_file_read_all(g_test_file, 64U * 1024U, &stored, &length), 0);
+            TEST_CHECK_EQ(length, strlen(text));
+            TEST_CHECK(memcmp(stored, text, length) == 0);
+            free(stored);
+        }
+
+        linkg_json_string_free(text);
+        TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+        TEST_CHECK_EQ(g_test_factory_reads, reads);
+        TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
+        TEST_CHECK_EQ(current.device.role, config.device.role);
+        TEST_CHECK_EQ(current.network.node_id, 37U);
+        TEST_CHECK_EQ(current.links.wifi.ap.channel, expected);
+        TEST_CHECK(strcmp(current.links.wifi.ap.ssid, "Custom-AP") == 0);
+        TEST_CHECK(strcmp(current.links.wifi.sta.ssid, "Custom-STA") == 0);
+        TEST_CHECK(linkg_uart_config_equal(&config.uart, &current.uart));
+        TEST_CHECK(current.switch_policy.realtime_protection.enabled);
+
+        cJSON_SetNumberValue(item, expected);
+        TEST_CHECK_EQ(__real_linkg_file_read_all(g_test_file, 64U * 1024U, &stored, &length), 0);
+        TEST_CHECK_EQ(linkg_json_parse(stored, &actual), LINKG_JSON_OK);
+        TEST_CHECK(cJSON_Compare(root, actual, true));
+        cJSON_Delete(actual);
+        cJSON_Delete(root);
+        free(stored);
+
+        TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+        TEST_CHECK_EQ(g_test_factory_reads, reads);
+        linkg_config_deinit();
+    }
 }
 
 /**
@@ -847,6 +942,7 @@ int main(int argc, char **argv)
         return ret;
     }
     TEST_RUN(test_load_recovery);
+    TEST_RUN(test_load_wifi_channel_compatibility);
     TEST_RUN(test_factory_ssid);
     TEST_RUN(test_roundtrip);
     TEST_RUN(test_switch_policy_web);
