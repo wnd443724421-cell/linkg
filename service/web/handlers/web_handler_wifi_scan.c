@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "linkg_config.h"
+#include "linkg_network.h"
 #include "linkg_network_scan.h"
 #include "linkg_wifi_ops.h"
 
@@ -124,7 +124,7 @@ int _linkg_web_handler_wifi_scan_start(const cJSON *param, char **response)
     const cJSON *hotspot;
     const char  *current;
     bool      hotspot_only;
-    linkg_device_config_t device;
+    linkg_device_role_t running_role;
     cJSON    *data;
     uint32_t  job_id;
     int       ret;
@@ -140,7 +140,7 @@ int _linkg_web_handler_wifi_scan_start(const cJSON *param, char **response)
         return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_SCAN_START, "请刷新页面并确认扫描会暂时中断Wi-Fi通信", response);
     }
     hotspot_only = cJSON_IsTrue(hotspot);
-    if (hotspot_only && (linkg_config_get_device(&device) != 0 || device.role != LINKG_DEVICE_ROLE_STA))
+    if (hotspot_only && (linkg_network_get_running_role(&running_role) != 0 || running_role != LINKG_DEVICE_ROLE_STA))
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_SCAN_START, "仅STA模式支持热点扫描", response);
     }
