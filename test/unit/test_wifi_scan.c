@@ -48,10 +48,16 @@ int main(void)
     uint32_t                 index;
 
     wifi_scan_result_init(&result);
-    assert(result.channel_count == (LINKG_WIFI_ENABLE_EXTENDED_CHANNELS ? 29U : 5U));
+    assert(result.channel_count == (LINKG_WIFI_ENABLE_EXTENDED_CHANNELS ? 28U : 5U));
+    assert(!linkg_wifi_channel_valid(LINKG_WIFI_WORK_MODE_NARROW, 144U));
+    assert(!linkg_wifi_channel_valid(LINKG_WIFI_WORK_MODE_WIDE, 144U));
+    assert(!linkg_wifi_wide_channel_bandwidth_valid(144U, LINKG_WIFI_WIDE_BANDWIDTH_20_MHZ));
+    assert(!linkg_wifi_wide_channel_bandwidth_valid(144U, LINKG_WIFI_WIDE_BANDWIDTH_40_MHZ));
+    assert(!linkg_wifi_wide_channel_bandwidth_valid(144U, LINKG_WIFI_WIDE_BANDWIDTH_80_MHZ));
     assert(result.channel_count <= LINKG_WIFI_SCAN_CHANNEL_MAX);
     for (index = 0U; index < result.channel_count; index++)
     {
+        assert(result.channels[index].channel != 144U);
         assert(linkg_wifi_channel_valid(LINKG_WIFI_WORK_MODE_WIDE, (uint16_t)result.channels[index].channel));
     }
     ch149 = channel_index(&result, 149U);
@@ -77,6 +83,7 @@ int main(void)
     assert(wifi_scan_parse_survey(&result, "frequency: 5180 MHz\nchannel active time: 35 ms\nchannel busy time: 5 ms\n") ==
            (LINKG_WIFI_ENABLE_EXTENDED_CHANNELS ? 0 : -ENODATA));
     assert(wifi_scan_parse_survey(&result, "frequency: 5920 MHz\nchannel active time: 35 ms\nchannel busy time: 0 ms\n") == -ENODATA);
+    assert(wifi_scan_parse_survey(&result, "frequency: 5720 MHz\nnoise: -96 dBm\nchannel active time: 35 ms\nchannel busy time: 5 ms\n") == -ENODATA);
     assert(wifi_scan_parse_survey(&result, "") == -ENODATA);
     for (unsigned i = 0; i < 30U; i++)
     {
@@ -104,6 +111,9 @@ int main(void)
     {
         assert(result.bss[0].channel == 36U && result.bss[1].channel == 184U);
     }
+    wifi_scan_result_init(&result);
+    assert(wifi_scan_parse_bss(&result, "aa:bb:cc:dd:ee:01\t5720\t-51\t[ESS]\tUnsupported144\n") == 0);
+    assert(result.bss_count == 0U);
     puts("scan parser regression passed");
     return 0;
 }
