@@ -78,8 +78,6 @@
                                 <input id="wifiStaSsid" type="text" maxlength="32" autocomplete="off">
                                 <button id="wifiHotspotScan" class="wifi-button wifi-button-secondary" type="button" disabled>扫描热点</button>
                             </div>
-                            <select id="wifiHotspotResults" aria-label="选择附近热点" hidden></select>
-                            <small id="wifiHotspotMessage" role="status" aria-live="polite" hidden></small>
                         </div>
                         <label class="wifi-field">
                             <span>安全模式</span>
@@ -88,6 +86,21 @@
                                 <option value="open">开放网络</option>
                             </select>
                         </label>
+                        <div id="wifiHotspotResults" class="wifi-hotspot-results wifi-field-wide" hidden>
+                            <div class="wifi-hotspot-heading">
+                                <strong>附近热点</strong>
+                                <button id="wifiHotspotClose" class="wifi-hotspot-close" type="button">收起</button>
+                            </div>
+                            <div class="wifi-hotspot-scroll">
+                                <div class="wifi-hotspot-columns wifi-hotspot-header">
+                                    <span>SSID</span>
+                                    <span>信号强度</span>
+                                    <span>信道</span>
+                                </div>
+                                <div id="wifiHotspotRows" role="group" aria-label="附近热点"></div>
+                            </div>
+                        </div>
+                        <small id="wifiHotspotMessage" class="wifi-hotspot-message wifi-field-wide" role="status" aria-live="polite" hidden></small>
                         <div class="wifi-field wifi-field-wide">
                             <label for="wifiStaPassword">密码</label>
                             <div class="wifi-password-wrap">

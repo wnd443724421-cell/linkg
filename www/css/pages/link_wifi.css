@@ -323,7 +323,72 @@
 .wifi-field > label {  font-size: 13px; color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
 .wifi-hotspot-input { display: flex; align-items: stretch; gap: 6px; }
 .wifi-hotspot-input input { flex: 1; min-width: 0; }
-.wifi-hotspot-input .wifi-button { flex: none; white-space: nowrap; }
+.wifi-hotspot-input .wifi-button { flex: none; height: 36px; white-space: nowrap; }
+.wifi-hotspot-results {
+    min-width: 0;
+    border: 1px solid var(--linkg-color-border);
+    border-radius: var(--linkg-radius-medium);
+    overflow: hidden;
+    background: var(--linkg-color-surface);
+}
+.wifi-hotspot-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--linkg-color-border-light);
+    font-size: 13px;
+}
+.wifi-hotspot-close {
+    padding: 2px 6px;
+    background: transparent;
+    color: var(--linkg-color-primary);
+    font-size: 12px;
+    cursor: pointer;
+}
+.wifi-hotspot-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 78px 42px;
+    align-items: center;
+    column-gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    text-align: left;
+    font-size: 13px;
+}
+.wifi-hotspot-columns > :nth-child(n+2) {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.wifi-hotspot-header {
+    background: var(--linkg-color-background);
+    color: var(--linkg-color-label);
+    font-size: 12px;
+    font-weight: var(--linkg-weight-label);
+}
+.wifi-hotspot-scroll { max-height: 240px; overflow-y: auto; }
+.wifi-hotspot-header { position: sticky; top: 0; z-index: 1; }
+.wifi-hotspot-row {
+    min-height: 36px;
+    border: 0;
+    border-top: 1px solid var(--linkg-color-border-light);
+    background: transparent;
+    color: var(--linkg-color-value);
+    cursor: pointer;
+}
+.wifi-hotspot-row:not(:disabled):hover { background: var(--linkg-color-primary-soft); }
+.wifi-hotspot-row:focus-visible,
+.wifi-hotspot-close:focus-visible { outline: 2px solid var(--linkg-color-primary); outline-offset: -2px; }
+.wifi-hotspot-row:disabled { color: var(--linkg-color-text-muted); cursor: default; }
+.wifi-hotspot-name { min-width: 0; overflow-wrap: anywhere; }
+.wifi-hotspot-count {
+    display: block;
+    font-size: 11px;
+    color: var(--linkg-color-text-muted);
+}
+.wifi-hotspot-message { font-size: 12px; color: var(--linkg-color-text-secondary); }
 .wifi-password-wrap { position: relative; }
 .wifi-password-wrap input { padding-right: 44px; }
 .wifi-password-toggle {

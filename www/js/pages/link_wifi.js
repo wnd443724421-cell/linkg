@@ -547,60 +547,103 @@
         setHidden("wifiHotspotMessage", !message);
     }
 
+    /**
+     * 合并同名SSID，保留信号最强的BSS作为展示参考。
+     * 组网目标仍按SSID配置，不代表锁定某个BSSID。
+     */
     function renderHotspots(data)
     {
-        const select = field("wifiHotspotResults");
-        const entries = data.bss.filter(function (entry) {
-            // 当前Wi-Fi配置只允许限定ASCII字符；不能直接保存WPA转义文本。
-            return typeof entry.ssid === "string" && validAscii(entry.ssid, 1, 32) &&
-                   Number.isFinite(entry.signal_dbm) && Number.isFinite(entry.frequency_mhz);
-        }).sort(function (a, b) {
-            return b.signal_dbm - a.signal_dbm || a.ssid.localeCompare(b.ssid);
-        });
-        const counts = new Map();
+        const rows = field("wifiHotspotRows");
+        const groups = new Map();
 
-        entries.forEach(function (entry) {
-            counts.set(entry.ssid, (counts.get(entry.ssid) || 0) + 1);
-        });
-
-        select.replaceChildren();
-        const prompt = document.createElement("option");
-        prompt.value = "";
-        prompt.textContent = "选择附近热点";
-        prompt.disabled = true;
-        prompt.selected = true;
-        select.appendChild(prompt);
-
-        entries.forEach(function (entry) {
-            const option = document.createElement("option");
-            option.value = entry.ssid;
-            option.textContent = entry.ssid + " · " + entry.signal_dbm + " dBm · 信道 " +
-                                 String((entry.frequency_mhz - 5000) / 5);
-            if (counts.get(entry.ssid) > 1)
+        data.bss.forEach(function (entry) {
+            // 当前Wi-Fi配置只允许限定ASCII字符；不直接保存WPA转义文本。
+            if (typeof entry.ssid !== "string" || !validAscii(entry.ssid, 1, 32) ||
+                !Number.isFinite(entry.signal_dbm) || !Number.isFinite(entry.frequency_mhz))
             {
-                option.textContent += " · 同名热点";
-                option.disabled = true;
+                return;
             }
-            select.appendChild(option);
+
+            const group = groups.get(entry.ssid);
+            if (group)
+            {
+                group.bssids.add(entry.bssid);
+                if (entry.signal_dbm > group.best.signal_dbm)
+                {
+                    group.best = entry;
+                }
+            }
+            else
+            {
+                groups.set(entry.ssid, {best: entry, bssids: new Set([entry.bssid])});
+            }
+        });
+
+        // 优先显示默认命名的LinkG设备，其余自定义SSID仍正常显示。
+        const isLinkg = function (ssid) { return /^LinkG(?:-|$)/i.test(ssid); };
+        const entries = Array.from(groups.values()).sort(function (a, b) {
+            return Number(isLinkg(b.best.ssid)) - Number(isLinkg(a.best.ssid)) ||
+                   b.best.signal_dbm - a.best.signal_dbm ||
+                   a.best.ssid.localeCompare(b.best.ssid);
+        });
+
+        rows.replaceChildren();
+        let duplicate = false;
+
+        entries.forEach(function (group) {
+            const entry = group.best;
+            const row = document.createElement("button");
+            const name = document.createElement("span");
+            const signal = document.createElement("span");
+            const channel = document.createElement("span");
+
+            row.type = "button";
+            row.className = "wifi-hotspot-columns wifi-hotspot-row";
+            row.dataset.ssid = entry.ssid;
+            name.className = "wifi-hotspot-name";
+            name.textContent = entry.ssid;
+            name.title = entry.ssid;
+            signal.textContent = entry.signal_dbm + " dBm";
+            channel.textContent = String((entry.frequency_mhz - 5000) / 5);
+
+            if (group.bssids.size > 1)
+            {
+                const count = document.createElement("small");
+                count.className = "wifi-hotspot-count";
+                count.textContent = group.bssids.size + " 个 AP";
+                name.appendChild(count);
+                // 仅保存SSID无法唯一指定同名设备，保留原有选择限制。
+                row.disabled = true;
+                row.title = "多个AP使用此SSID，无法唯一指定设备";
+                duplicate = true;
+            }
+            row.append(name, signal, channel);
+            rows.appendChild(row);
         });
 
         setHidden("wifiHotspotResults", entries.length === 0);
-        const duplicate = Array.from(counts.values()).some(function (count) { return count > 1; });
-        hotspotMessage((entries.length ? "发现 " + entries.length + " 个可识别热点" : "未发现可配置热点，请重试") +
-                       (duplicate ? "；同名热点无法唯一选择，请先修改AP名称" : "") +
+        hotspotMessage((entries.length ? "发现 " + entries.length + " 个热点" : "未发现可配置热点，请重试") +
+                       (duplicate ? "；同名 AP 需使用不同 SSID 后选择" : "") +
                        (data.bss_truncated ? "；列表可能不完整" : ""));
     }
 
-    function chooseHotspot()
+    function closeHotspots()
     {
-        const ssid = field("wifiHotspotResults").value;
-        if (hotspotBusy || !validAscii(ssid, 1, 32))
+        setHidden("wifiHotspotResults", true);
+        hotspotMessage("");
+    }
+
+    function chooseHotspot(event)
+    {
+        const row = event.target.closest("button[data-ssid]");
+        if (!row || row.disabled || hotspotBusy || saving || !configData || configData.role !== "sta" ||
+            !validAscii(row.dataset.ssid, 1, 32))
         {
             return;
         }
-        field("wifiStaSsid").value = ssid;
-        setHidden("wifiHotspotResults", true);
-        hotspotMessage("");
+
+        field("wifiStaSsid").value = row.dataset.ssid;
+        closeHotspots();
         onConfigDraftChanged();
     }
 
@@ -1059,6 +1102,7 @@
         }
 
         saving = true;
+        closeHotspots();
         updateSaveButtons();
         setConfigMessage("正在应用配置…", "");
 
@@ -1238,7 +1282,8 @@
 
         field("wifiRefreshButton").addEventListener("click", handleRefreshClick);
         field("wifiHotspotScan").addEventListener("click", scanHotspots);
-        field("wifiHotspotResults").addEventListener("change", chooseHotspot);
+        field("wifiHotspotRows").addEventListener("click", chooseHotspot);
+        field("wifiHotspotClose").addEventListener("click", closeHotspots);
         field("wifiConfigForm").addEventListener("submit", saveConfig);
         field("wifiConfigForm").addEventListener("input", onConfigDraftChanged);
         field("wifiConfigForm").addEventListener("change", onConfigDraftChanged);
@@ -1268,7 +1313,8 @@
 
         field("wifiRefreshButton").removeEventListener("click", handleRefreshClick);
         field("wifiHotspotScan").removeEventListener("click", scanHotspots);
-        field("wifiHotspotResults").removeEventListener("change", chooseHotspot);
+        field("wifiHotspotRows").removeEventListener("click", chooseHotspot);
+        field("wifiHotspotClose").removeEventListener("click", closeHotspots);
         field("wifiConfigForm").removeEventListener("submit", saveConfig);
         field("wifiConfigForm").removeEventListener("input", onConfigDraftChanged);
         field("wifiConfigForm").removeEventListener("change", onConfigDraftChanged);
