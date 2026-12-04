@@ -324,7 +324,7 @@ static void test_load_recovery(void)
  */
 static void test_load_wifi_channel_compatibility(void)
 {
-    const uint16_t channels[] = {36U, 165U, 153U, 144U};
+    const uint16_t channels[] = {36U, 165U, 153U, 144U, 140U};
     linkg_config_t config;
     linkg_config_t current;
     cJSON         *root;
@@ -349,7 +349,7 @@ static void test_load_wifi_channel_compatibility(void)
         memcpy(config.links.wifi.sta.ssid, "Custom-STA", sizeof("Custom-STA"));
         config.switch_policy.realtime_protection.enabled = true;
 
-        if (channels[index] == 165U)
+        if (channels[index] == 165U || channels[index] == 140U)
         {
             config.links.wifi.wideband.work_mode = LINKG_WIFI_WORK_MODE_WIDE;
             config.links.wifi.wideband.wide_params.ap_bandwidth = LINKG_WIFI_WIDE_BANDWIDTH_40_MHZ;
