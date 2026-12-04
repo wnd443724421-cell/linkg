@@ -314,6 +314,20 @@ int linkg_switch_get_status(linkg_switch_status_t *status)
     }
 
     status->role = g_switch.role;
+    status->local_node_id = g_switch.local_node_id;
+    for (uint32_t index = 0U; index < LINKG_SWITCH_PEER_MAX; index++)
+    {
+        const linkg_switch_peer_runtime_t *peer = &g_switch.peers[index];
+
+        if (!peer->used)
+        {
+            continue;
+        }
+        linkg_switch_member_status_t *member = &status->members[status->member_count++];
+        linkg_switch_member_status_copy_locked(member, &peer->member, g_switch.role, linkg_time_monotonic_us());
+        member->node_id = peer->peer_node_id;
+        member->plan = peer->plan;
+    }
 
     if (g_switch.role == LINKG_DEVICE_ROLE_STA)
     {

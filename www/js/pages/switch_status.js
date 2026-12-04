@@ -1,606 +1,410 @@
 (function () {
     "use strict";
 
-    const LINKG_SWITCH_STATUS_REFRESH_INTERVAL_MS = 1000;
-    const TRAFFIC_CLASSES = [
-        { key: "realtime", label: "实时业务", probeId: "ProbeRealtime" },
-        { key: "video", label: "视频业务", probeId: "ProbeVideo" },
-        { key: "data", label: "普通数据", probeId: "ProbeData" }
-    ];
-
-    let refreshTimer = null;
-    let activeRequestSession = null;
-    let sessionSerial = 0;
+    const REFRESH_MS = 1000;
+    const CLASSES = [{key: "realtime", label: "实时业务"}, {key: "video", label: "视频业务"}, {key: "data", label: "普通数据"}];
+    const ACCESS = ["wifi", "cellular"];
     let mounted = false;
+    let session = 0;
+    let activeRequest = null;
+    let timer = null;
+    let role = "";
+    let mode = "collapsed";
+    let selectedNode = null;
+    let snapshot = null;
+    let snapshotAt = 0;
+    const cards = new Map();
+    const tabs = new Map();
 
-    function setText(id, value)
+    function field(id)
     {
-        const element = document.getElementById(id);
-        const text = String(value);
-
-        if (element != null && element.textContent !== text)
-        {
-            element.textContent = text;
-        }
+        return document.getElementById(id);
     }
 
-    function showRoleSection(role)
+    function element(tag, className, text)
     {
-        const summary = document.getElementById("switchStatusSummary");
-        const staSection = document.getElementById("switchStatusStaSection");
-        const apSection = document.getElementById("switchStatusApSection");
-        const policyPanel = document.getElementById("switchPolicyPanel");
-        policyPanel.hidden = role !== "sta";
-        if (role === "sta") { LinkGSwitchPolicyPanel.mount(); }
-        else { LinkGSwitchPolicyPanel.unmount(); }
-
-
-        if (summary != null)
-        {
-            summary.hidden = role !== "sta" && role !== "ap";
-        }
-
-        if (staSection != null)
-        {
-            staSection.hidden = role !== "sta";
-        }
-
-        if (apSection != null)
-        {
-            apSection.hidden = role !== "ap";
-        }
+        const node = document.createElement(tag);
+        if (className) { node.className = className; }
+        if (text != null) { node.textContent = text; }
+        return node;
     }
 
-    function setPeerSummary(text)
+    function number(value)
     {
-        const peer = document.getElementById("switchStatusPeerSummary");
-
-        setText("switchStatusPeerSummary", text);
-        peer.hidden = text === "";
+        return typeof value === "number" && Number.isFinite(value);
     }
 
-    function setRefreshState(text, state, busy)
+    function rate(value)
     {
-        const indicator = document.getElementById("switchStatusRefreshIndicator");
-        const button = document.getElementById("switchStatusRefreshButton");
-
-        setText("switchStatusRefreshText", text);
-
-        if (indicator != null)
-        {
-            indicator.classList.remove("is-online", "is-warning", "is-offline");
-
-            if (state)
-            {
-                indicator.classList.add(state);
-            }
-        }
-
-        if (button != null)
-        {
-            button.disabled = busy === true;
-        }
+        if (!number(value) || value < 0) { return "--"; }
+        if (value >= 1000000000) { return (value / 1000000000).toFixed(2) + " Gbit/s"; }
+        if (value >= 1000000) { return (value / 1000000).toFixed(2) + " Mbit/s"; }
+        if (value >= 1000) { return (value / 1000).toFixed(1) + " Kbit/s"; }
+        return Math.floor(value) + " bit/s";
     }
 
-    function isNonNegativeNumber(value)
+    function fresh(age, extra)
     {
-        return Number.isFinite(value) && value >= 0;
+        return number(age) && age >= 0 && age + extra <= 3000;
     }
 
     /**
-     * 格式化比特率。
+     * 成员节点使用稳定DOM，周期刷新不替换页签或配置表单。
      */
-    function formatBitRate(bitsPerSecond)
+    function createCard(id)
     {
-        if (!isNonNegativeNumber(bitsPerSecond))
-        {
-            return "--";
-        }
+        const card = element("article", "switch-member");
+        const heading = element("h2", "switch-member-title");
+        const content = element("div", "switch-member-content");
+        const summaryRow = element("div", "switch-member-row");
+        const qualityRow = element("div", "switch-member-row");
+        const probeRow = element("div", "switch-member-row");
+        const refs = {card: card, heading: heading, links: {}};
+        card.dataset.node = String(id);
+        card.append(heading, content);
+        content.append(summaryRow, qualityRow, probeRow);
 
-        if (bitsPerSecond >= 1000000000)
-        {
-            return (bitsPerSecond / 1000000000).toFixed(2) + " Gbit/s";
-        }
+        ACCESS.forEach(function (access) {
+            const name = access === "wifi" ? "Wi-Fi" : "5G";
+            const summary = element("section", "switch-status-link-card");
+            const head = element("div", "switch-status-link-header");
+            const badge = element("span", "switch-status-badge", "待观测");
+            const services = element("div", "switch-status-services");
+            const quality = element("section", "switch-member-quality");
+            const metrics = element("dl", "switch-status-metrics");
+            const probes = element("section", "switch-member-probes");
+            const table = element("table", "switch-status-probe-table");
+            const thead = element("thead");
+            const tr = element("tr");
+            const tbody = element("tbody");
+            const values = [];
+            const probeValues = {};
+            const labels = [access === "wifi" ? "信号强度" : "对端信号", "发送速率", "接收速率", "上行丢包率", "下行丢包率"];
 
-        if (bitsPerSecond >= 1000000)
-        {
-            return (bitsPerSecond / 1000000).toFixed(2) + " Mbit/s";
-        }
-
-        if (bitsPerSecond >= 1000)
-        {
-            return (bitsPerSecond / 1000).toFixed(1) + " Kbit/s";
-        }
-
-        return Math.floor(bitsPerSecond) + " bit/s";
-    }
-
-    /**
-     * 格式化Probe往返时延。
-     */
-    function formatRtt(rttUs)
-    {
-        if (!isNonNegativeNumber(rttUs))
-        {
-            return "--";
-        }
-
-        if (rttUs < 1000)
-        {
-            return Math.floor(rttUs) + " µs";
-        }
-
-        if (rttUs < 1000000)
-        {
-            return (rttUs / 1000).toFixed(rttUs < 10000 ? 2 : 1) + " ms";
-        }
-
-        return (rttUs / 1000000).toFixed(2) + " 秒";
-    }
-
-    /**
-     * 格式化千分比丢包率。
-     */
-    function formatLoss(lossPermille)
-    {
-        if (!isNonNegativeNumber(lossPermille))
-        {
-            return "--";
-        }
-
-        return (lossPermille / 10).toFixed(1) + "%";
-    }
-
-    /**
-     * 格式化本地刷新时间。
-     */
-    function formatRefreshTime(date)
-    {
-        return String(date.getHours()).padStart(2, "0") + ":" +
-            String(date.getMinutes()).padStart(2, "0") + ":" +
-            String(date.getSeconds()).padStart(2, "0") + " 更新";
-    }
-
-    /**
-     * 按接入方式汇总当前发送计划。单链路的备用路径不承载业务。
-     */
-    function summarizePlan(plan)
-    {
-        const services = { wifi: [], cellular: [] };
-        let complete = true;
-
-        for (const traffic of TRAFFIC_CLASSES)
-        {
-            const current = plan != null && plan.valid === true && plan.classes != null ? plan.classes[traffic.key] : null;
-
-            if (current == null || current.valid !== true)
-            {
-                complete = false;
-                continue;
-            }
-
-            if (current.mode === "none")
-            {
-                continue;
-            }
-
-            const primary = current.primary;
-            const secondary = current.secondary;
-            if (primary == null || primary.configured !== true ||
-                (primary.access !== "wifi" && primary.access !== "cellular") ||
-                (current.mode !== "single" && current.mode !== "redundant"))
-            {
-                complete = false;
-                continue;
-            }
-
-            const redundant = current.mode === "redundant" &&
-                secondary != null && secondary.configured === true &&
-                secondary.link_id !== primary.link_id &&
-                (secondary.access === "wifi" || secondary.access === "cellular");
-
-            const service = { label: traffic.label, redundant: redundant };
-            services[primary.access].push(service);
-
-            if (redundant && secondary.access !== primary.access)
-            {
-                services[secondary.access].push(service);
-            }
-        }
-
-        return { services: services, complete: complete };
+            head.append(element("h3", "", name + " 链路"), badge);
+            summary.append(head, services);
+            quality.append(element("h3", "page-card-title", name + " 质量"), metrics);
+            const metricHints = [access === "wifi" ? "本机接收此节点的 Wi-Fi 信号强度" : "此节点自身蜂窝模组的信号强度", "本机通过此链路发往该节点的速率", "本机通过此链路收到该节点数据的速率", "STA 发往 AP，由 AP 接收端统计", "AP 发往 STA，由 STA 接收端统计"];
+            labels.forEach(function (label, index) {
+                const row = element("div");
+                const value = element("dd", "", "--");
+                const term = element("dt", "", label);
+                term.title = metricHints[index];
+                row.append(term, value);
+                metrics.appendChild(row);
+                values.push(value);
+            });
+            ["业务类别", "可达状态", "往返时延"].forEach(function (label) {
+                const th = element("th", "", label);
+                th.scope = "col";
+                tr.appendChild(th);
+            });
+            thead.appendChild(tr);
+            CLASSES.forEach(function (traffic) {
+                const row = element("tr");
+                const th = element("th", "", traffic.label);
+                const state = element("td", "", "待观测");
+                const rtt = element("td", "", "--");
+                th.scope = "row";
+                row.append(th, state, rtt);
+                tbody.appendChild(row);
+                probeValues[traffic.key] = {state: state, rtt: rtt};
+            });
+            table.setAttribute("aria-label", "节点 " + id + " " + name + " 业务探测");
+            table.append(thead, tbody);
+            probes.append(element("h3", "page-card-title", name + " 业务探测"), table);
+            summaryRow.appendChild(summary);
+            qualityRow.appendChild(quality);
+            probeRow.appendChild(probes);
+            refs.links[access] = {badge: badge, services: services, values: values, probes: probeValues};
+        });
+        return refs;
     }
 
     function renderServices(container, plan, access)
     {
         const fragment = document.createDocumentFragment();
-        const services = plan.services[access];
-
-        if (services.length === 0)
+        let count = 0;
+        CLASSES.forEach(function (traffic) {
+            const entry = plan && plan.services ? plan.services[traffic.key] : null;
+            if (!entry || (entry.mode !== "single" && entry.mode !== "redundant")) { return; }
+            const primary = entry.primary === access;
+            const redundant = entry.mode === "redundant" && entry.secondary !== entry.primary;
+            if (!primary && !(redundant && entry.secondary === access)) { return; }
+            fragment.appendChild(element("span", "switch-status-service" + (redundant ? " is-redundant" : ""), traffic.label + (redundant ? " · 冗余" : "")));
+            count++;
+        });
+        if (!count)
         {
-            const empty = document.createElement("span");
-            empty.className = "switch-status-service-empty";
-            empty.textContent = plan.complete ? "暂无承载业务" : "暂无业务分配";
-            fragment.appendChild(empty);
+            fragment.appendChild(element("span", "switch-status-service-empty", plan && plan.valid ? "暂无承载业务" : "暂无业务分配"));
         }
-
-        for (const service of services)
-        {
-            const tag = document.createElement("span");
-            tag.className = "switch-status-service";
-            tag.textContent = service.label;
-
-            if (service.redundant)
-            {
-                tag.classList.add("is-redundant");
-                tag.textContent += " · 冗余";
-            }
-
-            fragment.appendChild(tag);
-        }
-
         container.replaceChildren(fragment);
     }
 
-    function renderLinkBadge(badge, valid, available)
+    function renderLoss(node, loss, extra)
     {
-        badge.textContent = valid ? (available ? "可用" : "不可用") : "待观测";
-        badge.classList.toggle("is-online", valid && available);
-        badge.classList.toggle("is-offline", valid && !available);
+        const valid = loss && (loss.state === "sampled" || loss.state === "idle") && number(loss.loss_permille) && fresh(loss.age_ms, extra);
+        node.textContent = valid ? (loss.loss_permille / 10).toFixed(1) + "%" : "--";
     }
 
-    function renderLoss(element, loss)
+    /**
+     * 5G只认peer_modem来源，缺失时不使用本机信号补位。
+     */
+    function renderLink(refs, data, access, plan, extra)
     {
-        const valid = loss != null && loss.valid === true && isNonNegativeNumber(loss.loss_permille);
-        element.textContent = valid ? formatLoss(loss.loss_permille) : "0.0%";
-        element.title = valid && Number.isInteger(loss.sample_packets) ?
-            "约 250 ms 统计窗口 · " + loss.sample_packets + " 包" : "";
-
-        return valid;
+        const link = data || {};
+        const valid = extra <= 3000 && link.state && link.state !== "pending";
+        const available = valid && link.state === "available";
+        refs.badge.textContent = !valid ? "待观测" : link.state === "disabled" ? "未启用" : available ? "可用" : "不可用";
+        refs.badge.className = "switch-status-badge" + (available ? " is-online" : valid && link.state !== "disabled" ? " is-offline" : "");
+        renderServices(refs.services, plan, access);
+        const signal = link.signal || {};
+        const signalFresh = access === "cellular" ? signal.source === "peer_modem" && number(signal.age_ms) && signal.age_ms + extra <= 15000 : fresh(signal.age_ms, extra);
+        refs.values[0].textContent = signal.valid && number(signal.dbm) && extra <= 3000 && signalFresh ? signal.dbm + " dBm" : "--";
+        const traffic = link.traffic || {};
+        const trafficFresh = traffic.valid && fresh(traffic.age_ms, extra);
+        refs.values[1].textContent = trafficFresh ? rate(traffic.tx_bps) : "--";
+        refs.values[2].textContent = trafficFresh ? rate(traffic.rx_bps) : "--";
+        renderLoss(refs.values[3], link.loss && link.loss.uplink, extra);
+        renderLoss(refs.values[4], link.loss && link.loss.downlink, extra);
+        CLASSES.forEach(function (trafficClass) {
+            const probe = link.probes && link.probes[trafficClass.key];
+            const cells = refs.probes[trafficClass.key];
+            const known = probe && fresh(probe.age_ms, extra) && probe.state !== "pending";
+            const reachable = known && probe.state === "reachable";
+            cells.state.textContent = !known ? "待观测" : reachable ? "可达" : "不可达";
+            cells.state.className = !known ? "" : reachable ? "is-reachable" : "is-unreachable";
+            cells.rtt.textContent = reachable && number(probe.rtt_us) ? (probe.rtt_us / 1000).toFixed(probe.rtt_us < 10000 ? 2 : 1) + " ms" : "--";
+        });
     }
 
-    function renderLinkProbes(prefix, probes)
+    function setRole(nextRole)
     {
-        const results = new Map();
-        let hasResult = false;
-
-        if (Array.isArray(probes))
-        {
-            for (const probe of probes)
-            {
-                if (probe != null && probe.valid === true)
-                {
-                    results.set(probe.class, probe);
-                }
-            }
-        }
-
-        for (const traffic of TRAFFIC_CLASSES)
-        {
-            const probe = results.get(traffic.key);
-            const reachable = probe != null && probe.reachable === true;
-            const state = document.getElementById(prefix + traffic.probeId + "State");
-
-            hasResult = hasResult || probe != null;
-            state.textContent = probe == null ? "--" : (reachable ? "可达" : "不可达");
-            state.classList.toggle("switch-status-path-online", reachable);
-            state.classList.toggle("switch-status-path-offline", probe != null && !reachable);
-            setText(prefix + traffic.probeId + "Rtt", reachable ? formatRtt(probe.rtt_us) : "--");
-        }
-
-        return hasResult;
+        if (nextRole === role) { return; }
+        role = nextRole;
+        selectedNode = null;
+        mode = "collapsed";
+        cards.clear();
+        tabs.clear();
+        field("switchStatusMemberTabs").replaceChildren();
+        field("switchStatusMemberCards").replaceChildren();
+        const policy = field("switchPolicyPanel");
+        policy.hidden = role !== "sta";
+        if (role === "sta") { LinkGSwitchPolicyPanel.mount(); }
+        else { LinkGSwitchPolicyPanel.unmount(); }
     }
 
-    function renderLinkDetails(prefix, link, signal)
+    function renderMembers()
     {
-        const signalValid = Number.isFinite(signal);
-        const traffic = link.traffic;
-        const trafficValid = traffic != null && traffic.valid === true &&
-            (isNonNegativeNumber(traffic.tx_bps) || isNonNegativeNumber(traffic.rx_bps));
-
-        setText(prefix + "Signal", signalValid ? signal + " dBm" : "--");
-        setText(prefix + "TrafficTxRate", trafficValid ? formatBitRate(traffic.tx_bps) : "--");
-        setText(prefix + "TrafficRxRate", trafficValid ? formatBitRate(traffic.rx_bps) : "--");
-        const uplinkValid = renderLoss(document.getElementById(prefix + "UplinkLoss"), link.uplink_loss);
-        const downlinkValid = renderLoss(document.getElementById(prefix + "DownlinkLoss"), link.downlink_loss);
-        const hasMetrics = signalValid || trafficValid || uplinkValid || downlinkValid;
-        const hasProbes = renderLinkProbes(prefix, link.probes);
-
-        document.getElementById(prefix + "Metrics").hidden = !hasMetrics;
-        document.getElementById(prefix + "Probes").hidden = !hasProbes;
-        document.getElementById(prefix + "Details").hidden = !hasMetrics && !hasProbes;
-    }
-
-    function renderSta(sta)
-    {
-        if (sta == null || typeof sta.peer_present !== "boolean" || sta.wifi == null || sta.cellular == null)
+        if (!snapshot) { return; }
+        const members = snapshot.members.slice().sort(function (a, b) { return b.node_id - a.node_id; });
+        const ids = new Set(members.map(function (member) { return member.node_id; }));
+        const ap = role === "ap";
+        const extra = Math.max(0, Date.now() - snapshotAt);
+        const tabRoot = field("switchStatusMemberTabs");
+        const cardRoot = field("switchStatusMemberCards");
+        if (!ids.has(selectedNode))
         {
-            throw new Error("STA 切换状态数据无效");
-        }
-
-        const wifi = sta.wifi;
-        const cellular = sta.cellular;
-        const plan = summarizePlan(sta.peer_present ? sta.plan : null);
-        const wifiValid = sta.observation_valid === true;
-        const cellularValid = cellular.status_valid === true;
-        const wifiAvailable = wifi.available === true;
-        const cellularAvailable = cellular.available === true;
-        const rssi = wifi.radio_valid === true && wifi.statistics_valid === true ? wifi.rssi_dbm : null;
-        let overall = "等待连接 AP";
-
-        if (sta.peer_present)
-        {
-            if (!wifiValid)
+            const old = selectedNode;
+            selectedNode = members.length ? members[0].node_id : null;
+            if (old != null)
             {
-                overall = "等待链路观测";
-            }
-            else if (!wifiAvailable && !(cellularValid && cellularAvailable))
-            {
-                overall = "无可用链路";
-            }
-            else if (plan.services.wifi.length === 0 && plan.services.cellular.length === 0)
-            {
-                overall = "等待业务分配";
-            }
-            else
-            {
-                overall = "已连接";
+                field("switchStatusMemberNotice").textContent = "节点 " + old + " 已离线" + (selectedNode != null ? "，已切换至节点 " + selectedNode : "");
             }
         }
-
-        setText("switchStatusOverall", overall);
-        setPeerSummary(sta.peer_present && Number.isInteger(sta.peer_node_id) ? "AP 节点 " + sta.peer_node_id : "");
-
-        renderLinkBadge(document.getElementById("switchStatusStaWifiBadge"), wifiValid, wifiAvailable);
-        renderLinkBadge(document.getElementById("switchStatusStaCellularBadge"), cellularValid, cellularAvailable);
-        renderServices(document.getElementById("switchStatusStaWifiServices"), plan, "wifi");
-        renderServices(document.getElementById("switchStatusStaCellularServices"), plan, "cellular");
-        renderLinkDetails("switchStatusWifi", wifi, rssi);
-        renderLinkDetails("switchStatusCellular", cellular, cellular.rsrp_dbm);
-    }
-
-    function appendPeerLink(row, plan, access, valid, available)
-    {
-        const cell = row.insertCell();
-        const badge = document.createElement("span");
-        const services = document.createElement("div");
-
-        badge.className = "switch-status-badge";
-        services.className = "switch-status-services";
-        renderLinkBadge(badge, valid, available);
-        renderServices(services, plan, access);
-        cell.append(badge, services);
-
-        return cell;
-    }
-
-    function renderAp(ap)
-    {
-        if (ap == null || !Number.isInteger(ap.peer_count) || !Array.isArray(ap.peers))
-        {
-            throw new Error("AP 切换状态数据无效");
-        }
-
-        const body = document.getElementById("switchStatusApPeersBody");
-        const fragment = document.createDocumentFragment();
-
-        setText("switchStatusOverall", ap.peer_count > 0 ? "已连接" : "等待 STA 接入");
-        setPeerSummary(ap.peer_count > 0 ? ap.peer_count + " 个 STA" : "");
-
-        if (ap.peers.length === 0)
-        {
-            const row = document.createElement("tr");
-            const cell = row.insertCell();
-
-            cell.colSpan = 3;
-            cell.className = "switch-status-table-empty";
-            cell.textContent = "暂无直连 STA";
-            fragment.appendChild(row);
-        }
-
-        for (const peer of ap.peers)
-        {
-            const row = document.createElement("tr");
-            const node = document.createElement("th");
-            const plan = summarizePlan(peer.plan);
-            const valid = peer.path_status_valid === true;
-            const loss = peer.wifi_uplink_loss;
-
-            node.scope = "row";
-            node.textContent = Number.isInteger(peer.node_id) ? peer.node_id : "--";
-            row.appendChild(node);
-
-            const wifi = appendPeerLink(row, plan, "wifi", valid, peer.wifi_path_available === true);
-            appendPeerLink(row, plan, "cellular", valid, peer.cellular_path_available === true);
-
-            if (loss != null && loss.valid === true)
+        cards.forEach(function (entry, id) {
+            if (!ids.has(id)) { entry.card.remove(); cards.delete(id); }
+        });
+        tabs.forEach(function (button, id) {
+            if (!ids.has(id)) { button.remove(); tabs.delete(id); }
+        });
+        members.forEach(function (member, index) {
+            let refs = cards.get(member.node_id);
+            if (!refs) { refs = createCard(member.node_id); cards.set(member.node_id, refs); }
+            refs.heading.textContent = "节点 " + member.node_id;
+            refs.heading.hidden = !ap;
+            refs.card.setAttribute("aria-label", (ap ? "STA 节点 " : "AP 节点 ") + member.node_id + " 的链路详情");
+            refs.card.hidden = ap && mode === "collapsed" && selectedNode !== member.node_id;
+            if (cardRoot.children[index] !== refs.card) { cardRoot.insertBefore(refs.card, cardRoot.children[index] || null); }
+            ACCESS.forEach(function (access) { renderLink(refs.links[access], member[access], access, member.plan, extra); });
+            let button = tabs.get(member.node_id);
+            if (!button)
             {
-                const metric = document.createElement("div");
-                const value = document.createElement("span");
-
-                metric.className = "switch-status-peer-loss";
-                metric.append("上行丢包率 ", value);
-                renderLoss(value, loss);
-                wifi.appendChild(metric);
+                button = element("button", "switch-member-tab", "节点 " + member.node_id);
+                button.type = "button";
+                button.dataset.node = String(member.node_id);
+                button.setAttribute("role", "tab");
+                tabs.set(member.node_id, button);
             }
-
-            fragment.appendChild(row);
-        }
-
-        body.replaceChildren(fragment);
+            const selected = selectedNode === member.node_id;
+            button.classList.toggle("is-selected", selected);
+            button.setAttribute("aria-selected", String(selected));
+            button.tabIndex = selected ? 0 : -1;
+            if (tabRoot.children[index] !== button) { tabRoot.insertBefore(button, tabRoot.children[index] || null); }
+        });
+        field("switchStatusMemberTools").hidden = !ap;
+        tabRoot.hidden = !ap || mode === "expanded" || !members.length;
+        field("switchStatusMemberEmpty").hidden = members.length > 0;
+        field("switchStatusMemberEmpty").textContent = ap ? "暂无已连接的成员节点" : "等待连接 AP";
+        field("switchStatusMemberCollapsed").classList.toggle("is-selected", mode === "collapsed");
+        field("switchStatusMemberExpanded").classList.toggle("is-selected", mode === "expanded");
+        field("switchStatusMemberCollapsed").setAttribute("aria-pressed", String(mode === "collapsed"));
+        field("switchStatusMemberExpanded").setAttribute("aria-pressed", String(mode === "expanded"));
+        field("switchStatusRole").textContent = ap ? "AP" : "STA";
+        field("switchStatusOverall").textContent = members.length ? "已连接" : ap ? "等待 STA 接入" : "等待连接 AP";
+        field("switchStatusPeerSummary").textContent = ap ? members.length + " 个 STA" : members.length ? "AP 节点 " + members[0].node_id : "";
+        field("switchStatusPeerSummary").hidden = !field("switchStatusPeerSummary").textContent;
+        field("switchStatusSummary").hidden = false;
+        field("switchStatusMembersSection").hidden = false;
     }
 
     function renderStatus(data)
     {
-        if (data == null || (data.role !== "sta" && data.role !== "ap"))
+        if (!data || data.schema_version !== 2 || (data.role !== "ap" && data.role !== "sta") || !Array.isArray(data.members) || data.members.length !== data.member_count || data.members.length > 16)
         {
-            throw new Error("切换状态响应数据无效");
+            throw new Error("成员链路状态响应无效");
         }
-
-        if (data.role === "sta")
-        {
-            renderSta(data.sta);
-        }
-        else
-        {
-            renderAp(data.ap);
-        }
-
-        setText("switchStatusRole", data.role === "sta" ? "STA" : "AP");
-        showRoleSection(data.role);
+        const ids = new Set();
+        data.members.forEach(function (member) {
+            if (!member || !Number.isInteger(member.node_id) || member.node_id < 1 || member.node_id > 254 || ids.has(member.node_id))
+            {
+                throw new Error("成员节点编号无效");
+            }
+            ids.add(member.node_id);
+        });
+        setRole(data.role);
+        snapshot = data;
+        snapshotAt = Date.now();
+        renderMembers();
     }
 
-    /****************************** 页面刷新 ******************************/
-
-    /**
-     * 安排下一次自动刷新。
-     */
-    function scheduleRefresh(session)
+    function chooseNode(id, focus)
     {
-        if (!mounted || session !== sessionSerial)
+        if (!snapshot || !snapshot.members.some(function (member) { return member.node_id === id; })) { return; }
+        selectedNode = id;
+        field("switchStatusMemberNotice").textContent = "";
+        renderMembers();
+        if (focus && tabs.has(id))
         {
-            return;
+            tabs.get(id).focus();
+            tabs.get(id).scrollIntoView({block: "nearest", inline: "nearest"});
         }
-
-        if (refreshTimer != null)
-        {
-            clearTimeout(refreshTimer);
-        }
-
-        refreshTimer = setTimeout(function () {
-            refreshTimer = null;
-            refresh(session);
-        }, LINKG_SWITCH_STATUS_REFRESH_INTERVAL_MS);
     }
 
-    /**
-     * 刷新Switch状态页面。
-     */
-    async function refresh(session)
+    function handleNodeClick(event)
     {
-        let response;
+        const button = event.target.closest("[data-node]");
+        if (button) { chooseNode(Number(button.dataset.node), true); }
+    }
 
-        if (!mounted || session !== sessionSerial || activeRequestSession === session)
-        {
-            return;
-        }
+    function handleNodeKey(event)
+    {
+        if (!snapshot || !snapshot.members.length) { return; }
+        const ids = snapshot.members.map(function (member) { return member.node_id; }).sort(function (a, b) { return b - a; });
+        let index = ids.indexOf(selectedNode);
+        if (event.key === "ArrowRight") { index = (index + 1) % ids.length; }
+        else if (event.key === "ArrowLeft") { index = (index - 1 + ids.length) % ids.length; }
+        else if (event.key === "Home") { index = 0; }
+        else if (event.key === "End") { index = ids.length - 1; }
+        else { return; }
+        event.preventDefault();
+        chooseNode(ids[index], true);
+    }
 
-        activeRequestSession = session;
-        setRefreshState("正在读取状态…", "is-warning", true);
+    function collapse()
+    {
+        mode = "collapsed";
+        renderMembers();
+    }
 
+    function expand()
+    {
+        mode = "expanded";
+        renderMembers();
+    }
+
+    function refreshState(text, state, busy)
+    {
+        field("switchStatusRefreshText").textContent = text;
+        field("switchStatusRefreshIndicator").className = "switch-status-refresh-dot " + state;
+        field("switchStatusRefreshButton").disabled = busy;
+    }
+
+    async function refresh(token)
+    {
+        if (!mounted || token !== session || activeRequest === token) { return; }
+        activeRequest = token;
+        refreshState("正在读取状态…", "is-warning", true);
         try
         {
-            response = await LinkGSwitchStatusApi.get();
-
-            if (!mounted || session !== sessionSerial)
-            {
-                return;
-            }
-
-            if (response.data == null)
-            {
-                throw new Error("切换状态响应缺少data");
-            }
-
+            const response = await LinkGSwitchStatusApi.get();
+            if (!mounted || token !== session) { return; }
             renderStatus(response.data);
-            setRefreshState(formatRefreshTime(new Date()), "is-online", false);
+            refreshState("已更新", "is-online", false);
         }
         catch (error)
         {
-            if (mounted && session === sessionSerial)
+            if (mounted && token === session)
             {
-                setRefreshState("读取失败，正在重试", "is-offline", false);
-                console.warn("Switch状态刷新失败:", error.message);
+                renderMembers();
+                refreshState(snapshot ? "读取失败，显示上次结果" : "读取失败，正在重试", "is-offline", false);
             }
         }
         finally
         {
-            if (activeRequestSession === session)
+            if (activeRequest === token) { activeRequest = null; }
+            if (mounted && token === session)
             {
-                activeRequestSession = null;
+                clearTimeout(timer);
+                timer = setTimeout(function () { refresh(token); }, REFRESH_MS);
             }
-
-            scheduleRefresh(session);
         }
     }
 
-    /**
-     * 处理手动刷新。
-     */
-    function handleRefreshClick()
+    function handleRefresh()
     {
-        if (!mounted)
-        {
-            return;
-        }
-
-        if (refreshTimer != null)
-        {
-            clearTimeout(refreshTimer);
-            refreshTimer = null;
-        }
-
-        LinkGSwitchPolicyPanel.refresh();
-        refresh(sessionSerial);
+        if (role === "sta") { LinkGSwitchPolicyPanel.refresh(); }
+        clearTimeout(timer);
+        refresh(session);
     }
 
-    /****************************** 页面生命周期 ******************************/
-
-    /**
-     * 进入切换状态页面。
-     */
     function mount()
     {
-        const button = document.getElementById("switchStatusRefreshButton");
-
-        if (mounted)
-        {
-            return;
-        }
-
+        if (mounted) { return; }
         mounted = true;
-        sessionSerial++;
-        activeRequestSession = null;
-
-        if (button != null)
-        {
-            button.addEventListener("click", handleRefreshClick);
-        }
-
-        showRoleSection("");
-        refresh(sessionSerial);
+        session++;
+        role = "";
+        mode = "collapsed";
+        selectedNode = null;
+        snapshot = null;
+        activeRequest = null;
+        field("switchPolicyPanel").hidden = true;
+        field("switchStatusRefreshButton").addEventListener("click", handleRefresh);
+        field("switchStatusMemberTabs").addEventListener("click", handleNodeClick);
+        field("switchStatusMemberTabs").addEventListener("keydown", handleNodeKey);
+        field("switchStatusMemberCollapsed").addEventListener("click", collapse);
+        field("switchStatusMemberExpanded").addEventListener("click", expand);
+        refresh(session);
     }
 
-    /**
-     * 离开切换状态页面。
-     */
     function unmount()
     {
-        const button = document.getElementById("switchStatusRefreshButton");
-        LinkGSwitchPolicyPanel.unmount();
-
+        if (!mounted) { return; }
         mounted = false;
-        sessionSerial++;
-        activeRequestSession = null;
-
-        if (refreshTimer != null)
-        {
-            clearTimeout(refreshTimer);
-            refreshTimer = null;
-        }
-
-        if (button != null)
-        {
-            button.removeEventListener("click", handleRefreshClick);
-        }
+        session++;
+        activeRequest = null;
+        clearTimeout(timer);
+        timer = null;
+        LinkGSwitchPolicyPanel.unmount();
+        field("switchStatusRefreshButton").removeEventListener("click", handleRefresh);
+        field("switchStatusMemberTabs").removeEventListener("click", handleNodeClick);
+        field("switchStatusMemberTabs").removeEventListener("keydown", handleNodeKey);
+        field("switchStatusMemberCollapsed").removeEventListener("click", collapse);
+        field("switchStatusMemberExpanded").removeEventListener("click", expand);
+        cards.clear();
+        tabs.clear();
     }
 
-    /****************************** 模块导出 ******************************/
-
     window.LinkGPages = window.LinkGPages || {};
-
-    window.LinkGPages["switch/status"] = {
-        mount: mount,
-        unmount: unmount
-    };
+    window.LinkGPages["switch/status"] = {mount: mount, unmount: unmount};
 })();

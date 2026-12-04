@@ -23,4 +23,6 @@ int linkg_switch_tx_send_plan_ack(linkg_packet_pool_t *pool, uint8_t peer_node_i
 int linkg_switch_tx_send_maintenance(linkg_packet_pool_t *pool, uint8_t peer_node_id, uint32_t message_id, const linkg_switch_wire_maintenance_t *maintenance);
 int linkg_switch_tx_send_maintenance_ack(linkg_packet_pool_t *pool, uint8_t peer_node_id, uint32_t message_id, const linkg_switch_wire_maintenance_ack_t *ack);
 
+int linkg_switch_tx_send_member_status(linkg_packet_pool_t *pool, uint8_t peer_node_id, uint32_t message_id, const linkg_switch_wire_member_status_t *report);
+
 #endif

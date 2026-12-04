@@ -26,6 +26,7 @@
 #include "switch_policy_internal.h"
 #include "switch_policy_operation.h"
 #include "switch_report.h"
+#include "switch_member_status.h"
 #include "switch_plan_reconcile.h"
 
 /****************************** 内部辅助 ******************************/
@@ -583,6 +584,12 @@ static int _linkg_switch_runtime_poll_timeout_locked(uint64_t now_us)
         }
     }
 
+    candidate_us = g_switch.next_member_us;
+    if (candidate_us < deadline_us)
+    {
+        deadline_us = candidate_us;
+    }
+
     candidate_us = linkg_switch_maintenance_next_deadline_locked();
     if (candidate_us < deadline_us)
     {
@@ -674,6 +681,9 @@ void linkg_switch_worker(linkg_thread_t *thread, void *user_data)
 
         now_us = linkg_time_monotonic_us();
         _linkg_switch_runtime_process_due(now_us, control_processed);
+
+        // 展示任务独立到期，纯展示唤醒不推进Policy或Verify，也不会遗留过期poll截止时间。
+        (void)linkg_switch_member_status_process(linkg_time_monotonic_us());
 
         pthread_mutex_lock(&g_switch.lock);
 

@@ -20,6 +20,7 @@
 #include "switch_event.h"
 #include "switch_internal.h"
 #include "switch_report.h"
+#include "switch_member_status.h"
 #include "switch_wire.h"
 
 /****************************** 接收校验 ******************************/
@@ -194,6 +195,11 @@ static int _linkg_switch_rx_dispatch(linkg_device_role_t role, uint8_t peer_node
 
     switch (message->header.type)
     {
+        case LINKG_SWITCH_WIRE_TYPE_MEMBER_STATUS:
+        {
+            return linkg_switch_member_status_receive(peer_node_id, message->header.message_id, &message->payload.member_status);
+        }
+
         case LINKG_SWITCH_WIRE_TYPE_QUALITY_REPORT:
         {
             return _linkg_switch_rx_dispatch_quality(role, peer_node_id, message);

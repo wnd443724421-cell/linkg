@@ -71,103 +71,17 @@
         </form>
     </section>
 
-    <div id="switchStatusStaSection" class="page-card switch-status-panel" hidden>
-        <div class="switch-status-link-grid">
-            <div class="switch-status-link-column">
-                <section class="switch-status-link-card" aria-labelledby="switchStatusWifiTitle">
-                    <div class="switch-status-link-header">
-                        <h2 id="switchStatusWifiTitle">Wi-Fi 链路</h2>
-                        <span id="switchStatusStaWifiBadge" class="switch-status-badge">待观测</span>
-                    </div>
-                    <div id="switchStatusStaWifiServices" class="switch-status-services"></div>
-                </section>
-                <div id="switchStatusWifiDetails" class="switch-status-link-details" hidden>
-                    <section id="switchStatusWifiMetrics" aria-labelledby="switchStatusWifiQualityTitle" hidden>
-                        <h2 id="switchStatusWifiQualityTitle" class="page-card-title">Wi-Fi 质量</h2>
-                        <dl class="switch-status-metrics">
-                            <div><dt>信号强度</dt><dd id="switchStatusWifiSignal">--</dd></div>
-                            <div><dt>发送速率</dt><dd id="switchStatusWifiTrafficTxRate">--</dd></div>
-                            <div><dt>接收速率</dt><dd id="switchStatusWifiTrafficRxRate">--</dd></div>
-                            <div><dt>上行丢包率</dt><dd id="switchStatusWifiUplinkLoss">--</dd></div>
-                            <div><dt>下行丢包率</dt><dd id="switchStatusWifiDownlinkLoss">--</dd></div>
-                        </dl>
-                    </section>
-
-                    <section id="switchStatusWifiProbes" aria-labelledby="switchStatusWifiProbeTitle" hidden>
-                        <div class="switch-status-probe-heading">
-                            <h2 id="switchStatusWifiProbeTitle" class="page-card-title">Wi-Fi 业务探测</h2>
-                        </div>
-                        <table class="switch-status-probe-table" aria-label="Wi-Fi 业务探测结果">
-                            <thead>
-                                <tr><th scope="col">业务类别</th><th scope="col">可达状态</th><th scope="col">往返时延</th></tr>
-                            </thead>
-                            <tbody>
-                                <tr><th scope="row">实时业务</th><td id="switchStatusWifiProbeRealtimeState">--</td><td id="switchStatusWifiProbeRealtimeRtt">--</td></tr>
-                                <tr><th scope="row">视频业务</th><td id="switchStatusWifiProbeVideoState">--</td><td id="switchStatusWifiProbeVideoRtt">--</td></tr>
-                                <tr><th scope="row">普通数据</th><td id="switchStatusWifiProbeDataState">--</td><td id="switchStatusWifiProbeDataRtt">--</td></tr>
-                            </tbody>
-                        </table>
-                    </section>
-                </div>
-            </div>
-
-            <div class="switch-status-link-column">
-                <section class="switch-status-link-card" aria-labelledby="switchStatusCellularTitle">
-                    <div class="switch-status-link-header">
-                        <h2 id="switchStatusCellularTitle">5G 链路</h2>
-                        <span id="switchStatusStaCellularBadge" class="switch-status-badge">待观测</span>
-                    </div>
-                    <div id="switchStatusStaCellularServices" class="switch-status-services"></div>
-                </section>
-                <div id="switchStatusCellularDetails" class="switch-status-link-details" hidden>
-                    <section id="switchStatusCellularMetrics" aria-labelledby="switchStatusCellularQualityTitle" hidden>
-                        <h2 id="switchStatusCellularQualityTitle" class="page-card-title">5G 质量</h2>
-                        <dl class="switch-status-metrics">
-                            <div><dt title="参考信号接收功率">RSRP</dt><dd id="switchStatusCellularSignal">--</dd></div>
-                            <div><dt>发送速率</dt><dd id="switchStatusCellularTrafficTxRate">--</dd></div>
-                            <div><dt>接收速率</dt><dd id="switchStatusCellularTrafficRxRate">--</dd></div>
-                            <div><dt>上行丢包率</dt><dd id="switchStatusCellularUplinkLoss">--</dd></div>
-                            <div><dt>下行丢包率</dt><dd id="switchStatusCellularDownlinkLoss">--</dd></div>
-                        </dl>
-                    </section>
-
-                    <section id="switchStatusCellularProbes" aria-labelledby="switchStatusCellularProbeTitle" hidden>
-                        <div class="switch-status-probe-heading">
-                            <h2 id="switchStatusCellularProbeTitle" class="page-card-title">5G 业务探测</h2>
-                        </div>
-                        <table class="switch-status-probe-table" aria-label="5G 业务探测结果">
-                            <thead>
-                                <tr><th scope="col">业务类别</th><th scope="col">可达状态</th><th scope="col">往返时延</th></tr>
-                            </thead>
-                            <tbody>
-                                <tr><th scope="row">实时业务</th><td id="switchStatusCellularProbeRealtimeState">--</td><td id="switchStatusCellularProbeRealtimeRtt">--</td></tr>
-                                <tr><th scope="row">视频业务</th><td id="switchStatusCellularProbeVideoState">--</td><td id="switchStatusCellularProbeVideoRtt">--</td></tr>
-                                <tr><th scope="row">普通数据</th><td id="switchStatusCellularProbeDataState">--</td><td id="switchStatusCellularProbeDataRtt">--</td></tr>
-                            </tbody>
-                        </table>
-                    </section>
-                </div>
+    <section id="switchStatusMembersSection" class="page-card switch-status-panel" hidden>
+        <div id="switchStatusMemberTools" class="switch-member-tools">
+            <h2 class="page-card-title">成员链路状态</h2>
+            <div class="switch-member-modes" role="group" aria-label="成员展示方式">
+                <button id="switchStatusMemberCollapsed" type="button" class="is-selected" aria-pressed="true">收起</button>
+                <button id="switchStatusMemberExpanded" type="button" aria-pressed="false">平铺</button>
             </div>
         </div>
-    </div>
-
-    <section id="switchStatusApSection" class="page-card" hidden>
-        <div class="page-card-header">
-            <h2 class="page-card-title">直连 STA 的链路</h2>
-        </div>
-        <div class="page-table-wrap">
-            <table class="page-table switch-status-peer-table" aria-label="直连 STA 的链路和承载业务">
-                <thead>
-                    <tr>
-                        <th scope="col">节点</th>
-                        <th scope="col">Wi-Fi 链路</th>
-                        <th scope="col">5G 链路</th>
-                    </tr>
-                </thead>
-                <tbody id="switchStatusApPeersBody">
-                    <tr><td colspan="3" class="switch-status-table-empty">正在读取直连 STA…</td></tr>
-                </tbody>
-            </table>
-        </div>
+        <div id="switchStatusMemberTabs" class="switch-member-tabs" role="tablist" aria-label="选择成员节点"></div>
+        <p id="switchStatusMemberNotice" class="switch-member-notice" role="status"></p>
+        <div id="switchStatusMemberCards"></div>
+        <div id="switchStatusMemberEmpty" class="switch-member-empty" hidden>暂无已连接的成员节点</div>
     </section>
 </div>

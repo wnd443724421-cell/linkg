@@ -20,6 +20,7 @@
 #include "linkg_thread.h"
 
 #include "switch_event.h"
+#include "switch_member_status.h"
 #include "switch_maintenance.h"
 #include "switch_observation.h"
 #include "switch_plan.h"
@@ -121,6 +122,8 @@ typedef struct
     uint8_t                                 peer_node_id; // 当前直接Peer节点编号
     uint32_t                                generation;   // Peer运行代际，过滤旧事件和回调
 
+    linkg_switch_member_runtime_t           member;       // 独立展示状态，不参与策略判决
+
     // Peer公共业务状态
     linkg_send_plan_t                       plan;        // 当前本地生效的三类业务发送计划
     linkg_switch_maintenance_peer_runtime_t maintenance; // 当前Peer的Maintenance运行状态
@@ -175,6 +178,9 @@ typedef struct
     uint64_t                                 next_observation_us;          // STA下一轮观测快照刷新时间
     uint64_t                                 next_quality_fast_us;         // STA下一轮Wi-Fi Probe快速检测时间
     uint64_t                                 next_reconcile_us;            // AP/STA下一轮发送计划校准时间
+    uint64_t                                 next_member_us;         // 双向成员状态下一次采样时间
+    uint32_t                                 next_member_message_id; // 成员展示回报序号
+    uint32_t                                 next_member_epoch;      // 本机接收统计实例分配基线
     uint64_t                                 next_report_us;               // AP下一轮质量上报时间
     bool                                     reconcile_pending;            // AP/STA是否存在待处理的立即发送计划校准请求
 

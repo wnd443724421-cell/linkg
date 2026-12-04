@@ -34,6 +34,13 @@ int linkg_discovery_deinit(void);
 
 /****************************** 状态查询 ******************************/
 
+typedef struct
+{
+    uint64_t local_session_id; // 本机当前Discovery会话
+    uint64_t peer_session_id;  // 直接Peer当前Discovery会话
+} linkg_discovery_session_snapshot_t;
+
+int linkg_discovery_get_session_snapshot(uint8_t peer_node_id, linkg_discovery_session_snapshot_t *snapshot);
 int linkg_discovery_get_network_node_count(uint32_t *count);
 int linkg_discovery_get_topology_snapshot(linkg_discovery_topology_snapshot_t *snapshot);
 int linkg_discovery_node_online(uint8_t node_id, bool *online);

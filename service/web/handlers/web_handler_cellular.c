@@ -19,14 +19,11 @@
 #include "linkg_config.h"
 #include "linkg_json.h"
 #include "linkg_network.h"
-#include "linkg_node.h"
-#include "linkg_path_probe.h"
 #include "linkg_system_resources.h"
 #include "linkg_time.h"
 
 /****************************** 模块常量 ******************************/
 
-#define LINKG_WEB_CELLULAR_PROBE_MAX_AGE_MS 3000U // 周期Probe超过三个普通发送周期后不展示RTT
 
 /****************************** 内部辅助 ******************************/
 
@@ -236,341 +233,6 @@ static const char *_linkg_web_cellular_network_type_string(linkg_cellular_networ
 /****************************** 状态JSON辅助 ******************************/
 
 /**
- * @brief 判断周期Probe结果是否仍在允许的展示时间内。
- */
-static bool _linkg_web_cellular_probe_is_fresh(const linkg_path_probe_class_snapshot_t *probe, uint64_t now_us)
-{
-    if (probe == NULL || probe->updated_us == 0U || probe->updated_us > now_us)
-    {
-        return false;
-    }
-
-    return now_us - probe->updated_us <= (uint64_t)LINKG_WEB_CELLULAR_PROBE_MAX_AGE_MS * 1000U;
-}
-
-/**
- * @brief 构造单个业务类别的周期Probe状态JSON。
- */
-static int _linkg_web_cellular_status_build_probe_class(const linkg_path_probe_class_snapshot_t *probe, uint64_t now_us, cJSON **out)
-{
-    cJSON *object;
-    bool   valid;
-    bool   reachable;
-    int    ret;
-
-    if (out == NULL)
-    {
-        return -EINVAL;
-    }
-
-    *out = NULL;
-
-    valid     = probe != NULL && probe->valid && _linkg_web_cellular_probe_is_fresh(probe, now_us);
-    reachable = valid && probe->reachable;
-
-    object = cJSON_CreateObject();
-    if (object == NULL)
-    {
-        return -ENOMEM;
-    }
-
-    ret = linkg_json_add_bool(object, "valid", valid);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-
-    ret = linkg_json_add_bool(object, "reachable", reachable);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-
-    if (reachable)
-    {
-        ret = linkg_json_add_uint32(object, "rtt_us", probe->rtt_us);
-        if (ret != LINKG_JSON_OK)
-        {
-            goto error;
-        }
-    }
-
-    *out = object;
-
-    return 0;
-
-error:
-    cJSON_Delete(object);
-
-    return _linkg_web_cellular_json_error(ret);
-}
-
-/**
- * @brief 构造Cellular Path三业务类别周期Probe状态JSON。
- */
-static int _linkg_web_cellular_status_build_probe(const linkg_path_probe_path_snapshot_t *path, uint64_t now_us, cJSON **out)
-{
-    const linkg_path_probe_class_snapshot_t *class_probe;
-    cJSON                                   *object;
-    cJSON                                   *class_object;
-    int                                      ret;
-
-    if (out == NULL)
-    {
-        return -EINVAL;
-    }
-
-    *out = NULL;
-
-    object = cJSON_CreateObject();
-    if (object == NULL)
-    {
-        return -ENOMEM;
-    }
-
-    class_probe  = path != NULL ? &path->classes[LINKG_TRANSPORT_CLASS_REALTIME] : NULL;
-    class_object = NULL;
-    ret = _linkg_web_cellular_status_build_probe_class(class_probe, now_us, &class_object);
-    if (ret != 0)
-    {
-        goto error;
-    }
-
-    ret = linkg_json_add_object(object, "realtime", class_object);
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(class_object);
-        goto json_error;
-    }
-
-    class_probe  = path != NULL ? &path->classes[LINKG_TRANSPORT_CLASS_VIDEO] : NULL;
-    class_object = NULL;
-    ret = _linkg_web_cellular_status_build_probe_class(class_probe, now_us, &class_object);
-    if (ret != 0)
-    {
-        goto error;
-    }
-
-    ret = linkg_json_add_object(object, "video", class_object);
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(class_object);
-        goto json_error;
-    }
-
-    class_probe  = path != NULL ? &path->classes[LINKG_TRANSPORT_CLASS_DATA] : NULL;
-    class_object = NULL;
-    ret = _linkg_web_cellular_status_build_probe_class(class_probe, now_us, &class_object);
-    if (ret != 0)
-    {
-        goto error;
-    }
-
-    ret = linkg_json_add_object(object, "data", class_object);
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(class_object);
-        goto json_error;
-    }
-
-    *out = object;
-
-    return 0;
-
-json_error:
-    ret = _linkg_web_cellular_json_error(ret);
-
-error:
-    cJSON_Delete(object);
-
-    return ret;
-}
-
-/**
- * @brief 构造指定直接Peer的Cellular Path状态JSON。
- */
-static int _linkg_web_cellular_status_build_path_peer(uint8_t node_id, uint64_t now_us, cJSON **out)
-{
-    linkg_path_probe_peer_snapshot_t       snapshot;
-    const linkg_path_probe_path_snapshot_t *path;
-    cJSON                                  *object;
-    cJSON                                  *probe;
-    bool                                    active;
-    int                                     ret;
-
-    if (out == NULL)
-    {
-        return -EINVAL;
-    }
-
-    *out = NULL;
-
-    memset(&snapshot, 0, sizeof(snapshot));
-    ret = linkg_path_probe_get_peer_snapshot(node_id, &snapshot);
-
-    if (ret == 0)
-    {
-        active = snapshot.cellular.active;
-        path   = active ? &snapshot.cellular : NULL;
-    }
-    else if (ret == -ENOENT || ret == -ENODEV || ret == -ENETDOWN)
-    {
-        active = false;
-        path   = NULL;
-    }
-    else
-    {
-        return ret;
-    }
-
-    object = cJSON_CreateObject();
-    if (object == NULL)
-    {
-        return -ENOMEM;
-    }
-
-    ret = linkg_json_add_uint16(object, "node_id", node_id);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-
-    ret = linkg_json_add_bool(object, "active", active);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-
-    probe = NULL;
-    ret = _linkg_web_cellular_status_build_probe(path, now_us, &probe);
-    if (ret != 0)
-    {
-        cJSON_Delete(object);
-        return ret;
-    }
-
-    ret = linkg_json_add_object(object, "probe", probe);
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(probe);
-        goto error;
-    }
-
-    *out = object;
-
-    return 0;
-
-error:
-    cJSON_Delete(object);
-
-    return _linkg_web_cellular_json_error(ret);
-}
-
-/**
- * @brief 构造当前全部直接Peer的Cellular Path状态JSON。
- */
-static int _linkg_web_cellular_status_build_path(linkg_device_role_t role, bool path_enabled, uint64_t now_us, cJSON **out)
-{
-    linkg_node_peer_snapshot_t peer_snapshot;
-    cJSON                     *object;
-    cJSON                     *peers;
-    cJSON                     *peer;
-    uint32_t                   peer_count;
-    uint32_t                   found_count;
-    uint32_t                   node_id;
-    int                        ret;
-
-    if (out == NULL)
-    {
-        return -EINVAL;
-    }
-
-    *out = NULL;
-
-    object = cJSON_CreateObject();
-    peers  = cJSON_CreateArray();
-    if (object == NULL || peers == NULL)
-    {
-        cJSON_Delete(object);
-        cJSON_Delete(peers);
-        return -ENOMEM;
-    }
-
-    if (path_enabled)
-    {
-        if (role != LINKG_DEVICE_ROLE_AP && role != LINKG_DEVICE_ROLE_STA)
-        {
-            ret = -EINVAL;
-            goto error;
-        }
-
-        ret = linkg_node_get_peer_count(&peer_count);
-        if (ret != 0)
-        {
-            goto error;
-        }
-
-        found_count = 0U;
-
-        for (node_id = LINKG_RESOURCE_NODE_ID_MIN; node_id <= LINKG_RESOURCE_NODE_ID_MAX && found_count < peer_count; node_id++)
-        {
-            ret = linkg_node_get_peer_snapshot((uint8_t)node_id, &peer_snapshot);
-            if (ret == -ENOENT)
-            {
-                continue;
-            }
-
-            if (ret != 0)
-            {
-                goto error;
-            }
-
-            found_count++;
-
-            if ((role == LINKG_DEVICE_ROLE_AP && peer_snapshot.info.role != LINKG_DEVICE_ROLE_STA) ||
-                (role == LINKG_DEVICE_ROLE_STA && peer_snapshot.info.role != LINKG_DEVICE_ROLE_AP))
-            {
-                continue;
-            }
-
-            peer = NULL;
-            ret = _linkg_web_cellular_status_build_path_peer(peer_snapshot.info.node_id, now_us, &peer);
-            if (ret != 0)
-            {
-                goto error;
-            }
-
-            if (!cJSON_AddItemToArray(peers, peer))
-            {
-                cJSON_Delete(peer);
-                ret = -ENOMEM;
-                goto error;
-            }
-        }
-    }
-
-    ret = linkg_json_add_array(object, "peers", peers);
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(peers);
-        goto json_error;
-    }
-
-    *out = object;
-
-    return 0;
-
-json_error:
-    ret = _linkg_web_cellular_json_error(ret);
-
-error:
-    cJSON_Delete(peers);
-    cJSON_Delete(object);
-
-    return ret;
-}
-
-/**
  * @brief 构造蜂窝本机状态JSON。
  */
 static int _linkg_web_cellular_status_build_local(const linkg_cellular_local_status_t *local, cJSON **out)
@@ -728,8 +390,7 @@ error:
 /**
  * @brief 构造单个地址族的公网探测异常记录，时长使用服务端单调时钟计算。
  */
-static int _linkg_web_cellular_build_probe_history(cJSON *parent, const char *name,
-                                                  const linkg_cellular_probe_history_t *history)
+static int _linkg_web_cellular_build_probe_history(cJSON *parent, const char *name, const linkg_cellular_probe_history_t *history)
 {
     cJSON   *object;
     uint64_t now_ms;
@@ -1094,8 +755,6 @@ int _linkg_web_handler_cellular_status_get(const cJSON *param, char **response)
     cJSON                           *local;
     cJSON                           *network;
     cJSON                           *data_status;
-    cJSON                           *path;
-    uint64_t                         now_us;
     bool                             available;
     bool                             internet_available;
     int                              ret;
@@ -1229,23 +888,6 @@ int _linkg_web_handler_cellular_status_get(const cJSON *param, char **response)
             cJSON_Delete(data_status);
             goto error;
         }
-    }
-
-    now_us = linkg_time_monotonic_us();
-    path   = NULL;
-
-    ret = _linkg_web_cellular_status_build_path(config.device.role, config.paths.cellular.enabled, now_us, &path);
-    if (ret != 0)
-    {
-        cJSON_Delete(data);
-        return ret;
-    }
-
-    ret = linkg_json_add_object(data, "path", path);
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(path);
-        goto error;
     }
 
     return _linkg_web_response_success(LINKG_WEB_CMD_CELLULAR_STATUS_GET, data, NULL, response);

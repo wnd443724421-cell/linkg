@@ -1169,3 +1169,44 @@ int linkg_discovery_set_cellular_enabled(bool enabled)
 
     return 0;
 }
+
+
+/**
+ * @brief 按值复制当前双方会话，仅允许在线且未关闭的直接Peer。
+ */
+int linkg_discovery_get_session_snapshot(uint8_t peer_node_id, linkg_discovery_session_snapshot_t *snapshot)
+{
+    int ret = -ENOENT;
+
+    if (snapshot == NULL)
+    {
+        return -EINVAL;
+    }
+    memset(snapshot, 0, sizeof(*snapshot));
+    if (!g_discovery.initialized)
+    {
+        return -ENODEV;
+    }
+    pthread_mutex_lock(&g_discovery.lock);
+    if (!g_discovery.running)
+    {
+        ret = -ESHUTDOWN;
+    }
+    else
+    {
+        for (uint32_t index = 0U; index < LINKG_NODE_PEER_MAX; index++)
+        {
+            const linkg_discovery_peer_t *peer = &g_discovery.peers[index];
+
+            if (peer->used && peer->online && !peer->session_closed && peer->report.node.node_id == peer_node_id)
+            {
+                snapshot->local_session_id = g_discovery.local_report.session_id;
+                snapshot->peer_session_id = peer->report.session_id;
+                ret = snapshot->local_session_id != 0U && snapshot->peer_session_id != 0U ? 0 : -EAGAIN;
+                break;
+            }
+        }
+    }
+    pthread_mutex_unlock(&g_discovery.lock);
+    return ret;
+}

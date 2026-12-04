@@ -24,8 +24,6 @@
 #include "linkg_json.h"
 #include "linkg_network.h"
 #include "linkg_link_manager.h"
-#include "linkg_node.h"
-#include "linkg_path_probe.h"
 #include "linkg_system_resources.h"
 #include "linkg_time.h"
 #include "linkg_wifi.h"
@@ -35,7 +33,6 @@
 /****************************** 模块常量 ******************************/
 
 #define LINKG_WEB_WIFI_STATUS_MAX_AGE_MS 2400U // 允许三个Wi-Fi状态采集周期
-#define LINKG_WEB_WIFI_PROBE_MAX_AGE_MS  3000U // 周期Probe超过三个发送周期后不展示RTT
 
 /****************************** 配置辅助 ******************************/
 
@@ -430,18 +427,6 @@ static const char *_linkg_web_wifi_narrow_mode_string(linkg_wifi_narrow_mode_t m
     return "unknown";
 }
 
-/**
- * @brief 将对端连接状态转换为Web协议字符串。
- */
-static const char *_linkg_web_wifi_peer_state_string(linkg_wifi_peer_state_t state)
-{
-    if (state == LINKG_WIFI_PEER_STATE_CONNECTED)
-    {
-        return "connected";
-    }
-    return "disconnected";
-}
-
 /****************************** 状态通用辅助 ******************************/
 
 /**
@@ -471,25 +456,6 @@ static int _linkg_web_wifi_status_add_uint64(cJSON *object, const char *key, uin
 }
 
 /**
- * @brief 将驱动累计计数写为十进制字符串，避免Web端丢失64位整数精度。
- */
-static int _linkg_web_wifi_status_add_counter(cJSON *object, const char *key, uint64_t value)
-{
-    char text[32];
-    int  written;
-    if (object == NULL || key == NULL)
-    {
-        return LINKG_JSON_ERR_PARAM;
-    }
-    written = snprintf(text, sizeof(text), "%" PRIu64, value);
-    if (written < 0 || (size_t)written >= sizeof(text))
-    {
-        return LINKG_JSON_ERR_PARAM;
-    }
-    return linkg_json_add_string(object, key, text);
-}
-
-/**
  * @brief 将MAC地址写入JSON对象。
  */
 static int _linkg_web_wifi_status_add_mac(cJSON *object, const char *key, const uint8_t mac[LINKG_WIFI_MAC_LENGTH])
@@ -500,373 +466,9 @@ static int _linkg_web_wifi_status_add_mac(cJSON *object, const char *key, const 
     return linkg_json_add_string(object, key, text);
 }
 
-/**
- * @brief 向对端JSON写入驱动累计统计。
- */
-static int _linkg_web_wifi_status_add_driver(cJSON *object, const linkg_wifi_peer_status_t *peer)
-{
-    cJSON *driver;
-    int    ret;
-    driver = cJSON_CreateObject();
-    if (driver == NULL)
-    {
-        return LINKG_JSON_ERR_MEMORY;
-    }
-    ret = _linkg_web_wifi_status_add_counter(driver, "tx_bytes", peer->driver_tx_bytes);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = _linkg_web_wifi_status_add_counter(driver, "rx_bytes", peer->driver_rx_bytes);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = _linkg_web_wifi_status_add_counter(driver, "tx_packets", peer->driver_tx_packets);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = _linkg_web_wifi_status_add_counter(driver, "rx_packets", peer->driver_rx_packets);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = _linkg_web_wifi_status_add_counter(driver, "tx_failed", peer->driver_tx_failed);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = linkg_json_add_object(object, "driver", driver);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    return LINKG_JSON_OK;
-error:
-    cJSON_Delete(driver);
-    return ret;
-}
-
 /****************************** Probe状态辅助 ******************************/
 
-/**
- * @brief 将Wi-Fi MAC对应到当前已注册的业务Path节点。
- *
- * Path的下一跳是Wi-Fi IPv4地址，末字节即Node ID。通过内核ARP确认
- * 该IPv4确实属于无线驱动上报的MAC，避免AP多对端时串用Probe结果。
- */
-static int _linkg_web_wifi_status_peer_node_id(const uint8_t mac[LINKG_WIFI_MAC_LENGTH], uint8_t *node_id)
-{
-    linkg_path_endpoint_t endpoints[LINKG_NODE_PEER_MAX];
-    const struct sockaddr_in *address;
-    struct arpreq              arp;
-    uint32_t                   count;
-    uint32_t                   index;
-    uint32_t                   link_id;
-    uint32_t                   host_address;
-    int                        socket_fd;
-    int                        ret;
-    if (mac == NULL || node_id == NULL)
-    {
-        return -EINVAL;
-    }
-    link_id = linkg_link_manager_get_id(LINKG_LINK_ACCESS_WIFI);
-    if (link_id == LINKG_LINK_ID_INVALID)
-    {
-        return -ENOENT;
-    }
-    ret = linkg_node_get_path_endpoints(link_id, endpoints, LINKG_NODE_PEER_MAX, &count);
-    if (ret != 0)
-    {
-        return ret;
-    }
-    socket_fd = socket(AF_INET, SOCK_DGRAM, 0);
-    if (socket_fd < 0)
-    {
-        return -errno;
-    }
-    ret = -ENOENT;
-    for (index = 0U; index < count; index++)
-    {
-        address = (const struct sockaddr_in *)&endpoints[index].address;
-        if (endpoints[index].length < sizeof(*address) || address->sin_family != AF_INET)
-        {
-            continue;
-        }
-        memset(&arp, 0, sizeof(arp));
-        memcpy(&arp.arp_pa, address, sizeof(arp.arp_pa));
-        (void)snprintf(arp.arp_dev, sizeof(arp.arp_dev), "%s", LINKG_RESOURCE_INTERFACE_WIFI);
-        if (ioctl(socket_fd, SIOCGARP, &arp) != 0 ||
-            (arp.arp_flags & ATF_COM) == 0 ||
-            arp.arp_ha.sa_family != ARPHRD_ETHER ||
-            memcmp(arp.arp_ha.sa_data, mac, LINKG_WIFI_MAC_LENGTH) != 0)
-        {
-            continue;
-        }
-        host_address = ntohl(address->sin_addr.s_addr);
-        *node_id     = (uint8_t)(host_address & 0xFFU);
-        ret          = 0;
-        break;
-    }
-    (void)close(socket_fd);
-    return ret;
-}
-
-/**
- * @brief 判断周期Probe结果是否仍在允许的展示时间内。
- */
-static bool _linkg_web_wifi_probe_is_fresh(const linkg_path_probe_class_snapshot_t *probe, uint64_t now_us)
-{
-    if (probe == NULL || probe->updated_us == 0U || probe->updated_us > now_us)
-    {
-        return false;
-    }
-
-    return now_us - probe->updated_us <= (uint64_t)LINKG_WEB_WIFI_PROBE_MAX_AGE_MS * 1000U;
-}
-
-/**
- * @brief 将单个业务类别的周期Probe状态加入JSON对象。
- */
-static int _linkg_web_wifi_status_add_probe_class(cJSON *object, const char *key, const linkg_path_probe_class_snapshot_t *probe, uint64_t now_us)
-{
-    cJSON *class_object;
-    bool   valid;
-    bool   reachable;
-    int    ret;
-
-    if (object == NULL || key == NULL)
-    {
-        return LINKG_JSON_ERR_PARAM;
-    }
-
-    valid     = probe != NULL && probe->valid && _linkg_web_wifi_probe_is_fresh(probe, now_us);
-    reachable = valid && probe->reachable;
-
-    class_object = cJSON_CreateObject();
-    if (class_object == NULL)
-    {
-        return LINKG_JSON_ERR_MEMORY;
-    }
-
-    ret = linkg_json_add_bool(class_object, "valid", valid);
-    if (ret == LINKG_JSON_OK)
-    {
-        ret = linkg_json_add_bool(class_object, "reachable", reachable);
-    }
-
-    if (ret == LINKG_JSON_OK && reachable)
-    {
-        ret = linkg_json_add_uint32(class_object, "rtt_us", probe->rtt_us);
-    }
-
-    if (ret == LINKG_JSON_OK)
-    {
-        ret = linkg_json_add_object(object, key, class_object);
-    }
-
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(class_object);
-    }
-
-    return ret;
-}
-
-/**
- * @brief 构造Wi-Fi Path三业务类别周期Probe状态JSON。
- */
-static int _linkg_web_wifi_status_build_probe(const linkg_wifi_peer_status_t *peer, bool *data_rtt_valid, uint32_t *data_rtt_us, cJSON **out)
-{
-    linkg_path_probe_peer_snapshot_t        snapshot;
-    const linkg_path_probe_class_snapshot_t *data_probe;
-    const linkg_path_probe_path_snapshot_t *path;
-    cJSON                                  *object;
-    uint64_t                                now_us;
-    uint8_t                                 node_id;
-    int                                     ret;
-
-    if (peer == NULL || data_rtt_valid == NULL || data_rtt_us == NULL || out == NULL)
-    {
-        return -EINVAL;
-    }
-
-    *data_rtt_valid = false;
-    *data_rtt_us    = 0U;
-    *out            = NULL;
-    path            = NULL;
-
-    if (peer->state == LINKG_WIFI_PEER_STATE_CONNECTED &&
-        _linkg_web_wifi_status_peer_node_id(peer->mac, &node_id) == 0 &&
-        linkg_path_probe_get_peer_snapshot(node_id, &snapshot) == 0 &&
-        snapshot.wifi.active)
-    {
-        path = &snapshot.wifi;
-    }
-
-    now_us     = linkg_time_monotonic_us();
-    data_probe = path != NULL ? &path->classes[LINKG_TRANSPORT_CLASS_DATA] : NULL;
-    *data_rtt_valid = data_probe != NULL && data_probe->valid && data_probe->reachable &&
-                      _linkg_web_wifi_probe_is_fresh(data_probe, now_us);
-    if (*data_rtt_valid)
-    {
-        *data_rtt_us = data_probe->rtt_us;
-    }
-
-    object = cJSON_CreateObject();
-    if (object == NULL)
-    {
-        return -ENOMEM;
-    }
-
-    ret = _linkg_web_wifi_status_add_probe_class(
-        object, "realtime",
-        path != NULL ? &path->classes[LINKG_TRANSPORT_CLASS_REALTIME] : NULL,
-        now_us);
-    if (ret == LINKG_JSON_OK)
-    {
-        ret = _linkg_web_wifi_status_add_probe_class(
-            object, "video",
-            path != NULL ? &path->classes[LINKG_TRANSPORT_CLASS_VIDEO] : NULL,
-            now_us);
-    }
-
-    if (ret == LINKG_JSON_OK)
-    {
-        ret = _linkg_web_wifi_status_add_probe_class(
-            object, "data",
-            path != NULL ? &path->classes[LINKG_TRANSPORT_CLASS_DATA] : NULL,
-            now_us);
-    }
-
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(object);
-        return _linkg_web_wifi_json_error(ret);
-    }
-
-    *out = object;
-
-    return 0;
-}
-
 /****************************** 状态JSON构造 ******************************/
-
-/**
- * @brief 构造对端运行状态JSON。
- */
-static int _linkg_web_wifi_status_build_peer(const linkg_wifi_peer_status_t *peer, uint64_t now_ms, cJSON **out)
-{
-    cJSON   *object;
-    cJSON   *probe;
-    uint32_t data_rtt_us;
-    bool     statistics_valid;
-    bool     data_rtt_valid;
-    int      ret;
-    if (peer == NULL || out == NULL || !peer->valid)
-    {
-        return -EINVAL;
-    }
-    *out = NULL;
-    object = cJSON_CreateObject();
-    if (object == NULL)
-    {
-        return -ENOMEM;
-    }
-    statistics_valid = peer->state == LINKG_WIFI_PEER_STATE_CONNECTED &&
-                       peer->statistics_valid &&
-                       _linkg_web_wifi_status_is_fresh(peer->statistics_updated_ms, now_ms);
-    ret = _linkg_web_wifi_status_add_mac(object, "mac", peer->mac);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    probe = NULL;
-    ret = _linkg_web_wifi_status_build_probe(peer, &data_rtt_valid, &data_rtt_us, &probe);
-    if (ret != 0)
-    {
-        cJSON_Delete(object);
-        return ret;
-    }
-    ret = linkg_json_add_object(object, "probe", probe);
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(probe);
-        goto error;
-    }
-    if (data_rtt_valid)
-    {
-        ret = linkg_json_add_uint32(object, "rtt_us", data_rtt_us);
-        if (ret != LINKG_JSON_OK)
-        {
-            goto error;
-        }
-    }
-    ret = linkg_json_add_bool(object, "rtt_valid", data_rtt_valid);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = linkg_json_add_string(object, "state", _linkg_web_wifi_peer_state_string(peer->state));
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = linkg_json_add_bool(object, "statistics_valid", statistics_valid);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = linkg_json_add_uint32(object, "connected_time_s", peer->connected_time_s);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = _linkg_web_wifi_status_add_uint64(object, "updated_ms", peer->updated_ms);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    if (statistics_valid)
-    {
-        ret = linkg_json_add_int(object, "rssi_dbm", peer->rssi_dbm);
-        if (ret != LINKG_JSON_OK)
-        {
-            goto error;
-        }
-        ret = linkg_json_add_uint32(object, "tx_rate_kbps", peer->tx_rate_kbps);
-        if (ret != LINKG_JSON_OK)
-        {
-            goto error;
-        }
-        ret = linkg_json_add_uint32(object, "rx_rate_kbps", peer->rx_rate_kbps);
-        if (ret != LINKG_JSON_OK)
-        {
-            goto error;
-        }
-        ret = linkg_json_add_uint32(object, "inactive_ms", peer->inactive_ms);
-        if (ret != LINKG_JSON_OK)
-        {
-            goto error;
-        }
-        ret = _linkg_web_wifi_status_add_uint64(object, "statistics_updated_ms", peer->statistics_updated_ms);
-        if (ret != LINKG_JSON_OK)
-        {
-            goto error;
-        }
-        ret = _linkg_web_wifi_status_add_driver(object, peer);
-        if (ret != LINKG_JSON_OK)
-        {
-            goto error;
-        }
-    }
-    *out = object;
-    return 0;
-error:
-    cJSON_Delete(object);
-    return _linkg_web_wifi_json_error(ret);
-}
 
 /**
  * @brief 构造本机无线参数JSON。
@@ -1034,136 +636,6 @@ error:
     return _linkg_web_wifi_json_error(ret);
 }
 
-/**
- * @brief 构造AP多对端运行状态JSON。
- */
-static int _linkg_web_wifi_status_build_ap(const linkg_wifi_ap_status_t *ap, uint64_t now_ms, cJSON **out)
-{
-    cJSON  *object;
-    cJSON  *peers;
-    cJSON  *peer;
-    uint8_t peer_count;
-    uint8_t connected_count;
-    uint8_t index;
-    bool    truncated;
-    int     ret;
-    if (ap == NULL || out == NULL)
-    {
-        return -EINVAL;
-    }
-    *out = NULL;
-    object = cJSON_CreateObject();
-    peers  = cJSON_CreateArray();
-    if (object == NULL || peers == NULL)
-    {
-        cJSON_Delete(object);
-        cJSON_Delete(peers);
-        return -ENOMEM;
-    }
-    peer_count      = 0U;
-    connected_count = 0U;
-    truncated       = ap->peers_truncated || ap->peer_count > LINKG_WIFI_AP_PEER_MAX;
-    for (index = 0U; index < ap->peer_count && index < LINKG_WIFI_AP_PEER_MAX; index++)
-    {
-        if (!ap->peers[index].valid)
-        {
-            continue;
-        }
-        peer = NULL;
-        ret  = _linkg_web_wifi_status_build_peer(&ap->peers[index], now_ms, &peer);
-        if (ret != 0)
-        {
-            cJSON_Delete(peers);
-            cJSON_Delete(object);
-            return ret;
-        }
-        if (!cJSON_AddItemToArray(peers, peer))
-        {
-            cJSON_Delete(peer);
-            cJSON_Delete(peers);
-            cJSON_Delete(object);
-            return -ENOMEM;
-        }
-        peer_count++;
-        if (ap->peers[index].state == LINKG_WIFI_PEER_STATE_CONNECTED)
-        {
-            connected_count++;
-        }
-    }
-    ret = linkg_json_add_bool(object, "peers_truncated", truncated);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = linkg_json_add_uint16(object, "peer_count", peer_count);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = linkg_json_add_uint16(object, "connected_count", connected_count);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    ret = linkg_json_add_array(object, "peers", peers);
-    if (ret != LINKG_JSON_OK)
-    {
-        goto error;
-    }
-    *out = object;
-    return 0;
-error:
-    cJSON_Delete(peers);
-    cJSON_Delete(object);
-    return _linkg_web_wifi_json_error(ret);
-}
-
-/**
- * @brief 构造STA单对端运行状态JSON。
- */
-static int _linkg_web_wifi_status_build_sta(const linkg_wifi_sta_status_t *sta, uint64_t now_ms, cJSON **out)
-{
-    cJSON *object;
-    cJSON *peer;
-    int    ret;
-    if (sta == NULL || out == NULL)
-    {
-        return -EINVAL;
-    }
-    *out = NULL;
-    object = cJSON_CreateObject();
-    if (object == NULL)
-    {
-        return -ENOMEM;
-    }
-    if (!sta->peer.valid)
-    {
-        if (cJSON_AddNullToObject(object, "peer") == NULL)
-        {
-            cJSON_Delete(object);
-            return -ENOMEM;
-        }
-        *out = object;
-        return 0;
-    }
-    peer = NULL;
-    ret = _linkg_web_wifi_status_build_peer(&sta->peer, now_ms, &peer);
-    if (ret != 0)
-    {
-        cJSON_Delete(object);
-        return ret;
-    }
-    ret = linkg_json_add_object(object, "peer", peer);
-    if (ret != LINKG_JSON_OK)
-    {
-        cJSON_Delete(peer);
-        cJSON_Delete(object);
-        return _linkg_web_wifi_json_error(ret);
-    }
-    *out = object;
-    return 0;
-}
-
 /****************************** 状态请求处理 ******************************/
 
 /**
@@ -1178,7 +650,9 @@ int _linkg_web_handler_wifi_status_get(const cJSON *param, char **response)
     const char                  *role;
     cJSON                       *data;
     cJSON                       *local;
-    cJSON                       *role_status;
+    cJSON                       *association;
+    uint8_t                      connected_count;
+    uint8_t                      index;
     uint64_t                     now_ms;
     bool                         available;
     int                          ret;
@@ -1248,29 +722,43 @@ int _linkg_web_handler_wifi_status_get(const cJSON *param, char **response)
         cJSON_Delete(local);
         goto error;
     }
-    role_status = NULL;
+    connected_count = 0U;
     if (snapshot.local.role == LINKG_DEVICE_ROLE_AP)
     {
-        ret = _linkg_web_wifi_status_build_ap(&snapshot.role.ap, now_ms, &role_status);
+        for (index = 0U; index < snapshot.role.ap.peer_count && index < LINKG_WIFI_AP_PEER_MAX; index++)
+        {
+            if (snapshot.role.ap.peers[index].valid && snapshot.role.ap.peers[index].state == LINKG_WIFI_PEER_STATE_CONNECTED)
+            {
+                connected_count++;
+            }
+        }
     }
     else if (snapshot.local.role == LINKG_DEVICE_ROLE_STA)
     {
-        ret = _linkg_web_wifi_status_build_sta(&snapshot.role.sta, now_ms, &role_status);
+        connected_count = snapshot.role.sta.peer.valid && snapshot.role.sta.peer.state == LINKG_WIFI_PEER_STATE_CONNECTED ? 1U : 0U;
     }
-    else
+    association = cJSON_CreateObject();
+    if (association == NULL)
     {
         cJSON_Delete(data);
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_STATUS_GET, "WiFi运行角色无效", response);
+        return -ENOMEM;
     }
-    if (ret != 0)
+    ret = linkg_json_add_uint16(association, "peer_count", connected_count);
+    if (ret == LINKG_JSON_OK)
     {
-        cJSON_Delete(data);
-        return ret;
+        ret = linkg_json_add_bool(association, "connected", connected_count > 0U);
     }
-    ret = linkg_json_add_object(data, role, role_status);
+    if (ret == LINKG_JSON_OK)
+    {
+        ret = linkg_json_add_bool(association, "truncated", snapshot.local.role == LINKG_DEVICE_ROLE_AP && snapshot.role.ap.peers_truncated);
+    }
+    if (ret == LINKG_JSON_OK)
+    {
+        ret = linkg_json_add_object(data, "association", association);
+    }
     if (ret != LINKG_JSON_OK)
     {
-        cJSON_Delete(role_status);
+        cJSON_Delete(association);
         goto error;
     }
     return _linkg_web_response_success(LINKG_WEB_CMD_WIFI_STATUS_GET, data, NULL, response);

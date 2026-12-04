@@ -138,6 +138,53 @@ static int32_t _linkg_switch_wire_decode_s32(uint32_t value)
     return -(int32_t)(UINT32_MAX - value) - 1;
 }
 
+/**
+ * @brief 成员展示报文使用显式网络字节序，避免结构体对齐参与协议。
+ */
+static void _linkg_switch_wire_member_write_u64(uint8_t *buffer, uint64_t value)
+{
+    _linkg_switch_wire_write_u32(buffer, (uint32_t)(value >> 32U));
+    _linkg_switch_wire_write_u32(buffer + 4U, (uint32_t)value);
+}
+
+static uint64_t _linkg_switch_wire_member_read_u64(const uint8_t *buffer)
+{
+    return ((uint64_t)_linkg_switch_wire_read_u32(buffer) << 32U) | _linkg_switch_wire_read_u32(buffer + 4U);
+}
+
+static int _linkg_switch_wire_member_valid(const linkg_switch_wire_member_status_t *report)
+{
+    if (report == NULL || report->sender_session_id == 0U || report->receiver_session_id == 0U || report->signal_flags > 1U)
+    {
+        return -EINVAL;
+    }
+    if (report->signal_flags != 0U)
+    {
+        if (report->rsrp_dbm < -200 || report->rsrp_dbm > 0 || report->signal_age_ms == UINT32_MAX)
+        {
+            return -EINVAL;
+        }
+    }
+    else if (report->rsrp_dbm != 0 || report->signal_age_ms != UINT32_MAX)
+    {
+        return -EINVAL;
+    }
+    for (uint32_t index = 0U; index < 2U; index++)
+    {
+        const linkg_switch_wire_member_rx_t *rx = &report->rx[index];
+
+        if (rx->flags > 1U || (rx->flags != 0U && (rx->counter_epoch == 0U || rx->sample_age_ms == UINT32_MAX)))
+        {
+            return -EINVAL;
+        }
+        if (rx->flags == 0U && (rx->counter_epoch != 0U || rx->sample_age_ms != UINT32_MAX || rx->received_packets != 0U || rx->lost_packets != 0U))
+        {
+            return -EINVAL;
+        }
+    }
+    return 0;
+}
+
 /****************************** 字段校验 ******************************/
 
 /**
@@ -757,6 +804,49 @@ int linkg_switch_wire_encode_maintenance_ack(uint32_t message_id, const linkg_sw
 /**
  * @brief 解码并严格校验一条Switch Wire消息。
  */
+/**
+ * @brief 编码双向成员展示状态，不改变既有质量报告格式。
+ */
+int linkg_switch_wire_encode_member_status(uint32_t message_id, const linkg_switch_wire_member_status_t *report, uint8_t *buffer, size_t capacity, size_t *length)
+{
+    int ret;
+
+    if (length == NULL)
+    {
+        return -EINVAL;
+    }
+    *length = 0U;
+    ret = _linkg_switch_wire_member_valid(report);
+    if (ret != 0)
+    {
+        return ret;
+    }
+    ret = _linkg_switch_wire_encode_header(LINKG_SWITCH_WIRE_TYPE_MEMBER_STATUS, LINKG_SWITCH_WIRE_MEMBER_STATUS_SIZE, message_id, buffer, capacity);
+    if (ret != 0)
+    {
+        return ret;
+    }
+    memset(buffer + 8U, 0, LINKG_SWITCH_WIRE_MEMBER_STATUS_SIZE - 8U);
+    _linkg_switch_wire_member_write_u64(buffer + 8U, report->sender_session_id);
+    _linkg_switch_wire_member_write_u64(buffer + 16U, report->receiver_session_id);
+    _linkg_switch_wire_write_u32(buffer + 24U, report->signal_flags);
+    _linkg_switch_wire_write_u32(buffer + 28U, (uint32_t)report->rsrp_dbm);
+    _linkg_switch_wire_write_u32(buffer + 32U, report->signal_age_ms);
+    for (uint32_t index = 0U; index < 2U; index++)
+    {
+        const linkg_switch_wire_member_rx_t *rx = &report->rx[index];
+        uint8_t                            *out = buffer + 40U + index * 32U;
+
+        _linkg_switch_wire_write_u32(out, rx->flags);
+        _linkg_switch_wire_write_u32(out + 4U, rx->counter_epoch);
+        _linkg_switch_wire_write_u32(out + 8U, rx->sample_age_ms);
+        _linkg_switch_wire_member_write_u64(out + 16U, rx->received_packets);
+        _linkg_switch_wire_member_write_u64(out + 24U, rx->lost_packets);
+    }
+    *length = LINKG_SWITCH_WIRE_MEMBER_STATUS_SIZE;
+    return 0;
+}
+
 int linkg_switch_wire_decode(const uint8_t *buffer, size_t length, linkg_switch_wire_message_t *message)
 {
     uint32_t                             class_index;
@@ -784,6 +874,37 @@ int linkg_switch_wire_decode(const uint8_t *buffer, size_t length, linkg_switch_
 
     switch (message->header.type)
     {
+        case LINKG_SWITCH_WIRE_TYPE_MEMBER_STATUS:
+        {
+            linkg_switch_wire_member_status_t *report = &message->payload.member_status;
+
+            if (length != LINKG_SWITCH_WIRE_MEMBER_STATUS_SIZE || _linkg_switch_wire_read_u32(buffer + 36U) != 0U)
+            {
+                return -EINVAL;
+            }
+            report->sender_session_id = _linkg_switch_wire_member_read_u64(buffer + 8U);
+            report->receiver_session_id = _linkg_switch_wire_member_read_u64(buffer + 16U);
+            report->signal_flags = _linkg_switch_wire_read_u32(buffer + 24U);
+            report->rsrp_dbm = _linkg_switch_wire_decode_s32(_linkg_switch_wire_read_u32(buffer + 28U));
+            report->signal_age_ms = _linkg_switch_wire_read_u32(buffer + 32U);
+            for (uint32_t index = 0U; index < 2U; index++)
+            {
+                linkg_switch_wire_member_rx_t *rx = &report->rx[index];
+                const uint8_t                *in = buffer + 40U + index * 32U;
+
+                if (_linkg_switch_wire_read_u32(in + 12U) != 0U)
+                {
+                    return -EINVAL;
+                }
+                rx->flags = _linkg_switch_wire_read_u32(in);
+                rx->counter_epoch = _linkg_switch_wire_read_u32(in + 4U);
+                rx->sample_age_ms = _linkg_switch_wire_read_u32(in + 8U);
+                rx->received_packets = _linkg_switch_wire_member_read_u64(in + 16U);
+                rx->lost_packets = _linkg_switch_wire_member_read_u64(in + 24U);
+            }
+            return _linkg_switch_wire_member_valid(report);
+        }
+
         case LINKG_SWITCH_WIRE_TYPE_QUALITY_REPORT:
         {
             linkg_switch_wire_quality_report_t *report;

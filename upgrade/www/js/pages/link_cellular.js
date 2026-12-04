@@ -40,21 +40,6 @@
         }
     }
 
-    function appendText(parent, tag, className, value)
-    {
-        const element = document.createElement(tag);
-
-        if (className)
-        {
-            element.className = className;
-        }
-
-        element.textContent = value;
-        parent.appendChild(element);
-
-        return element;
-    }
-
     function setStateText(id, value, tone)
     {
         const element = field(id);
@@ -97,7 +82,6 @@
         setText("cellularStatusEmptyText", description);
         setHidden("cellularStatusEmpty", false);
         setHidden("cellularStatusBody", true);
-        setHidden("cellularPeersSection", true);
     }
 
     /****************************** 状态格式化 ******************************/
@@ -275,129 +259,6 @@
         return "Band " + band;
     }
 
-    function formatRtt(rttUs)
-    {
-        if (!Number.isFinite(rttUs) || rttUs < 0)
-        {
-            return "--";
-        }
-
-        if (rttUs < 1000)
-        {
-            return Math.floor(rttUs) + " µs";
-        }
-
-        if (rttUs < 1000000)
-        {
-            return (rttUs / 1000).toFixed(rttUs < 10000 ? 2 : 1) + " ms";
-        }
-
-        return (rttUs / 1000000).toFixed(2) + " 秒";
-    }
-
-    function formatProbeRtt(probe)
-    {
-        if (probe == null || probe.valid !== true)
-        {
-            return "--";
-        }
-
-        if (probe.reachable !== true)
-        {
-            return "不可达";
-        }
-
-        return formatRtt(probe.rtt_us);
-    }
-
-    /****************************** 链路探测 ******************************/
-
-    function appendProbe(parent, label, probe)
-    {
-        const item = document.createElement("div");
-
-        item.className = "cellular-probe";
-        appendText(item, "span", "", label);
-        appendText(item, "strong", probe != null && probe.valid === true &&
-                   probe.reachable !== true ? "is-unreachable" : "",
-                   formatProbeRtt(probe));
-        parent.appendChild(item);
-    }
-
-    function createPeerCard(peer)
-    {
-        const card = document.createElement("article");
-        const head = document.createElement("div");
-        const probes = document.createElement("div");
-        const probe = peer != null && peer.probe != null ? peer.probe : {};
-        const active = peer != null && peer.active === true;
-        const nodeId = peer != null && Number.isInteger(peer.node_id) ?
-            peer.node_id : "--";
-
-        card.className = "cellular-peer";
-        head.className = "cellular-peer-head";
-        probes.className = "cellular-probes";
-
-        appendText(head, "strong", "", "节点 " + nodeId);
-        appendText(head, "span", "cellular-badge" + (active ? " is-active" : ""),
-                   active ? "Path 已激活" : "Path 未激活");
-
-        appendProbe(probes, "实时 RTT", probe.realtime);
-        appendProbe(probes, "视频 RTT", probe.video);
-        appendProbe(probes, "数据 RTT", probe.data);
-
-        card.appendChild(head);
-        card.appendChild(probes);
-
-        return card;
-    }
-
-    function renderPeers(data)
-    {
-        const container = field("cellularPeers");
-        const peers = data.path != null && Array.isArray(data.path.peers) ?
-            data.path.peers : null;
-        const fragment = document.createDocumentFragment();
-        let activeCount;
-
-        if (peers == null)
-        {
-            throw new Error("5G 链路探测数据无效");
-        }
-
-        activeCount = peers.filter(function (peer) {
-            return peer != null && peer.active === true;
-        }).length;
-
-        if (data.path_enabled !== true)
-        {
-            setText("cellularPeersMeta", "5G Path 未启用");
-        }
-        else
-        {
-            setText("cellularPeersMeta",
-                    peers.length + " 个直连对端 · " + activeCount + " 个 Path 已激活");
-        }
-
-        if (peers.length === 0)
-        {
-            appendText(fragment, "div", "cellular-peer-empty",
-                       data.path_enabled === true ?
-                       "当前没有可展示的直连对端" : "启用 5G Path 后显示对端探测状态");
-        }
-        else
-        {
-            peers.forEach(function (peer) {
-                fragment.appendChild(createPeerCard(peer));
-            });
-        }
-
-        if (container != null)
-        {
-            container.replaceChildren(fragment);
-        }
-    }
-
     /****************************** 公网探测记录 ******************************/
 
     function formatProbeDuration(milliseconds)
@@ -482,8 +343,7 @@
 
         if (data == null || typeof data.enabled !== "boolean" ||
             typeof data.path_enabled !== "boolean" ||
-            typeof data.available !== "boolean" ||
-            data.path == null || !Array.isArray(data.path.peers))
+            typeof data.available !== "boolean")
         {
             throw new Error("5G 状态响应数据无效");
         }
@@ -521,7 +381,6 @@
 
         setHidden("cellularStatusEmpty", true);
         setHidden("cellularStatusBody", false);
-        setHidden("cellularPeersSection", false);
 
         setStateText("cellularSimState", formatSimState(local.sim_state),
                      simStateTone(local.sim_state));
@@ -564,7 +423,6 @@
             ipv6Element.title = ipv6 === "--" ? "" : ipv6;
         }
 
-        renderPeers(data);
     }
 
     /****************************** 配置表单 ******************************/

@@ -158,8 +158,64 @@ static void test_malformed_wire_corpus(void)
     }
 }
 
+
+static void test_member_status_roundtrip(void)
+{
+    linkg_switch_wire_member_status_t report = {0};
+    linkg_switch_wire_message_t message;
+    uint8_t buffer[LINKG_SWITCH_WIRE_MAX_SIZE];
+    uint8_t golden[LINKG_SWITCH_WIRE_MAX_SIZE];
+    size_t length;
+    const uint32_t reserved[] = {36U, 52U, 84U};
+
+    report.sender_session_id = 0x0123456789ABCDEFULL;
+    report.receiver_session_id = 0xFEDCBA9876543210ULL;
+    report.signal_flags = LINKG_SWITCH_WIRE_MEMBER_VALID;
+    report.rsrp_dbm = -103;
+    report.signal_age_ms = 4321U;
+    report.rx[0].flags = LINKG_SWITCH_WIRE_MEMBER_VALID;
+    report.rx[0].counter_epoch = 3U;
+    report.rx[0].received_packets = UINT64_MAX - 12U;
+    report.rx[0].lost_packets = 0x123456789ULL;
+    report.rx[1].sample_age_ms = UINT32_MAX;
+    TEST_CHECK_EQ(linkg_switch_wire_encode_member_status(0x10203040U, &report, buffer, sizeof(buffer), &length), 0);
+    TEST_CHECK_EQ(length, 104U);
+    TEST_CHECK_EQ(buffer[8], 1U);
+    TEST_CHECK_EQ(buffer[15], 0xEFU);
+    TEST_CHECK_EQ(buffer[56], 0xFFU);
+    TEST_CHECK_EQ(linkg_switch_wire_decode(buffer, length, &message), 0);
+    TEST_CHECK_EQ(message.payload.member_status.sender_session_id, report.sender_session_id);
+    TEST_CHECK_EQ(message.payload.member_status.receiver_session_id, report.receiver_session_id);
+    TEST_CHECK_EQ(message.payload.member_status.rsrp_dbm, -103);
+    TEST_CHECK_EQ(message.payload.member_status.rx[0].received_packets, report.rx[0].received_packets);
+    TEST_CHECK_EQ(message.payload.member_status.rx[0].lost_packets, report.rx[0].lost_packets);
+    memcpy(golden, buffer, length);
+    for (uint32_t index = 0U; index < sizeof(reserved) / sizeof(reserved[0]); index++)
+    {
+        memcpy(buffer, golden, length);
+        buffer[reserved[index]] = 1U;
+        TEST_CHECK_EQ(linkg_switch_wire_decode(buffer, length, &message), -EINVAL);
+    }
+    memcpy(buffer, golden, length);
+    TEST_CHECK_EQ(linkg_switch_wire_decode(buffer, length - 1U, &message), -EMSGSIZE);
+    report.rx[0].counter_epoch = 0U;
+    TEST_CHECK_EQ(linkg_switch_wire_encode_member_status(1U, &report, buffer, sizeof(buffer), &length), -EINVAL);
+    report.rx[0].counter_epoch = 3U;
+    report.signal_flags = 2U;
+    TEST_CHECK_EQ(linkg_switch_wire_encode_member_status(1U, &report, buffer, sizeof(buffer), &length), -EINVAL);
+    report.signal_flags = 1U;
+    report.rsrp_dbm = 1;
+    TEST_CHECK_EQ(linkg_switch_wire_encode_member_status(1U, &report, buffer, sizeof(buffer), &length), -EINVAL);
+    report.signal_flags = 0U;
+    report.rsrp_dbm = 0;
+    report.signal_age_ms = UINT32_MAX;
+    TEST_CHECK_EQ(linkg_switch_wire_encode_member_status(1U, &report, buffer, sizeof(buffer), &length), 0);
+    TEST_CHECK_EQ(linkg_switch_wire_decode(buffer, length, &message), 0);
+}
+
 int main(void)
 {
+    TEST_RUN(test_member_status_roundtrip);
     TEST_RUN(test_plan_roundtrip);
     TEST_RUN(test_quality_roundtrip_and_validation);
     TEST_RUN(test_ack_and_maintenance);

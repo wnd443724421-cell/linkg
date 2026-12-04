@@ -311,6 +311,7 @@ int linkg_switch_start(void)
     g_switch.next_quality_fast_us = now_us;
     g_switch.next_reconcile_us    = now_us;
     g_switch.next_report_us       = now_us;
+    g_switch.next_member_us       = now_us;
 
     token            = ++g_switch.run_token;
     g_switch.running = true;

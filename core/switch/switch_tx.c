@@ -294,3 +294,41 @@ int linkg_switch_tx_send_maintenance_ack(linkg_packet_pool_t *pool, uint8_t peer
 
     return ret;
 }
+
+/**
+ * @brief 向直接Peer发送展示状态，不创建新的控制事务。
+ */
+int linkg_switch_tx_send_member_status(linkg_packet_pool_t *pool, uint8_t peer_node_id, uint32_t message_id, const linkg_switch_wire_member_status_t *report)
+{
+    linkg_packet_t *packet;
+    size_t          wire_length;
+    int             ret;
+
+    if (report == NULL)
+    {
+        return -EINVAL;
+    }
+
+    packet      = NULL;
+    wire_length = 0U;
+
+    ret = _linkg_switch_tx_create_packet(pool, &packet);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    ret = linkg_switch_wire_encode_member_status(message_id,
+                                                  report,
+                                                  linkg_packet_data(packet),
+                                                  linkg_packet_capacity(packet),
+                                                  &wire_length);
+    if (ret == 0)
+    {
+        ret = _linkg_switch_tx_submit(peer_node_id, packet, wire_length);
+    }
+
+    linkg_packet_release(packet);
+
+    return ret;
+}

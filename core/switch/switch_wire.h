@@ -70,7 +70,8 @@ typedef enum
     LINKG_SWITCH_WIRE_TYPE_PLAN_ACK        = 3, // AP确认Plan同步
     LINKG_SWITCH_WIRE_TYPE_MAINTENANCE     = 4, // 接入维护开始或结束
     LINKG_SWITCH_WIRE_TYPE_MAINTENANCE_ACK = 5, // 接入维护结束确认
-    LINKG_SWITCH_WIRE_TYPE_COUNT           = 6  // 消息类型数量
+    LINKG_SWITCH_WIRE_TYPE_MEMBER_STATUS   = 6, // AP和STA双向展示状态
+    LINKG_SWITCH_WIRE_TYPE_COUNT           = 7  // 消息类型数量
 } linkg_switch_wire_type_t;
 
 /****************************** 接入类型 ******************************/
@@ -206,6 +207,32 @@ typedef struct
     linkg_switch_wire_access_t access; // 已完成END处理的接入类型
 } linkg_switch_wire_maintenance_ack_t;
 
+/****************************** 成员展示状态 ******************************/
+
+#define LINKG_SWITCH_WIRE_MEMBER_STATUS_SIZE 104U // 成员展示状态总长度
+#define LINKG_SWITCH_WIRE_MEMBER_VALID       1U   // 源快照有效标志
+
+typedef struct
+{
+    uint32_t flags;            // 源快照有效标志
+    uint32_t counter_epoch;    // 接收统计实例，零为无效
+    uint32_t sample_age_ms;    // 源快照年龄
+    uint64_t received_packets; // 累计成功接收帧数
+    uint64_t lost_packets;     // 累计确认丢失帧数
+} linkg_switch_wire_member_rx_t;
+
+typedef struct
+{
+    uint64_t sender_session_id;          // 发送方Discovery会话
+    uint64_t receiver_session_id;        // 接收方Discovery会话
+    uint32_t signal_flags;               // 对端蜂窝信号有效标志
+    int32_t  rsrp_dbm;                   // 发送方模组信号
+    uint32_t signal_age_ms;              // 原始信号采样年龄
+    linkg_switch_wire_member_rx_t rx[2]; // Wi-Fi和Cellular接收累计统计
+} linkg_switch_wire_member_status_t;
+
+_Static_assert(LINKG_SWITCH_WIRE_MEMBER_STATUS_SIZE <= LINKG_SWITCH_WIRE_MAX_SIZE, "member status exceeds wire capacity");
+
 /****************************** 解码结果 ******************************/
 
 typedef struct
@@ -214,6 +241,7 @@ typedef struct
 
     union
     {
+        linkg_switch_wire_member_status_t   member_status;   // 成员展示状态
         linkg_switch_wire_quality_report_t  quality_report;  // Wi-Fi和Cellular质量上报
         linkg_switch_wire_plan_sync_t       plan_sync;       // 发送计划同步
         linkg_switch_wire_plan_ack_t        plan_ack;        // 发送计划确认
@@ -229,6 +257,7 @@ int linkg_switch_wire_encode_plan_sync(uint32_t message_id, const linkg_switch_w
 int linkg_switch_wire_encode_plan_ack(uint32_t message_id, const linkg_switch_wire_plan_ack_t *ack, uint8_t *buffer, size_t capacity, size_t *length);
 int linkg_switch_wire_encode_maintenance(uint32_t message_id, const linkg_switch_wire_maintenance_t *maintenance, uint8_t *buffer, size_t capacity, size_t *length);
 int linkg_switch_wire_encode_maintenance_ack(uint32_t message_id, const linkg_switch_wire_maintenance_ack_t *ack, uint8_t *buffer, size_t capacity, size_t *length);
+int linkg_switch_wire_encode_member_status(uint32_t message_id, const linkg_switch_wire_member_status_t *report, uint8_t *buffer, size_t capacity, size_t *length);
 int linkg_switch_wire_decode(const uint8_t *buffer, size_t length, linkg_switch_wire_message_t *message);
 
 #endif

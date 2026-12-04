@@ -21,6 +21,7 @@
 #include "linkg_path.h"
 #include "linkg_route.h"
 #include "linkg_switch.h"
+#include "linkg_switch_status.h"
 #include "linkg_transport.h"
 
 /****************************** Path辅助 ******************************/
@@ -238,6 +239,7 @@ void _linkg_discovery_notify_switch_path_changed_locked(uint8_t node_id, bool ch
         return;
     }
 
+    linkg_switch_status_reset_peer(node_id);
     ret = linkg_switch_wakeup();
     if (ret != 0 && ret != -ENODEV && ret != -ESHUTDOWN)
     {
