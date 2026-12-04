@@ -25,7 +25,7 @@ void linkg_wifi_scan_result_init(linkg_wifi_scan_result_t *result)
 /**
  * @brief 原Owner退出后初始化测量结果，并调用平台完成独占测量与清理。
  */
-int linkg_wifi_scan_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, linkg_wifi_scan_progress_t progress, void *context, bool *released)
+int linkg_wifi_scan_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, linkg_wifi_scan_progress_t progress, void *context, bool hotspot_only, bool *released)
 {
     if (thread == NULL || result == NULL || released == NULL)
     {
@@ -38,5 +38,5 @@ int linkg_wifi_scan_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *re
         progress(context, result);
     }
 
-    return wifi_scan_platform_execute(thread, result, progress, context, released);
+    return wifi_scan_platform_execute(thread, result, progress, context, hotspot_only, released);
 }

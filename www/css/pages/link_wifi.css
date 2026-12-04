@@ -321,6 +321,9 @@
 .wifi-field-wide { grid-column: 1 / -1; }
 .wifi-field > span,
 .wifi-field > label {  font-size: 13px; color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
+.wifi-hotspot-input { display: flex; align-items: stretch; gap: 6px; }
+.wifi-hotspot-input input { flex: 1; min-width: 0; }
+.wifi-hotspot-input .wifi-button { flex: none; white-space: nowrap; }
 .wifi-password-wrap { position: relative; }
 .wifi-password-wrap input { padding-right: 44px; }
 .wifi-password-toggle {

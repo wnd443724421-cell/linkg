@@ -38,12 +38,13 @@ void linkg_wifi_scan_result_init(linkg_wifi_scan_result_t *result)
     wifi_scan_result_init(result);
 }
 
-int linkg_wifi_scan_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, linkg_wifi_scan_progress_t progress, void *context, bool *released)
+int linkg_wifi_scan_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, linkg_wifi_scan_progress_t progress, void *context, bool hotspot_only, bool *released)
 {
     (void)thread;
     (void)result;
     (void)progress;
     (void)context;
+    (void)hotspot_only;
     *released = true;
     return 0;
 }
@@ -59,13 +60,19 @@ int main(void)
     assert(linkg_network_scan_reset() == 0);
     assert(linkg_network_scan_start(&job) == 0);
     assert(linkg_network_scan_reset() == -EBUSY);
+    assert(linkg_network_scan_get(&status) == 0 && !status.hotspot_only);
+    assert(linkg_network_scan_start_mode(true, &job) == -EBUSY);
     completed(NULL, 0, 0);
     assert(linkg_network_scan_get(&status) == 0 && status.state == LINKG_NETWORK_SCAN_COMPLETED);
     submit_error = -EBUSY;
     assert(linkg_network_scan_start(&job) == -EBUSY);
     assert(linkg_network_scan_get(&status) == 0 && status.state == LINKG_NETWORK_SCAN_COMPLETED);
+    submit_error = 0;
+    assert(linkg_network_scan_start_mode(true, &job) == 0);
+    assert(linkg_network_scan_get(&status) == 0 && status.hotspot_only);
+    completed(NULL, 0, 0);
     assert(linkg_network_scan_reset() == 0);
-    assert(linkg_network_scan_get(&status) == 0);
+    assert(linkg_network_scan_get(&status) == 0 && !status.hotspot_only);
     assert(status.job_id == 0U && !status.active && status.state == LINKG_NETWORK_SCAN_IDLE);
     assert(status.result.bss_count == 0U && status.result.channels[4].channel == 165U);
     return 0;

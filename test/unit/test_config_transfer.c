@@ -18,6 +18,7 @@
 
 #include "config_internal.h"
 #include "linkg_config.h"
+#include "linkg_device_info.h"
 #include "linkg_file.h"
 #include "linkg_json.h"
 #include "linkg_lifecycle.h"
@@ -38,6 +39,18 @@ static int  g_test_restart_failures;
 static uint64_t g_test_now = 1U;
 static int  g_test_restarts = 0;     // 替身生命周期接收到的重载次数
 static linkg_node_info_t g_test_local; // Web策略接口使用的实际运行角色
+
+/**
+ * @brief 提供已烧录的固定设备SN，避免依赖真实Private分区。
+ */
+int linkg_device_info_get(linkg_device_info_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->serial_state = LINKG_DEVICE_FIELD_VALID;
+    (void)snprintf(out->serial_number, sizeof(out->serial_number), "LinkG-2026000530");
+
+    return 0;
+}
 
 const linkg_node_info_t *linkg_node_get_local(void)
 {
@@ -280,6 +293,11 @@ static void test_load_recovery(void)
     TEST_CHECK_EQ(g_test_factory_reads, reads);
     TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
     TEST_CHECK_EQ(current.network.node_id, factory.network.node_id);
+    TEST_CHECK(strcmp(current.links.wifi.ap.ssid, "LinkG-2026000530") == 0);
+    TEST_CHECK(strcmp(current.links.wifi.sta.ssid, "LinkG-2026000530") == 0);
+    TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+    TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
+    TEST_CHECK(strcmp(current.links.wifi.ap.ssid, "LinkG-2026000530") == 0);
 
     for (index = 0U; index < sizeof(invalid) / sizeof(invalid[0]); index++)
     {

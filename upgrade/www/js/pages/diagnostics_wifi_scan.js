@@ -49,7 +49,8 @@
         if (data.active) { actionMessage = ""; }
         if (data.instance) { instance = data.instance; }
         field("scanState").textContent = STATES[data.state] || "未知状态";
-        field("scanRounds").textContent = data.rounds + " / " + data.total_rounds + " 轮";
+        field("scanRounds").textContent = (data.hotspot_only ? "热点扫描 · " : "") + data.rounds + " / " + data.total_rounds + " 轮";
+        field("scanProgress").max = data.total_rounds;
         field("scanProgress").value = data.rounds;
         field("scanTime").textContent = data.started_at >= 1577836800 ? "开始于 " + new Date(data.started_at * 1000).toLocaleString("zh-CN", {hour12: false}) : data.job_id ? "设备时间未校准" : "尚未扫描";
         const message = field("scanMessage");
@@ -117,7 +118,8 @@
         }
         field("scanBssCount").textContent = entries.length + " 个网络";
         field("scanBssNote").textContent = (data.bss_truncated ? "附近网络较多，列表可能不完整（已达到记录或遍历上限）。 " : "") +
-            (data.job_id ? "信道统计有效轮次见上表；无有效信道统计 " + data.survey_failures + " 轮，附近网络列表读取成功 " + data.bss_rounds + " 轮。" : "");
+            (data.hotspot_only ? "本次为热点扫描，未执行信道质量统计。" :
+             data.job_id ? "信道统计有效轮次见上表；无有效信道统计 " + data.survey_failures + " 轮，附近网络列表读取成功 " + data.bss_rounds + " 轮。" : "");
         buttons();
     }
 

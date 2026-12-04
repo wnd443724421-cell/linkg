@@ -23,6 +23,6 @@ int  wifi_scan_parse_bss(linkg_wifi_scan_result_t *result, const char *text);
 
 /****************************** 独占扫描 ******************************/
 
-int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, wifi_scan_progress_t progress, void *context, bool *released);
+int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, wifi_scan_progress_t progress, void *context, bool hotspot_only, bool *released);
 
 #endif

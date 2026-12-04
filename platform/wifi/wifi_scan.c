@@ -317,7 +317,7 @@ static int _wifi_scan_read_bss(linkg_thread_t *thread, struct wpa_ctrl *control,
  * 不修改用户配置、驱动INI、国家码或窄带参数。
  * released为false时Network Manager不得启动原Wi-Fi Owner。
  */
-int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, wifi_scan_progress_t progress, void *context, bool *released)
+int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, wifi_scan_progress_t progress, void *context, bool hotspot_only, bool *released)
 {
     char             directory[] = "/var/run/linkg/wifi-scan-XXXXXX";
     char  config_path[128];
@@ -413,7 +413,7 @@ int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t 
         goto cleanup;
     }
 
-    for (round = 0U; round < LINKG_WIFI_SCAN_ROUND_COUNT; round++)
+    for (round = 0U; round < (hotspot_only ? 1U : LINKG_WIFI_SCAN_ROUND_COUNT); round++)
     {
         if (!linkg_thread_is_running(thread))
         {
@@ -434,17 +434,20 @@ int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t 
         {
             goto cleanup;
         }
-        ret = _wifi_scan_read_survey(thread, text, WIFI_SCAN_TEXT_MAX, &survey_process);
-        if (ret == -ECANCELED || survey_process > 0)
+        if (!hotspot_only)
         {
-            goto cleanup;
-        }
-        if (ret != 0 || wifi_scan_parse_survey(result, text) != 0)
-        {
-            result->survey_failures++;
+            ret = _wifi_scan_read_survey(thread, text, WIFI_SCAN_TEXT_MAX, &survey_process);
+            if (ret == -ECANCELED || survey_process > 0)
+            {
+                goto cleanup;
+            }
+            if (ret != 0 || wifi_scan_parse_survey(result, text) != 0)
+            {
+                result->survey_failures++;
+            }
         }
         ret = _wifi_scan_read_bss(thread, control, result, text);
-        if (ret == -ECANCELED)
+        if (ret == -ECANCELED || (hotspot_only && ret != 0))
         {
             goto cleanup;
         }
@@ -458,6 +461,13 @@ int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t 
             progress(context, result);
         }
     }
+    if (hotspot_only)
+    {
+        // 空BSS列表也是成功的热点扫描，不依赖Survey有效样本。
+        ret = result->bss_rounds > 0U ? 0 : -ENODATA;
+        goto cleanup;
+    }
+
     any_sample = false;
     for (index = 0U; index < LINKG_WIFI_SCAN_CHANNEL_COUNT; index++)
     {

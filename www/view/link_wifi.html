@@ -72,10 +72,15 @@
                 <div id="wifiStaFields" class="wifi-form-group" hidden>
                     <h3>目标 AP</h3>
                     <div class="wifi-form-grid">
-                        <label class="wifi-field">
-                            <span>SSID</span>
-                            <input id="wifiStaSsid" type="text" maxlength="32" autocomplete="off">
-                        </label>
+                        <div class="wifi-field">
+                            <label for="wifiStaSsid">SSID</label>
+                            <div class="wifi-hotspot-input">
+                                <input id="wifiStaSsid" type="text" maxlength="32" autocomplete="off">
+                                <button id="wifiHotspotScan" class="wifi-button wifi-button-secondary" type="button" disabled>扫描热点</button>
+                            </div>
+                            <select id="wifiHotspotResults" aria-label="选择附近热点" hidden></select>
+                            <small id="wifiHotspotMessage" role="status" aria-live="polite" hidden></small>
+                        </div>
                         <label class="wifi-field">
                             <span>安全模式</span>
                             <select id="wifiStaSecurity">

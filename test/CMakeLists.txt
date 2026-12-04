@@ -184,7 +184,7 @@ add_linkg_logic_test(test_config_transfer
     "${LINKG_ROOT}/third_party/cjson/cJSON.c"
 )
 
-target_include_directories(test_config_transfer PRIVATE "${LINKG_ROOT}/service/web" "${LINKG_ROOT}/service/uart" "${LINKG_ROOT}/include/linkg/service/uart")
+target_include_directories(test_config_transfer PRIVATE "${LINKG_ROOT}/service/web" "${LINKG_ROOT}/service/uart" "${LINKG_ROOT}/include/linkg/service/uart" "${LINKG_ROOT}/include/linkg/service/system")
 target_link_options(test_config_transfer PRIVATE -Wl,--wrap=linkg_file_write_all_atomic -Wl,--wrap=linkg_file_read_all -Wl,--wrap=linkg_time_elapsed_ms -Wl,--wrap=pthread_create)
 
 add_linkg_logic_test(test_wifi_scan

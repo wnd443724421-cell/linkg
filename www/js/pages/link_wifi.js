@@ -28,6 +28,7 @@
     let statusBusy = false;
     let configBusy = false;
     let saving = false;
+    let hotspotBusy = false;
     let configData = null;
     let extendedChannelsEnabled = false;
 
@@ -530,10 +531,158 @@
 
     function updateSaveButtons()
     {
-        const disabled = configData == null || saving || !hasConfigChanges();
+        const disabled = configData == null || saving || hotspotBusy || !hasConfigChanges();
 
         field("wifiSaveButton").disabled = disabled;
         field("wifiResetButton").disabled = disabled;
+        field("wifiHotspotScan").disabled = configData == null || configData.role !== "sta" || saving || hotspotBusy;
+    }
+
+    /**
+     * 热点扫描只读取附近网络，选择后仅更新SSID草稿。
+     */
+    function hotspotMessage(message)
+    {
+        setText("wifiHotspotMessage", message);
+        setHidden("wifiHotspotMessage", !message);
+    }
+
+    function renderHotspots(data)
+    {
+        const select = field("wifiHotspotResults");
+        const entries = data.bss.filter(function (entry) {
+            // 当前Wi-Fi配置只允许限定ASCII字符；不能直接保存WPA转义文本。
+            return typeof entry.ssid === "string" && validAscii(entry.ssid, 1, 32) &&
+                   Number.isFinite(entry.signal_dbm) && Number.isFinite(entry.frequency_mhz);
+        }).sort(function (a, b) {
+            return b.signal_dbm - a.signal_dbm || a.ssid.localeCompare(b.ssid);
+        });
+        const counts = new Map();
+
+        entries.forEach(function (entry) {
+            counts.set(entry.ssid, (counts.get(entry.ssid) || 0) + 1);
+        });
+
+        select.replaceChildren();
+        const prompt = document.createElement("option");
+        prompt.value = "";
+        prompt.textContent = "选择附近热点";
+        prompt.disabled = true;
+        prompt.selected = true;
+        select.appendChild(prompt);
+
+        entries.forEach(function (entry) {
+            const option = document.createElement("option");
+            option.value = entry.ssid;
+            option.textContent = entry.ssid + " · " + entry.signal_dbm + " dBm · 信道 " +
+                                 String((entry.frequency_mhz - 5000) / 5);
+            if (counts.get(entry.ssid) > 1)
+            {
+                option.textContent += " · 同名热点";
+                option.disabled = true;
+            }
+            select.appendChild(option);
+        });
+
+        setHidden("wifiHotspotResults", entries.length === 0);
+        const duplicate = Array.from(counts.values()).some(function (count) { return count > 1; });
+        hotspotMessage((entries.length ? "发现 " + entries.length + " 个可识别热点" : "未发现可配置热点，请重试") +
+                       (duplicate ? "；同名热点无法唯一选择，请先修改AP名称" : "") +
+                       (data.bss_truncated ? "；列表可能不完整" : ""));
+    }
+
+    function chooseHotspot()
+    {
+        const ssid = field("wifiHotspotResults").value;
+        if (hotspotBusy || !validAscii(ssid, 1, 32))
+        {
+            return;
+        }
+        field("wifiStaSsid").value = ssid;
+        setHidden("wifiHotspotResults", true);
+        hotspotMessage("");
+        onConfigDraftChanged();
+    }
+
+    async function scanHotspots()
+    {
+        if (field("wifiHotspotScan").disabled ||
+            !window.confirm("扫描会暂时中断 Wi-Fi，建议通过网线操作。继续扫描？"))
+        {
+            return;
+        }
+
+        const session = sessionSerial;
+        const current = function () { return mounted && session === sessionSerial; };
+        hotspotBusy = true;
+        setHidden("wifiHotspotResults", true);
+        hotspotMessage("正在扫描热点…");
+        updateSaveButtons();
+
+        try
+        {
+            const before = (await LinkGWifiScanApi.get()).data;
+            if (!current()) { return; }
+            if (!before || !before.instance || before.active)
+            {
+                throw new Error("设备正在执行其他扫描或状态不可用");
+            }
+
+            const submitted = (await LinkGWifiScanApi.start(before.instance, true)).data;
+            if (!current()) { return; }
+            if (!submitted || !Number.isInteger(submitted.job_id) || submitted.job_id <= 0)
+            {
+                throw new Error("未确认扫描任务编号，请刷新状态");
+            }
+
+            const deadline = Date.now() + 90000;
+            while (current() && Date.now() < deadline)
+            {
+                await new Promise(function (resolve) { setTimeout(resolve, 1000); });
+                if (!current()) { return; }
+
+                let data;
+                try
+                {
+                    data = (await LinkGWifiScanApi.get()).data;
+                }
+                catch (error)
+                {
+                    if (current()) { hotspotMessage("等待设备连接恢复…"); }
+                    continue;
+                }
+                if (!current()) { return; }
+                if (!data || data.instance !== before.instance || data.job_id !== submitted.job_id ||
+                    data.hotspot_only !== true)
+                {
+                    throw new Error("扫描任务已变化，请重新扫描");
+                }
+                if (data.active)
+                {
+                    hotspotMessage(data.state === "restoring" ? "正在恢复 Wi-Fi…" : "正在扫描热点…");
+                    continue;
+                }
+                if (data.state !== "completed" || data.restore_error || !Array.isArray(data.bss))
+                {
+                    throw new Error(data.restore_error ? "Wi-Fi 恢复失败，请通过网线检查设备" : "热点扫描未完成，请重试");
+                }
+                renderHotspots(data);
+                return;
+            }
+            if (current()) { hotspotMessage("尚未确认扫描结束，请刷新状态后再试"); }
+        }
+        catch (error)
+        {
+            if (current()) { hotspotMessage("扫描失败：" + error.message); }
+        }
+        finally
+        {
+            if (current())
+            {
+                hotspotBusy = false;
+                updateSaveButtons();
+            }
+        }
     }
 
     function channelAllowed(channel, workMode, bandwidth)
@@ -894,7 +1043,7 @@
 
         event.preventDefault();
 
-        if (!mounted || configData == null || saving || !hasConfigChanges())
+        if (!mounted || configData == null || saving || hotspotBusy || !hasConfigChanges())
         {
             return;
         }
@@ -966,11 +1115,13 @@
 
     function resetConfig()
     {
-        if (configData == null || saving)
+        if (configData == null || saving || hotspotBusy)
         {
             return;
         }
 
+        setHidden("wifiHotspotResults", true);
+        hotspotMessage("");
         populateConfig();
         setConfigMessage("已还原到最近读取的配置", "");
     }
@@ -1082,9 +1233,12 @@
         statusBusy = false;
         configBusy = false;
         saving = false;
+        hotspotBusy = false;
         configData = null;
 
         field("wifiRefreshButton").addEventListener("click", handleRefreshClick);
+        field("wifiHotspotScan").addEventListener("click", scanHotspots);
+        field("wifiHotspotResults").addEventListener("change", chooseHotspot);
         field("wifiConfigForm").addEventListener("submit", saveConfig);
         field("wifiConfigForm").addEventListener("input", onConfigDraftChanged);
         field("wifiConfigForm").addEventListener("change", onConfigDraftChanged);
@@ -1113,6 +1267,8 @@
         }
 
         field("wifiRefreshButton").removeEventListener("click", handleRefreshClick);
+        field("wifiHotspotScan").removeEventListener("click", scanHotspots);
+        field("wifiHotspotResults").removeEventListener("change", chooseHotspot);
         field("wifiConfigForm").removeEventListener("submit", saveConfig);
         field("wifiConfigForm").removeEventListener("input", onConfigDraftChanged);
         field("wifiConfigForm").removeEventListener("change", onConfigDraftChanged);

@@ -42,12 +42,16 @@ static void _linkg_network_scan_progress(void *context, const linkg_wifi_scan_re
 static int _linkg_network_scan_run(linkg_thread_t *thread, void *context, bool *released)
 {
     linkg_wifi_scan_result_t  result;
+    bool                      hotspot_only;
     int                       ret;
 
     (void)context;
+    pthread_mutex_lock(&g_scan_lock);
+    hotspot_only = g_scan_status.hotspot_only;
+    pthread_mutex_unlock(&g_scan_lock);
     linkg_wifi_scan_result_init(&result);
     _linkg_network_scan_progress(NULL, &result);
-    ret = linkg_wifi_scan_execute(thread, &result, _linkg_network_scan_progress, NULL, released);
+    ret = linkg_wifi_scan_execute(thread, &result, _linkg_network_scan_progress, NULL, hotspot_only, released);
     pthread_mutex_lock(&g_scan_lock);
     g_scan_status.result = result;
     g_scan_status.scan_error = ret;
@@ -104,7 +108,7 @@ int linkg_network_scan_reset(void)
 /**
  * @brief 异步提交一次五信道扫描，不改变用户配置或自动选择信道。
  */
-int linkg_network_scan_start(uint32_t *job_id)
+int linkg_network_scan_start_mode(bool hotspot_only, uint32_t *job_id)
 {
     linkg_network_scan_status_t  previous;
     uint32_t                     next_id;
@@ -131,6 +135,7 @@ int linkg_network_scan_start(uint32_t *job_id)
     linkg_wifi_scan_result_init(&g_scan_status.result);
     g_scan_status.job_id = next_id;
     g_scan_status.started_at = (uint64_t)time(NULL);
+    g_scan_status.hotspot_only = hotspot_only;
     g_scan_status.active = true;
     g_scan_status.state = LINKG_NETWORK_SCAN_STARTING;
     ret = linkg_network_wifi_task_start(_linkg_network_scan_run, _linkg_network_scan_finish, NULL);
@@ -144,6 +149,14 @@ int linkg_network_scan_start(uint32_t *job_id)
     }
     pthread_mutex_unlock(&g_scan_lock);
     return ret;
+}
+
+/**
+ * @brief 保留原有完整信道诊断入口。
+ */
+int linkg_network_scan_start(uint32_t *job_id)
+{
+    return linkg_network_scan_start_mode(false, job_id);
 }
 
 /**

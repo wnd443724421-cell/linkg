@@ -11,6 +11,6 @@
 typedef void (*linkg_wifi_scan_progress_t)(void *context, const linkg_wifi_scan_result_t *result);
 
 void linkg_wifi_scan_result_init(linkg_wifi_scan_result_t *result);
-int  linkg_wifi_scan_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, linkg_wifi_scan_progress_t progress, void *context, bool *released);
+int  linkg_wifi_scan_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, linkg_wifi_scan_progress_t progress, void *context, bool hotspot_only, bool *released);
 
 #endif

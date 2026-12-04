@@ -32,6 +32,7 @@ typedef struct
     uint64_t                    started_at;    // 开始时间，Unix秒
     int                         scan_error;    // 扫描操作结果，0表示成功
     int                         restore_error; // 原Wi-Fi服务恢复结果
+    bool                        hotspot_only;  // 仅发现热点，不统计信道质量
     bool                        active;        // 是否仍在执行或恢复
 } linkg_network_scan_status_t;
 
@@ -39,6 +40,7 @@ typedef struct
 
 int  linkg_network_scan_reset(void);
 int  linkg_network_scan_start(uint32_t *job_id);
+int  linkg_network_scan_start_mode(bool hotspot_only, uint32_t *job_id);
 int  linkg_network_scan_get(linkg_network_scan_status_t *status);
 int  linkg_network_scan_cancel(uint32_t job_id);
 bool linkg_network_scan_active(void);
