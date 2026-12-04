@@ -215,6 +215,7 @@ static uint32_t _linkg_switch_report_allocate_message_id_locked(void)
 static int _linkg_switch_report_collect_path(uint8_t peer_node_id, uint32_t link_id, bool cellular, linkg_switch_report_path_sample_t *sample)
 {
     linkg_path_endpoint_t endpoint;
+    linkg_link_t         *link;
     linkg_path_t         *path;
     uint32_t              class_index;
     int                   first_error;
@@ -232,7 +233,7 @@ static int _linkg_switch_report_collect_path(uint8_t peer_node_id, uint32_t link
         return 0;
     }
 
-    if (linkg_link_manager_check_running(link_id) != 0)
+    if (linkg_link_manager_acquire(link_id, &link) != 0)
     {
         return 0;
     }
@@ -243,11 +244,13 @@ static int _linkg_switch_report_collect_path(uint8_t peer_node_id, uint32_t link
     ret = linkg_node_acquire_path(peer_node_id, link_id, &path, &endpoint);
     if (_linkg_switch_report_expected_state_error(ret))
     {
+        linkg_link_manager_release(link);
         return 0;
     }
 
     if (ret != 0)
     {
+        linkg_link_manager_release(link);
         return ret;
     }
 
@@ -301,6 +304,7 @@ static int _linkg_switch_report_collect_path(uint8_t peer_node_id, uint32_t link
     }
 
     _linkg_switch_report_record_error(ret, &first_error);
+    linkg_link_manager_release(link);
 
     return first_error;
 }

@@ -318,3 +318,14 @@ add_linkg_logic_test(test_web_member_status
     "${LINKG_ROOT}/third_party/cjson/cJSON.c"
 )
 target_include_directories(test_web_member_status PRIVATE "${LINKG_ROOT}/service/web")
+
+add_linkg_logic_test(test_path_lifecycle
+    unit/test_path_lifecycle.c
+    "${LINKG_ROOT}/core/link/linkg_path.c"
+    "${LINKG_ROOT}/core/node/linkg_node.c"
+    "${LINKG_ROOT}/core/statistics/linkg_path_stats.c"
+    "${LINKG_ROOT}/infra/base/linkg_file.c"
+    "${LINKG_ROOT}/infra/base/linkg_network_ops.c"
+    "${LINKG_ROOT}/infra/base/linkg_time.c"
+)
+target_link_options(test_path_lifecycle PRIVATE -Wl,--wrap=pthread_mutex_lock,--wrap=pthread_mutex_unlock)

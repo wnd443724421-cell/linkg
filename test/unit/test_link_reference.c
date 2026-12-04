@@ -23,6 +23,7 @@
 /****************************** 测试状态 ******************************/
 
 static atomic_bool g_test_timeout;
+static uint32_t    g_test_cleanup_reference_count;
 
 /****************************** 测试替身 ******************************/
 
@@ -81,7 +82,7 @@ int linkg_link_purge_tx_path(linkg_link_t *link, linkg_path_t *path, uint32_t *p
 {
     (void)path;
     *purged_count = 0U;
-    TEST_CHECK_EQ(link->runtime->reference_count, 1U);
+    g_test_cleanup_reference_count = link->runtime->reference_count;
 
     return -EIO;
 }
@@ -230,6 +231,7 @@ static void test_reference_timeout(void)
     path.link_id = id;
     atomic_init(&path.state, LINKG_PATH_STATE_RETIRED);
     TEST_CHECK_EQ(linkg_link_manager_purge_tx_path(&path, &purged_count), -EIO);
+    TEST_CHECK_EQ(g_test_cleanup_reference_count, 1U);
     TEST_CHECK_EQ(runtime.reference_count, 0U);
 
     atomic_store(&link.state, LINKG_LINK_STATE_RUNNING);

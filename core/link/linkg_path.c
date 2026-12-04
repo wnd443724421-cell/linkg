@@ -18,71 +18,38 @@
 /****************************** 内部辅助 ******************************/
 
 /**
- * @brief 完成路径释放。
+ * @brief 在同一临界区减少引用并取得唯一回收通知权。
  *
- * @note notify为true时通知路径所有者；false时由当前调用方自行处理释放结果。
+ * @note 回调在生命周期锁外执行，返回后不再访问Path；Node可能已经回收或复用槽位。
  */
-static bool _linkg_path_complete_release(linkg_path_t *path, bool notify)
+static void _linkg_path_release_reference(linkg_path_t *path)
 {
-    linkg_path_released_func_t released;
-    linkg_path_state_t expected;
-    void *user_data;
+    linkg_path_released_func_t released = NULL;
+    void                     *user_data = NULL;
+    uint32_t                  references;
 
     if (path == NULL || !path->initialized)
     {
-        return false;
+        return;
     }
 
-    expected = LINKG_PATH_STATE_RETIRED;
-
-    if (!atomic_compare_exchange_strong(&path->state, &expected, LINKG_PATH_STATE_RELEASED))
+    pthread_mutex_lock(&path->lifecycle_lock);
+    references = atomic_load(&path->reference_count);
+    if (references != 0U)
     {
-        return false;
+        atomic_store(&path->reference_count, references - 1U);
+        if (references == 1U && atomic_load(&path->state) == LINKG_PATH_STATE_RETIRED)
+        {
+            atomic_store(&path->state, LINKG_PATH_STATE_RELEASED);
+            released = path->released;
+            user_data = path->released_user_data;
+        }
     }
-
-    if (!notify)
-    {
-        return true;
-    }
-
-    released = path->released;
-    user_data = path->released_user_data;
+    pthread_mutex_unlock(&path->lifecycle_lock);
 
     if (released != NULL)
     {
         released(path, user_data);
-    }
-
-    return true;
-}
-
-/**
- * @brief 释放一个路径异步引用。
- */
-static void _linkg_path_release_reference(linkg_path_t *path)
-{
-    uint32_t references;
-
-    if (path == NULL || !path->initialized)
-    {
-        return;
-    }
-
-    references = atomic_load(&path->reference_count);
-
-    while (references > 0U)
-    {
-        if (!atomic_compare_exchange_weak(&path->reference_count, &references, references - 1U))
-        {
-            continue;
-        }
-
-        if (references == 1U)
-        {
-            (void)_linkg_path_complete_release(path, true);
-        }
-
-        return;
     }
 }
 
@@ -138,9 +105,17 @@ int linkg_path_init(linkg_path_t *path)
 
     memset(path, 0, sizeof(*path));
 
+    ret = pthread_mutex_init(&path->lifecycle_lock, NULL);
+    if (ret != 0)
+    {
+        memset(path, 0, sizeof(*path));
+        return -ret;
+    }
+
     ret = pthread_mutex_init(&path->stats_lock, NULL);
     if (ret != 0)
     {
+        pthread_mutex_destroy(&path->lifecycle_lock);
         memset(path, 0, sizeof(*path));
         return -ret;
     }
@@ -166,25 +141,31 @@ int linkg_path_deinit(linkg_path_t *path)
     {
         return -EINVAL;
     }
-
     if (!path->initialized)
     {
         return 0;
     }
 
+    // Owner保证没有并发访问；锁内检查当前实例是否已经完成回收。
+    pthread_mutex_lock(&path->lifecycle_lock);
     if (atomic_load(&path->state) != LINKG_PATH_STATE_EMPTY || atomic_load(&path->reference_count) != 0U)
     {
+        pthread_mutex_unlock(&path->lifecycle_lock);
         return -EBUSY;
     }
+    pthread_mutex_unlock(&path->lifecycle_lock);
 
     ret = pthread_mutex_destroy(&path->stats_lock);
     if (ret != 0)
     {
         return -ret;
     }
-
+    ret = pthread_mutex_destroy(&path->lifecycle_lock);
+    if (ret != 0)
+    {
+        return -ret;
+    }
     memset(path, 0, sizeof(*path));
-
     return 0;
 }
 
@@ -202,47 +183,57 @@ int linkg_path_activate(linkg_path_t *path, uint32_t link_id, const linkg_path_e
         return -EINVAL;
     }
 
+    pthread_mutex_lock(&path->lifecycle_lock);
     if (atomic_load(&path->state) != LINKG_PATH_STATE_EMPTY || atomic_load(&path->reference_count) != 0U)
     {
+        pthread_mutex_unlock(&path->lifecycle_lock);
         return -EBUSY;
     }
 
     ret = _linkg_path_reset_stats(path);
-    if (ret != 0)
+    if (ret == 0)
     {
-        return ret;
+        path->link_id = link_id;
+        path->next_hop = *next_hop;
+        path->released = released;
+        path->released_user_data = user_data;
+        atomic_store(&path->state, LINKG_PATH_STATE_ACTIVE);
     }
-
-    path->link_id = link_id;
-    path->next_hop = *next_hop;
-    path->released = released;
-    path->released_user_data = user_data;
-
-    atomic_store(&path->state, LINKG_PATH_STATE_ACTIVE);
-
-    return 0;
+    pthread_mutex_unlock(&path->lifecycle_lock);
+    return ret;
 }
 
 /**
  * @brief 批量获取路径异步发送引用。
  *
- * @note 调用方必须由Node保证Path生命周期操作已经串行化。
+ * @note 状态检查与引用递增由内部生命周期锁共同保护；调用方仍需持有有效使用权。
  */
 int linkg_path_acquire_batch(linkg_path_t *path, uint32_t count)
 {
+    uint32_t references;
+    int      ret = 0;
+
     if (path == NULL || !path->initialized || count == 0U)
     {
         return -EINVAL;
     }
 
+    pthread_mutex_lock(&path->lifecycle_lock);
+    references = atomic_load(&path->reference_count);
     if (atomic_load(&path->state) != LINKG_PATH_STATE_ACTIVE)
     {
-        return -ENODEV;
+        ret = -ENODEV;
     }
-
-    atomic_fetch_add(&path->reference_count, count);
-
-    return 0;
+    else if (count > UINT32_MAX - references)
+    {
+        ret = -EOVERFLOW;
+    }
+    else
+    {
+        atomic_store(&path->reference_count, references + count);
+    }
+    pthread_mutex_unlock(&path->lifecycle_lock);
+    return ret;
 }
 
 /**
@@ -261,7 +252,8 @@ int linkg_path_acquire(linkg_path_t *path)
  */
 int linkg_path_retire(linkg_path_t *path, bool *released)
 {
-    linkg_path_state_t expected;
+    linkg_path_state_t state;
+    int                ret = 0;
 
     if (path == NULL || !path->initialized || released == NULL)
     {
@@ -269,24 +261,23 @@ int linkg_path_retire(linkg_path_t *path, bool *released)
     }
 
     *released = false;
-    expected = LINKG_PATH_STATE_ACTIVE;
-
-    if (!atomic_compare_exchange_strong(&path->state, &expected, LINKG_PATH_STATE_RETIRED))
+    pthread_mutex_lock(&path->lifecycle_lock);
+    state = atomic_load(&path->state);
+    if (state == LINKG_PATH_STATE_ACTIVE)
     {
-        if (expected == LINKG_PATH_STATE_RETIRED || expected == LINKG_PATH_STATE_RELEASED)
+        atomic_store(&path->state, LINKG_PATH_STATE_RETIRED);
+        if (atomic_load(&path->reference_count) == 0U)
         {
-            return 0;
+            atomic_store(&path->state, LINKG_PATH_STATE_RELEASED);
+            *released = true;
         }
-
-        return -ENODEV;
     }
-
-    if (atomic_load(&path->reference_count) == 0U)
+    else if (state != LINKG_PATH_STATE_RETIRED && state != LINKG_PATH_STATE_RELEASED)
     {
-        *released = _linkg_path_complete_release(path, false);
+        ret = -ENODEV;
     }
-
-    return 0;
+    pthread_mutex_unlock(&path->lifecycle_lock);
+    return ret;
 }
 
 /**
@@ -302,42 +293,42 @@ void linkg_path_release(linkg_path_t *path)
 /**
  * @brief 将已经释放的路径恢复为空闲状态。
  *
- * @note 调用方必须保证Path已进入RELEASED且所有异步引用已经释放。
+ * @note 仅取得同步回收权的Owner或异步回收回调可调用；不能凭状态快照抢占回收。
  */
 int linkg_path_reset(linkg_path_t *path)
 {
-    int ret;
+    linkg_path_state_t state;
+    int                ret;
 
     if (path == NULL || !path->initialized)
     {
         return -EINVAL;
     }
 
-    if (atomic_load(&path->state) == LINKG_PATH_STATE_EMPTY)
+    pthread_mutex_lock(&path->lifecycle_lock);
+    state = atomic_load(&path->state);
+    if (state == LINKG_PATH_STATE_EMPTY)
     {
+        pthread_mutex_unlock(&path->lifecycle_lock);
         return 0;
     }
-
-    if (atomic_load(&path->state) != LINKG_PATH_STATE_RELEASED || atomic_load(&path->reference_count) != 0U)
+    if (state != LINKG_PATH_STATE_RELEASED || atomic_load(&path->reference_count) != 0U)
     {
+        pthread_mutex_unlock(&path->lifecycle_lock);
         return -EBUSY;
     }
 
     ret = _linkg_path_reset_stats(path);
-    if (ret != 0)
+    if (ret == 0)
     {
-        return ret;
+        path->link_id = LINKG_PATH_LINK_ID_INVALID;
+        memset(&path->next_hop, 0, sizeof(path->next_hop));
+        path->released = NULL;
+        path->released_user_data = NULL;
+        atomic_store(&path->state, LINKG_PATH_STATE_EMPTY);
     }
-
-    path->link_id = LINKG_PATH_LINK_ID_INVALID;
-    memset(&path->next_hop, 0, sizeof(path->next_hop));
-
-    path->released = NULL;
-    path->released_user_data = NULL;
-
-    atomic_store(&path->state, LINKG_PATH_STATE_EMPTY);
-
-    return 0;
+    pthread_mutex_unlock(&path->lifecycle_lock);
+    return ret;
 }
 
 /**
@@ -347,19 +338,24 @@ int linkg_path_reset(linkg_path_t *path)
  */
 int linkg_path_update_endpoint(linkg_path_t *path, const linkg_path_endpoint_t *next_hop)
 {
+    int ret = 0;
+
     if (path == NULL || !path->initialized || next_hop == NULL)
     {
         return -EINVAL;
     }
 
+    pthread_mutex_lock(&path->lifecycle_lock);
     if (atomic_load(&path->state) != LINKG_PATH_STATE_ACTIVE)
     {
-        return -ENODEV;
+        ret = -ENODEV;
     }
-
-    path->next_hop = *next_hop;
-
-    return 0;
+    else
+    {
+        path->next_hop = *next_hop;
+    }
+    pthread_mutex_unlock(&path->lifecycle_lock);
+    return ret;
 }
 
 /****************************** 统计操作 ******************************/

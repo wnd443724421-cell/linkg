@@ -1072,19 +1072,11 @@ int linkg_node_register_path(uint8_t node_id, uint32_t link_id, const linkg_path
             goto out;
         }
 
-        if (state == LINKG_PATH_STATE_RETIRED)
+        // RELEASED仍由最后一个release线程负责通知；注册不能抢先复用其槽位。
+        if (state == LINKG_PATH_STATE_RETIRED || state == LINKG_PATH_STATE_RELEASED)
         {
             ret = -EBUSY;
             goto out;
-        }
-
-        if (state == LINKG_PATH_STATE_RELEASED)
-        {
-            ret = linkg_path_reset(path);
-            if (ret != 0)
-            {
-                goto out;
-            }
         }
     }
     else
@@ -1162,15 +1154,10 @@ int linkg_node_unregister_path(uint8_t node_id, uint32_t link_id)
     path = &slot->paths[path_index];
     state = linkg_path_get_state(path);
 
-    if (state == LINKG_PATH_STATE_RETIRED)
+    // 已退役的Path由唯一回收通知完成reset；重复注销保持幂等。
+    if (state == LINKG_PATH_STATE_RETIRED || state == LINKG_PATH_STATE_RELEASED)
     {
         ret = 0;
-        goto out;
-    }
-
-    if (state == LINKG_PATH_STATE_RELEASED)
-    {
-        ret = linkg_path_reset(path);
         goto out;
     }
 
