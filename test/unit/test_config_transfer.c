@@ -212,7 +212,7 @@ static void fixture(linkg_config_t *config)
     config_set_default(config);
     config->network.node_id = 20;
     (void)inet_pton(AF_INET, "172.28.0.0", &config->network.virtual_network);
-    (void)inet_pton(AF_INET, "192.168.1.0", &config->network.ethernet_network);
+    (void)inet_pton(AF_INET, "192.168.1.100", &config->network.ethernet_ip);
     config->links.wifi.enabled = true;
     config->links.cellular.enabled = true;
     config->uart.count = 3;
@@ -497,6 +497,7 @@ static void test_roundtrip(void)
     TEST_CHECK_EQ(linkg_config_parse_json(root, &decoded), 0);
     TEST_CHECK(linkg_uart_config_equal(&config.uart, &decoded.uart));
     TEST_CHECK_EQ(decoded.network.node_id, 20);
+    TEST_CHECK_EQ(decoded.network.ethernet_ip.s_addr, config.network.ethernet_ip.s_addr);
     TEST_CHECK(decoded.switch_policy.realtime_protection.enabled);
     TEST_CHECK_EQ(decoded.switch_policy.realtime_protection.rtt_threshold_ms, 80U);
 

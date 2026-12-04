@@ -23,9 +23,7 @@
 #define LINKG_NETWORK_VIRTUAL_SUBNET_IPV4_PREFIX 24U   // 单节点虚拟Endpoint子网固定前缀
 #define LINKG_NETWORK_ETHERNET_IPV4_PREFIX       24U   // Ethernet网络固定前缀
 #define LINKG_NETWORK_VIRTUAL_NODE_SHIFT         8U    // 虚拟地址中Node ID位移
-#define LINKG_NETWORK_VIRTUAL_HOST_MASK          0xFFU // 虚拟地址主机编号掩码
-#define LINKG_NETWORK_ETHERNET_GATEWAY_HOST_ID   1U    // LinkG Ethernet固定主机编号
-#define LINKG_NETWORK_VIRTUAL_NODE_HOST_ID       1U    // LinkG Ethernet固定主机编号
+#define LINKG_NETWORK_IPV4_OCTET_MASK            0xFFU // IPv4地址的单字节掩码
 
 /****************************** 枚举转换 ******************************/
 
@@ -269,11 +267,28 @@ static int _network_virtual_network_validate(const struct in_addr *network)
 }
 
 /**
- * @brief 校验Ethernet网络基地址。
+ * @brief 判断固定/24子网中的主机编号是否可用。
  */
-static int _network_ethernet_network_validate(const struct in_addr *network)
+static bool _network_host_id_valid(uint8_t host_id)
 {
-    return _network_ipv4_network_validate(network, LINKG_NETWORK_ETHERNET_IPV4_PREFIX);
+    return host_id != 0U && host_id != LINKG_NETWORK_IPV4_OCTET_MASK;
+}
+
+/**
+ * @brief 校验Ethernet IPv4地址及其主机编号。
+ */
+static int _network_ethernet_ip_validate(const struct in_addr *ip)
+{
+    uint8_t host_id;
+
+    if (!_network_ipv4_private(ip))
+    {
+        return CONFIG_ERR_VALIDATE;
+    }
+
+    host_id = (uint8_t)(ntohl(ip->s_addr) & LINKG_NETWORK_IPV4_OCTET_MASK);
+
+    return _network_host_id_valid(host_id) ? CONFIG_OK : CONFIG_ERR_VALIDATE;
 }
 
 /**
@@ -298,7 +313,7 @@ static int _network_subnet_conflict_validate(const linkg_network_config_t *confi
         return ret;
     }
 
-    ret = _network_ipv4_config_from_network(&config->ethernet_network, LINKG_NETWORK_ETHERNET_IPV4_PREFIX, &ethernet);
+    ret = linkg_network_config_get_ethernet_network(config, &ethernet);
     if (ret != CONFIG_OK)
     {
         return ret;
@@ -316,8 +331,7 @@ static int _network_subnet_conflict_validate(const linkg_network_config_t *confi
         return ret;
     }
 
-    if (linkg_network_ipv4_subnet_overlap(&virtual_network.ip, &virtual_network.netmask, &ethernet.ip, &ethernet.netmask) &&
-    !linkg_network_config_is_direct_mode(config))
+    if (linkg_network_ipv4_subnet_overlap(&virtual_network.ip, &virtual_network.netmask, &ethernet.ip, &ethernet.netmask) && !linkg_network_config_is_direct_mode(config))
     {
         return CONFIG_ERR_VALIDATE;
     }
@@ -430,9 +444,9 @@ static int _network_traffic_config_validate(const linkg_network_traffic_config_t
 /****************************** 配置解析 ******************************/
 
 /**
- * @brief 解析IPv4网络基地址配置。
+ * @brief 解析JSON中的IPv4地址字符串。
  */
-static int _network_ipv4_network_parse(const cJSON *node, const char *key, uint8_t prefix, struct in_addr *out)
+static int _network_ipv4_parse(const cJSON *node, const char *key, struct in_addr *out)
 {
     char value[INET_ADDRSTRLEN];
     int  ret;
@@ -453,7 +467,7 @@ static int _network_ipv4_network_parse(const cJSON *node, const char *key, uint8
         return CONFIG_ERR_VALIDATE;
     }
 
-    return _network_ipv4_network_validate(out, prefix);
+    return CONFIG_OK;
 }
 
 /**
@@ -599,25 +613,19 @@ static int _network_traffic_config_parse(const cJSON *node, linkg_network_traffi
 /****************************** JSON序列化 ******************************/
 
 /**
- * @brief 将IPv4网络基地址转换为JSON字符串字段。
+ * @brief 将已校验的IPv4地址转换为JSON字符串字段。
  */
-static int _network_ipv4_network_to_json(cJSON *parent, const char *key, const struct in_addr *network, uint8_t prefix)
+static int _network_ipv4_to_json(cJSON *parent, const char *key, const struct in_addr *address)
 {
     char value[INET_ADDRSTRLEN];
     int  ret;
 
-    if (parent == NULL || key == NULL || network == NULL)
+    if (parent == NULL || key == NULL || address == NULL)
     {
         return CONFIG_ERR_PARAM;
     }
 
-    ret = _network_ipv4_network_validate(network, prefix);
-    if (ret != CONFIG_OK)
-    {
-        return ret;
-    }
-
-    if (!linkg_network_ipv4_to_string(network, value, sizeof(value)))
+    if (!linkg_network_ipv4_to_string(address, value, sizeof(value)))
     {
         return CONFIG_ERR_VALIDATE;
     }
@@ -811,12 +819,6 @@ int linkg_network_config_validate(const linkg_network_config_t *config)
         return ret;
     }
 
-    ret = _network_ethernet_network_validate(&config->ethernet_network);
-    if (ret != CONFIG_OK)
-    {
-        return ret;
-    }
-
     ret = _network_subnet_conflict_validate(config);
     if (ret != CONFIG_OK)
     {
@@ -861,13 +863,13 @@ int linkg_network_config_parse(const cJSON *node, linkg_network_config_t *out)
 
     temp.node_id = (uint8_t)node_id;
 
-    ret = _network_ipv4_network_parse(node, "virtual_network", LINKG_NETWORK_VIRTUAL_IPV4_PREFIX, &temp.virtual_network);
+    ret = _network_ipv4_parse(node, "virtual_network", &temp.virtual_network);
     if (ret != CONFIG_OK)
     {
         return ret;
     }
 
-    ret = _network_ipv4_network_parse(node, "ethernet_network", LINKG_NETWORK_ETHERNET_IPV4_PREFIX, &temp.ethernet_network);
+    ret = _network_ipv4_parse(node, "ethernet_ip", &temp.ethernet_ip);
     if (ret != CONFIG_OK)
     {
         return ret;
@@ -939,14 +941,14 @@ int linkg_network_config_to_json(cJSON *parent, const char *key, const linkg_net
         return config_json_write_error(ret);
     }
 
-    ret = _network_ipv4_network_to_json(object, "virtual_network", &config->virtual_network, LINKG_NETWORK_VIRTUAL_IPV4_PREFIX);
+    ret = _network_ipv4_to_json(object, "virtual_network", &config->virtual_network);
     if (ret != CONFIG_OK)
     {
         cJSON_Delete(object);
         return ret;
     }
 
-    ret = _network_ipv4_network_to_json(object, "ethernet_network", &config->ethernet_network, LINKG_NETWORK_ETHERNET_IPV4_PREFIX);
+    ret = _network_ipv4_to_json(object, "ethernet_ip", &config->ethernet_ip);
     if (ret != CONFIG_OK)
     {
         cJSON_Delete(object);
@@ -984,6 +986,19 @@ int linkg_network_config_to_json(cJSON *parent, const char *key, const linkg_net
     return CONFIG_OK;
 }
 
+/**
+ * @brief 比较节点编号、组网网络及Ethernet IPv4地址。
+ */
+bool linkg_network_config_addresses_equal(const linkg_network_config_t *left, const linkg_network_config_t *right)
+{
+    if (left == NULL || right == NULL)
+    {
+        return false;
+    }
+
+    return left->node_id == right->node_id && left->virtual_network.s_addr == right->virtual_network.s_addr && left->ethernet_ip.s_addr == right->ethernet_ip.s_addr;
+}
+
 /****************************** 地址查询 ******************************/
 
 /**
@@ -991,24 +1006,25 @@ int linkg_network_config_to_json(cJSON *parent, const char *key, const linkg_net
  */
 int linkg_network_config_get_ethernet(const linkg_network_config_t *config, linkg_network_ipv4_config_t *ethernet)
 {
-    uint32_t address;
-    int      ret;
+    int ret;
 
     if (config == NULL || ethernet == NULL)
     {
         return CONFIG_ERR_PARAM;
     }
 
-    ret = _network_ipv4_config_from_network(&config->ethernet_network, LINKG_NETWORK_ETHERNET_IPV4_PREFIX, ethernet);
+    ret = _network_ethernet_ip_validate(&config->ethernet_ip);
     if (ret != CONFIG_OK)
     {
         return ret;
     }
 
-    address = ntohl(ethernet->ip.s_addr);
-    address |= LINKG_NETWORK_ETHERNET_GATEWAY_HOST_ID;
+    if (!linkg_network_ipv4_netmask_from_prefix(LINKG_NETWORK_ETHERNET_IPV4_PREFIX, &ethernet->netmask))
+    {
+        return CONFIG_ERR_VALIDATE;
+    }
 
-    ethernet->ip.s_addr = htonl(address);
+    ethernet->ip = config->ethernet_ip;
 
     return CONFIG_OK;
 }
@@ -1018,12 +1034,17 @@ int linkg_network_config_get_ethernet(const linkg_network_config_t *config, link
  */
 int linkg_network_config_get_ethernet_network(const linkg_network_config_t *config, linkg_network_ipv4_config_t *network)
 {
-    if (config == NULL || network == NULL)
+    int ret;
+
+    ret = linkg_network_config_get_ethernet(config, network);
+    if (ret != CONFIG_OK)
     {
-        return CONFIG_ERR_PARAM;
+        return ret;
     }
 
-    return _network_ipv4_config_from_network(&config->ethernet_network, LINKG_NETWORK_ETHERNET_IPV4_PREFIX, network);
+    network->ip.s_addr &= network->netmask.s_addr;
+
+    return CONFIG_OK;
 }
 
 /**
@@ -1107,11 +1128,11 @@ int linkg_network_config_get_virtual_node_id(const linkg_network_config_t *confi
         return CONFIG_ERR_VALIDATE;
     }
 
-    node_value = (address_value >> LINKG_NETWORK_VIRTUAL_NODE_SHIFT) & LINKG_NETWORK_VIRTUAL_HOST_MASK;
-    host_id    = address_value & LINKG_NETWORK_VIRTUAL_HOST_MASK;
+    node_value = (address_value >> LINKG_NETWORK_VIRTUAL_NODE_SHIFT) & LINKG_NETWORK_IPV4_OCTET_MASK;
+    host_id    = address_value & LINKG_NETWORK_IPV4_OCTET_MASK;
 
     ret = _network_node_id_validate((uint8_t)node_value);
-    if (ret != CONFIG_OK || host_id == 0U || host_id == LINKG_NETWORK_VIRTUAL_HOST_MASK)
+    if (ret != CONFIG_OK || !_network_host_id_valid((uint8_t)host_id))
     {
         return CONFIG_ERR_VALIDATE;
     }
@@ -1163,31 +1184,70 @@ int linkg_network_config_get_node_virtual_subnet(const linkg_network_config_t *c
 }
 
 /**
+ * @brief 获取本节点的虚拟Endpoint子网配置。
+ */
+int linkg_network_config_get_local_virtual_subnet(const linkg_network_config_t *config, linkg_network_ipv4_config_t *subnet)
+{
+    if (config == NULL)
+    {
+        return CONFIG_ERR_PARAM;
+    }
+
+    return linkg_network_config_get_node_virtual_subnet(config, config->node_id, subnet);
+}
+
+/**
  * @brief 判断Ethernet是否使用本节点Virtual Endpoint子网。
  */
 bool linkg_network_config_is_direct_mode(const linkg_network_config_t *config)
 {
+    linkg_network_ipv4_config_t ethernet_network;
     linkg_network_ipv4_config_t local_subnet;
     int                         ret;
 
-    if (config == NULL)
-    {
-        return false;
-    }
-
-    ret = linkg_network_config_get_node_virtual_subnet(config, config->node_id, &local_subnet);
+    ret = linkg_network_config_get_ethernet_network(config, &ethernet_network);
     if (ret != CONFIG_OK)
     {
         return false;
     }
 
-    return config->ethernet_network.s_addr == local_subnet.ip.s_addr;
+    ret = linkg_network_config_get_local_virtual_subnet(config, &local_subnet);
+    if (ret != CONFIG_OK)
+    {
+        return false;
+    }
+
+    return ethernet_network.ip.s_addr == local_subnet.ip.s_addr && ethernet_network.netmask.s_addr == local_subnet.netmask.s_addr;
 }
 
 /**
- * @brief 获取指定节点的本机虚拟IPv4地址。
+ * @brief 获取本机组网访问地址，主机编号取自本机Ethernet IPv4地址。
  */
-int linkg_network_config_get_node_address(const linkg_network_config_t *config, uint8_t node_id, struct in_addr *address)
+int linkg_network_config_get_local_virtual_address(const linkg_network_config_t *config, struct in_addr *address)
+{
+    uint8_t host_id;
+    int     ret;
+
+    if (config == NULL || address == NULL)
+    {
+        return CONFIG_ERR_PARAM;
+    }
+
+    ret = _network_ethernet_ip_validate(&config->ethernet_ip);
+    if (ret != CONFIG_OK)
+    {
+        return ret;
+    }
+
+    host_id = (uint8_t)(ntohl(config->ethernet_ip.s_addr) & LINKG_NETWORK_IPV4_OCTET_MASK);
+
+    return linkg_network_config_get_node_address(config, config->node_id, host_id, address);
+}
+
+/**
+ * @brief 根据指定节点及其实际主机编号生成组网访问地址。
+ */
+int linkg_network_config_get_node_address(const linkg_network_config_t *config, uint8_t node_id, uint8_t host_id, struct in_addr *address)
 {
     linkg_network_ipv4_config_t subnet;
     uint32_t                    value;
@@ -1198,15 +1258,18 @@ int linkg_network_config_get_node_address(const linkg_network_config_t *config, 
         return CONFIG_ERR_PARAM;
     }
 
+    if (!_network_host_id_valid(host_id))
+    {
+        return CONFIG_ERR_VALIDATE;
+    }
+
     ret = linkg_network_config_get_node_virtual_subnet(config, node_id, &subnet);
     if (ret != CONFIG_OK)
     {
         return ret;
     }
 
-    value = ntohl(subnet.ip.s_addr);
-    value |= LINKG_NETWORK_VIRTUAL_NODE_HOST_ID;
-
+    value = ntohl(subnet.ip.s_addr) | host_id;
     address->s_addr = htonl(value);
 
     return CONFIG_OK;

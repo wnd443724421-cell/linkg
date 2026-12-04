@@ -68,7 +68,7 @@ typedef struct
 {
     uint8_t                        node_id;              // LinkG节点编号
     struct in_addr                 virtual_network;      // 组网虚拟网络基地址，同一组网成员必须一致
-    struct in_addr                 ethernet_network;     // Ethernet网络基地址，本节点独立配置
+    struct in_addr                 ethernet_ip;          // 本节点Ethernet IPv4地址，网络字节序
     bool                           direct_snat_enabled;  // Direct模式是否启用SNAT，NAT模式忽略
     linkg_network_dhcp_config_t    dhcp;                 // Ethernet DHCP服务配置
     linkg_network_traffic_config_t traffic;              // 用户业务流量分类配置
@@ -80,6 +80,7 @@ void linkg_network_config_set_default(linkg_network_config_t *out);
 int  linkg_network_config_parse(const cJSON *node, linkg_network_config_t *out);
 int  linkg_network_config_validate(const linkg_network_config_t *config);
 int  linkg_network_config_to_json(cJSON *parent, const char *key, const linkg_network_config_t *config);
+bool linkg_network_config_addresses_equal(const linkg_network_config_t *left, const linkg_network_config_t *right);
 bool linkg_network_config_is_direct_mode(const linkg_network_config_t *config);
 
 /****************************** 地址查询 ******************************/
@@ -89,8 +90,10 @@ int linkg_network_config_get_ethernet_network(const linkg_network_config_t *conf
 int linkg_network_config_get_tun(const linkg_network_config_t *config, linkg_network_ipv4_config_t *tun);
 int linkg_network_config_get_virtual_network(const linkg_network_config_t *config, linkg_network_ipv4_config_t *network);
 int linkg_network_config_get_virtual_node_id(const linkg_network_config_t *config, const struct in_addr *address, uint8_t *node_id);
+int linkg_network_config_get_local_virtual_subnet(const linkg_network_config_t *config, linkg_network_ipv4_config_t *subnet);
 int linkg_network_config_get_node_virtual_subnet(const linkg_network_config_t *config, uint8_t node_id, linkg_network_ipv4_config_t *subnet);
-int linkg_network_config_get_node_address(const linkg_network_config_t *config, uint8_t node_id, struct in_addr *address);
+int linkg_network_config_get_local_virtual_address(const linkg_network_config_t *config, struct in_addr *address);
+int linkg_network_config_get_node_address(const linkg_network_config_t *config, uint8_t node_id, uint8_t host_id, struct in_addr *address);
 
 #ifdef __cplusplus
 }

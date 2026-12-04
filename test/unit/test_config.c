@@ -62,45 +62,167 @@ static void test_common_and_device(void)
     cJSON_Delete(root);
 }
 
-static void test_network_addresses_and_rules(void)
+/**
+ * @brief 验证实际Ethernet地址、本机与对端组网地址及固定子网。
+ */
+static void test_network_addresses(void)
 {
-    linkg_network_config_t     decoded;
-    linkg_network_config_t     network;
+    static const struct
+    {
+        const char *ethernet_ip; // 实际Ethernet地址
+        const char *virtual_ip;  // 本机组网访问地址
+        uint8_t     host_id;     // 主机编号
+    } cases[] =
+    {
+        { "192.168.1.1",   "172.28.2.1",   1U },
+        { "192.168.1.2",   "172.28.2.2",   2U },
+        { "192.168.1.100", "172.28.2.100", 100U },
+        { "192.168.1.254", "172.28.2.254", 254U },
+    };
+
+    linkg_network_config_t      config;
+    linkg_network_ipv4_config_t ethernet;
     linkg_network_ipv4_config_t subnet;
-    struct in_addr             address;
-    cJSON                     *node;
-    cJSON                     *root;
-    char                       text[INET_ADDRSTRLEN];
-    uint8_t                    node_id;
+    struct in_addr              address;
+    struct in_addr              expected;
+    size_t                      index;
+    uint8_t                     node_id;
+
+    linkg_network_config_set_default(&config);
+    config.node_id = 2U;
+    TEST_CHECK_EQ(inet_pton(AF_INET, "172.28.0.0", &config.virtual_network), 1);
+
+    for (index = 0U; index < sizeof(cases) / sizeof(cases[0]); index++)
+    {
+        TEST_CHECK_EQ(inet_pton(AF_INET, cases[index].ethernet_ip, &config.ethernet_ip), 1);
+        TEST_CHECK_EQ(linkg_network_config_validate(&config), CONFIG_OK);
+        TEST_CHECK(!linkg_network_config_is_direct_mode(&config));
+
+        TEST_CHECK_EQ(linkg_network_config_get_ethernet(&config, &ethernet), CONFIG_OK);
+        TEST_CHECK_EQ(ethernet.ip.s_addr, config.ethernet_ip.s_addr);
+        TEST_CHECK_EQ(ntohl(ethernet.netmask.s_addr), 0xFFFFFF00U);
+        TEST_CHECK_EQ(ntohl(ethernet.ip.s_addr) & 0xFFU, cases[index].host_id);
+
+        TEST_CHECK_EQ(linkg_network_config_get_ethernet_network(&config, &subnet), CONFIG_OK);
+        TEST_CHECK_EQ(ntohl(subnet.ip.s_addr), 0xC0A80100U);
+        TEST_CHECK_EQ(subnet.netmask.s_addr, ethernet.netmask.s_addr);
+
+        TEST_CHECK_EQ(linkg_network_config_get_local_virtual_address(&config, &address), CONFIG_OK);
+        TEST_CHECK_EQ(inet_pton(AF_INET, cases[index].virtual_ip, &expected), 1);
+        TEST_CHECK_EQ(address.s_addr, expected.s_addr);
+        TEST_CHECK_EQ(linkg_network_config_get_virtual_node_id(&config, &address, &node_id), CONFIG_OK);
+        TEST_CHECK_EQ(node_id, 2U);
+
+        TEST_CHECK_EQ(linkg_network_config_get_local_virtual_subnet(&config, &subnet), CONFIG_OK);
+        TEST_CHECK_EQ(ntohl(subnet.ip.s_addr), 0xAC1C0200U);
+        TEST_CHECK_EQ(subnet.netmask.s_addr, ethernet.netmask.s_addr);
+
+        TEST_CHECK_EQ(linkg_network_config_get_node_address(&config, 3U, 42U, &address), CONFIG_OK);
+        TEST_CHECK_EQ(ntohl(address.s_addr), 0xAC1C032AU);
+    }
+
+    TEST_CHECK_EQ(linkg_network_config_get_tun(&config, &subnet), CONFIG_OK);
+    TEST_CHECK_EQ(ntohl(subnet.ip.s_addr), 0xAC1F0802U);
+    TEST_CHECK_EQ(ntohl(subnet.netmask.s_addr), 0xFFFFFF00U);
+    TEST_CHECK_EQ(linkg_network_config_get_node_address(&config, 3U, 0U, &address), CONFIG_ERR_VALIDATE);
+    TEST_CHECK_EQ(linkg_network_config_get_node_address(&config, 3U, 255U, &address), CONFIG_ERR_VALIDATE);
+}
+
+/**
+ * @brief 验证Direct模式、非法主机地址及网段冲突。
+ */
+static void test_network_address_validation(void)
+{
+    static const char *const invalid_ips[] = { "192.168.1.0", "192.168.1.255", "8.8.8.2", "172.28.3.2", "172.31.8.2" };
+    linkg_network_config_t config;
+    struct in_addr         address;
+    size_t                 index;
+
+    linkg_network_config_set_default(&config);
+    config.node_id = 2U;
+    TEST_CHECK_EQ(inet_pton(AF_INET, "172.28.0.0", &config.virtual_network), 1);
+    TEST_CHECK_EQ(inet_pton(AF_INET, "172.28.2.100", &config.ethernet_ip), 1);
+    TEST_CHECK_EQ(linkg_network_config_validate(&config), CONFIG_OK);
+    TEST_CHECK(linkg_network_config_is_direct_mode(&config));
+    TEST_CHECK_EQ(linkg_network_config_get_local_virtual_address(&config, &address), CONFIG_OK);
+    TEST_CHECK_EQ(address.s_addr, config.ethernet_ip.s_addr);
+
+    for (index = 0U; index < sizeof(invalid_ips) / sizeof(invalid_ips[0]); index++)
+    {
+        TEST_CHECK_EQ(inet_pton(AF_INET, invalid_ips[index], &config.ethernet_ip), 1);
+        TEST_CHECK_EQ(linkg_network_config_validate(&config), CONFIG_ERR_VALIDATE);
+        TEST_CHECK(!linkg_network_config_is_direct_mode(&config));
+    }
+
+    TEST_CHECK_EQ(inet_pton(AF_INET, "192.168.1.0", &config.ethernet_ip), 1);
+    TEST_CHECK_EQ(linkg_network_config_get_local_virtual_address(&config, &address), CONFIG_ERR_VALIDATE);
+    TEST_CHECK_EQ(inet_pton(AF_INET, "192.168.1.255", &config.ethernet_ip), 1);
+    TEST_CHECK_EQ(linkg_network_config_get_local_virtual_address(&config, &address), CONFIG_ERR_VALIDATE);
+}
+
+/**
+ * @brief 验证默认值、配置复制、地址比较及新JSON往返。
+ */
+static void test_network_json_and_rules(void)
+{
+    linkg_network_config_t decoded;
+    linkg_network_config_t network;
+    cJSON                  *ethernet_ip;
+    cJSON                  *node;
+    cJSON                  *root;
 
     linkg_network_config_set_default(&network);
-    network.node_id = 1U;
+    TEST_CHECK_EQ(network.node_id, 0U);
+    TEST_CHECK_EQ(network.ethernet_ip.s_addr, 0U);
+    TEST_CHECK_EQ(network.virtual_network.s_addr, 0U);
+    TEST_CHECK(network.dhcp.enabled);
+    TEST_CHECK(!network.dhcp.default_gateway);
+    TEST_CHECK(network.direct_snat_enabled);
+    TEST_CHECK_EQ(network.traffic.count, 0U);
+
+    network.node_id = 2U;
     TEST_CHECK_EQ(inet_pton(AF_INET, "172.30.0.0", &network.virtual_network), 1);
-    TEST_CHECK_EQ(inet_pton(AF_INET, "192.168.10.0", &network.ethernet_network), 1);
+    TEST_CHECK_EQ(inet_pton(AF_INET, "192.168.10.100", &network.ethernet_ip), 1);
     TEST_CHECK_EQ(linkg_network_config_validate(&network), CONFIG_OK);
 
-    TEST_CHECK_EQ(linkg_network_config_get_node_address(&network, 2U, &address), CONFIG_OK);
-    TEST_CHECK(inet_ntop(AF_INET, &address, text, sizeof(text)) != NULL);
-    TEST_CHECK(strcmp(text, "172.30.2.1") == 0);
-
-    TEST_CHECK_EQ(linkg_network_config_get_virtual_node_id(&network, &address, &node_id), CONFIG_OK);
-    TEST_CHECK_EQ(node_id, 2U);
-    TEST_CHECK_EQ(linkg_network_config_get_node_virtual_subnet(&network, 254U, &subnet), CONFIG_OK);
+    decoded = network;
+    TEST_CHECK(linkg_network_config_addresses_equal(&network, &decoded));
+    decoded.dhcp.enabled = false;
+    TEST_CHECK(linkg_network_config_addresses_equal(&network, &decoded));
+    decoded.node_id = 3U;
+    TEST_CHECK(!linkg_network_config_addresses_equal(&network, &decoded));
+    decoded = network;
+    TEST_CHECK_EQ(inet_pton(AF_INET, "172.29.0.0", &decoded.virtual_network), 1);
+    TEST_CHECK(!linkg_network_config_addresses_equal(&network, &decoded));
+    decoded = network;
+    TEST_CHECK_EQ(inet_pton(AF_INET, "192.168.10.2", &decoded.ethernet_ip), 1);
+    TEST_CHECK(!linkg_network_config_addresses_equal(&network, &decoded));
 
     root = cJSON_CreateObject();
     TEST_CHECK(root != NULL);
     TEST_CHECK_EQ(linkg_network_config_to_json(root, "network", &network), CONFIG_OK);
     node = cJSON_GetObjectItemCaseSensitive(root, "network");
     TEST_CHECK(node != NULL);
+    ethernet_ip = cJSON_GetObjectItemCaseSensitive(node, "ethernet_ip");
+    TEST_CHECK(cJSON_IsString(ethernet_ip));
+    TEST_CHECK(strcmp(ethernet_ip->valuestring, "192.168.10.100") == 0);
+    TEST_CHECK(cJSON_GetObjectItemCaseSensitive(node, "ethernet_network") == NULL);
     TEST_CHECK_EQ(linkg_network_config_parse(node, &decoded), CONFIG_OK);
-    TEST_CHECK_EQ(decoded.node_id, network.node_id);
-    TEST_CHECK_EQ(decoded.virtual_network.s_addr, network.virtual_network.s_addr);
-    TEST_CHECK_EQ(decoded.ethernet_network.s_addr, network.ethernet_network.s_addr);
+    TEST_CHECK(linkg_network_config_addresses_equal(&network, &decoded));
+
+    TEST_CHECK(cJSON_SetValuestring(ethernet_ip, "192.168.10.0") != NULL);
+    TEST_CHECK_EQ(linkg_network_config_parse(node, &decoded), CONFIG_ERR_VALIDATE);
+    TEST_CHECK(cJSON_SetValuestring(ethernet_ip, "192.168.10.255") != NULL);
+    TEST_CHECK_EQ(linkg_network_config_parse(node, &decoded), CONFIG_ERR_VALIDATE);
+    cJSON_DeleteItemFromObjectCaseSensitive(node, "ethernet_ip");
+    TEST_CHECK(cJSON_AddStringToObject(node, "ethernet_network", "192.168.10.0") != NULL);
+    TEST_CHECK(linkg_network_config_parse(node, &decoded) != CONFIG_OK);
+    TEST_CHECK(linkg_network_config_addresses_equal(&network, &decoded));
     cJSON_Delete(root);
 
     network.node_id = 0U;
     TEST_CHECK_EQ(linkg_network_config_validate(&network), CONFIG_ERR_VALIDATE);
-    network.node_id = 1U;
+    network.node_id = 2U;
 
     network.traffic.count                  = 2U;
     network.traffic.rules[0].traffic_class = LINKG_NETWORK_TRAFFIC_CLASS_REALTIME;
@@ -293,7 +415,9 @@ static void test_switch_policy_config(void)
 int main(void)
 {
     TEST_RUN(test_common_and_device);
-    TEST_RUN(test_network_addresses_and_rules);
+    TEST_RUN(test_network_addresses);
+    TEST_RUN(test_network_address_validation);
+    TEST_RUN(test_network_json_and_rules);
     TEST_RUN(test_link_path_and_radio_config);
     TEST_RUN(test_uart_config);
     TEST_RUN(test_switch_policy_config);
