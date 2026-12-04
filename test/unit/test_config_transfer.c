@@ -324,7 +324,7 @@ static void test_load_recovery(void)
  */
 static void test_load_wifi_channel_compatibility(void)
 {
-    const uint16_t channels[] = {36U, 165U, 153U};
+    const uint16_t channels[] = {36U, 165U, 153U, 144U};
     linkg_config_t config;
     linkg_config_t current;
     cJSON         *root;
