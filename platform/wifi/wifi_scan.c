@@ -30,14 +30,14 @@
 
 /****************************** 模块常量 ******************************/
 
-#define WIFI_SCAN_BSS_ITERATION_MAX 1024U                                           // 原始BSS遍历上限，与128条有效AP容量分开
-#define WIFI_SCAN_TEXT_MAX          32768U                                          // 有界命令输出容量
-#define WIFI_SCAN_READY_MS          10000U                                          // 扫描WPA就绪超时
-#define WIFI_SCAN_RESULT_MS         8000U                                           // 单轮扫描结果超时
-#define WIFI_SCAN_SURVEY_MS         3000U                                           // survey子进程超时
-#define WIFI_SCAN_POLL_MS           100                                             // 取消轮询间隔
-#define WIFI_SCAN_FREQ_LIST_MAX     (LINKG_WIFI_SCAN_CHANNEL_MAX * 6U)               // 频率文本容量
-#define WIFI_SCAN_EXT_RESULT_MS     30000U                                          // 扩展信道单轮扫描超时
+#define WIFI_SCAN_BSS_ITERATION_MAX 1024U                              // 原始BSS遍历上限，与128条有效AP容量分开
+#define WIFI_SCAN_TEXT_MAX          32768U                             // 有界命令输出容量
+#define WIFI_SCAN_READY_MS          10000U                             // 扫描WPA就绪超时
+#define WIFI_SCAN_RESULT_MS         8000U                              // 单轮扫描结果超时
+#define WIFI_SCAN_SURVEY_MS         3000U                              // survey子进程超时
+#define WIFI_SCAN_POLL_MS           100                                // 取消轮询间隔
+#define WIFI_SCAN_FREQ_LIST_MAX     (LINKG_WIFI_SCAN_CHANNEL_MAX * 6U) // 频率文本容量
+#define WIFI_SCAN_EXT_RESULT_MS     30000U                             // 扩展信道单轮扫描超时
 
 /****************************** 内部辅助 ******************************/
 
@@ -349,23 +349,23 @@ static int _wifi_scan_read_bss(linkg_thread_t *thread, struct wpa_ctrl *control,
 int wifi_scan_platform_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *result, wifi_scan_progress_t progress, void *context, bool hotspot_only, bool *released)
 {
     char             directory[] = "/var/run/linkg/wifi-scan-XXXXXX";
-    char  config_path[128];
-    char  control_dir[128];
-    char  control_path[160];
-    char  frequencies[WIFI_SCAN_FREQ_LIST_MAX];
-    char  command[WIFI_SCAN_FREQ_LIST_MAX + 32U];
-    char *text;
+    char             config_path[128];
+    char             control_dir[128];
+    char             control_path[160];
+    char             frequencies[WIFI_SCAN_FREQ_LIST_MAX];
+    char             command[WIFI_SCAN_FREQ_LIST_MAX + 32U];
+    char            *text;
     struct wpa_ctrl *control;
     struct wpa_ctrl *events;
-    FILE     *config;
-    pid_t     process;
-    pid_t     survey_process;
-    uint64_t  deadline;
-    uint32_t  round;
-    uint32_t  index;
-    bool      any_sample;
-    int       stop_ret;
-    int       ret;
+    FILE            *config;
+    pid_t            process;
+    pid_t            survey_process;
+    uint64_t         deadline;
+    uint32_t         round;
+    uint32_t         index;
+    bool             any_sample;
+    int              stop_ret;
+    int              ret;
 
     if (thread == NULL || result == NULL || released == NULL)
     {

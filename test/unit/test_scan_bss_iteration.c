@@ -50,9 +50,9 @@ bool linkg_thread_is_running(const linkg_thread_t *thread)
 int main(void)
 {
     linkg_wifi_scan_result_t result;
-    linkg_thread_t thread;
-    char text[WIFI_SCAN_TEXT_MAX];
-    char frequencies[WIFI_SCAN_FREQ_LIST_MAX];
+    linkg_thread_t           thread;
+    char                     text[WIFI_SCAN_TEXT_MAX];
+    char                     frequencies[WIFI_SCAN_FREQ_LIST_MAX];
 
     memset(&thread, 0, sizeof(thread));
     atomic_init(&thread.running, true);

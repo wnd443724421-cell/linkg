@@ -6,12 +6,15 @@
  * @date 2026-11-13
  */
 #include "wifi_scan.h"
-#include "linkg_wifi_ops.h"
-#include "wifi_platform_internal.h"
+
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+
+#include "linkg_wifi_ops.h"
+
+#include "wifi_platform_internal.h"
 
 /**
  * @brief 按信道查找结果索引，避免依赖测试版和正式版的固定排列位置。
@@ -37,12 +40,12 @@ static uint32_t channel_index(const linkg_wifi_scan_result_t *result, uint32_t c
  */
 int main(void)
 {
-    linkg_wifi_scan_result_t  result;
-    char                      row[256];
-    uint32_t                  ch149;
-    uint32_t                  ch153;
-    uint32_t                  ch157;
-    uint32_t                  index;
+    linkg_wifi_scan_result_t result;
+    char                     row[256];
+    uint32_t                 ch149;
+    uint32_t                 ch153;
+    uint32_t                 ch157;
+    uint32_t                 index;
 
     wifi_scan_result_init(&result);
     assert(result.channel_count == (LINKG_WIFI_ENABLE_EXTENDED_CHANNELS ? 29U : 5U));

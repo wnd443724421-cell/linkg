@@ -193,18 +193,18 @@ int wifi_scan_parse_survey(linkg_wifi_scan_result_t *result, const char *text)
  */
 int wifi_scan_parse_bss(linkg_wifi_scan_result_t *result, const char *text)
 {
-    linkg_wifi_scan_bss_t  entry;
-    char                  *copy;
-    char                  *save;
-    char                  *line;
-    char                  *fields[5];
-    char                  *cursor;
-    uint32_t               index;
-    uint32_t               field;
-    unsigned int           octets[6];
-    int                    frequency;
-    int                    signal;
-    int                    channel_index;
+    linkg_wifi_scan_bss_t entry;
+    char                 *copy;
+    char                 *save;
+    char                 *line;
+    char                 *fields[5];
+    char                 *cursor;
+    uint32_t              index;
+    uint32_t              field;
+    unsigned int          octets[6];
+    int                   frequency;
+    int                   signal;
+    int                   channel_index;
 
     if (result == NULL || text == NULL || strlen(text) > 32768U)
     {

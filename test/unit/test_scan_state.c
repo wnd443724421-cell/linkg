@@ -6,14 +6,16 @@
  * @date 2026-11-13
  */
 #include "linkg_network_scan.h"
-#include "linkg_network_task.h"
-#include "linkg_wifi_scan.h"
-#include "linkg_wifi_ops.h"
-#include "wifi_scan.h"
 
 #include <assert.h>
 #include <errno.h>
 #include <string.h>
+
+#include "linkg_network_task.h"
+#include "linkg_wifi_ops.h"
+#include "linkg_wifi_scan.h"
+
+#include "wifi_scan.h"
 
 static linkg_network_wifi_task_finish_t completed;
 static int submit_error;
@@ -56,8 +58,8 @@ int linkg_wifi_scan_execute(linkg_thread_t *thread, linkg_wifi_scan_result_t *re
 int main(void)
 {
     linkg_network_scan_status_t status;
-    uint32_t job;
-    size_t   count;
+    uint32_t                    job;
+    size_t                      count;
 
     assert(linkg_network_scan_reset() == 0);
     assert(linkg_network_scan_start(&job) == 0);
