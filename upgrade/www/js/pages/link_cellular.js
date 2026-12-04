@@ -350,13 +350,13 @@
 
         if (!data.enabled)
         {
-            showStatusEmpty("5G 模块未启用", "可在配置区启用模块和 LinkG 5G Path");
+            showStatusEmpty("5G 模块未启用", "可在配置区启用模块和 5G 链路");
             return;
         }
 
         if (!data.available)
         {
-            showStatusEmpty("5G 正在初始化或重新连接", "模块已启用，正在等待蜂窝网络状态");
+            showStatusEmpty("5G 正在连接或重新连接", "模块已启用，正在等待蜂窝网络状态");
             return;
         }
 
@@ -568,7 +568,7 @@
 
         if (pathEnabled && !enabled)
         {
-            throw new Error("启用 LinkG 5G Path 前必须先启用 5G 模块");
+            throw new Error("启用 5G 链路前必须先启用 5G 模块");
         }
 
         return {
