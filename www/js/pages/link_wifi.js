@@ -308,72 +308,102 @@
         onConfigDraftChanged();
     }
 
-    async function scanHotspots()
+    /**
+     * 查询已提交或最近一次热点扫描，离开页面后停止轮询，不取消设备任务。
+     */
+    async function waitForHotspots(current, instance, jobId)
     {
-        if (field("wifiHotspotScan").disabled ||
-            !window.confirm("扫描会暂时中断 Wi-Fi，建议通过网线操作。继续扫描？"))
+        const deadline = Date.now() + 90000;
+        while (current() && Date.now() < deadline)
         {
-            return;
-        }
-
-        const session = sessionSerial;
-        const current = function () { return mounted && session === sessionSerial; };
-        hotspotBusy = true;
-        setHidden("wifiHotspotResults", true);
-        hotspotMessage("正在扫描热点…");
-        updateSaveButtons();
-
-        try
-        {
-            const before = (await LinkGWifiScanApi.get()).data;
-            if (!current()) { return; }
-            if (!before || !before.instance || before.active)
+            let data;
+            try
             {
-                throw new Error("设备正在执行其他扫描或状态不可用");
+                data = (await LinkGWifiScanApi.get()).data;
             }
-
-            const submitted = (await LinkGWifiScanApi.start(before.instance, true)).data;
-            if (!current()) { return; }
-            if (!submitted || !Number.isInteger(submitted.job_id) || submitted.job_id <= 0)
+            catch (error)
             {
-                throw new Error("未确认扫描任务编号，请刷新状态");
+                if (!current()) { return; }
+                hotspotMessage("等待设备连接恢复…");
             }
-
-            const deadline = Date.now() + 90000;
-            while (current() && Date.now() < deadline)
+            if (!current()) { return; }
+            if (data)
             {
-                await new Promise(function (resolve) { setTimeout(resolve, 1000); });
-                if (!current()) { return; }
-
-                let data;
-                try
+                // 页面恢复时仅接管最新的热点任务，不读取普通信道诊断结果。
+                if (jobId == null)
                 {
-                    data = (await LinkGWifiScanApi.get()).data;
+                    if (data.hotspot_only !== true || data.job_id === 0)
+                    {
+                        closeHotspots();
+                        return;
+                    }
+                    instance = data.instance;
+                    jobId = data.job_id;
                 }
-                catch (error)
+                if (!instance || !Number.isInteger(jobId) || jobId <= 0 ||
+                    data.instance !== instance || data.job_id !== jobId || data.hotspot_only !== true)
                 {
-                    if (current()) { hotspotMessage("等待设备连接恢复…"); }
-                    continue;
-                }
-                if (!current()) { return; }
-                if (!data || data.instance !== before.instance || data.job_id !== submitted.job_id ||
-                    data.hotspot_only !== true)
-                {
-                    throw new Error("扫描任务已变化，请重新扫描");
+                    throw new Error("扫描任务已变化，请刷新状态");
                 }
                 if (data.active)
                 {
                     hotspotMessage(data.state === "restoring" ? "正在恢复 Wi-Fi…" : "正在扫描热点…");
-                    continue;
                 }
-                if (data.state !== "completed" || data.restore_error || !Array.isArray(data.bss))
+                else
                 {
-                    throw new Error(data.restore_error ? "Wi-Fi 恢复失败，请通过网线检查设备" : "热点扫描未完成，请重试");
+                    if (data.state !== "completed" || data.restore_error || !Array.isArray(data.bss))
+                    {
+                        throw new Error(data.restore_error ? "Wi-Fi 恢复失败，请通过网线检查设备" : "热点扫描未完成，请重试");
+                    }
+                    renderHotspots(data);
+                    return;
                 }
-                renderHotspots(data);
-                return;
             }
-            if (current()) { hotspotMessage("尚未确认扫描结束，请刷新状态后再试"); }
+            await new Promise(function (resolve) { setTimeout(resolve, 1000); });
+        }
+        if (current()) { hotspotMessage("尚未确认扫描结束，请刷新状态后再试"); }
+    }
+
+    /**
+     * 恢复已有热点任务，或经用户确认后提交新任务；两种入口共用轮询。
+     */
+    async function followHotspots(session, submit)
+    {
+        const current = function () { return mounted && session === sessionSerial; };
+        if (!current() || !configData || configData.role !== "sta" || saving || hotspotBusy)
+        {
+            return;
+        }
+
+        hotspotBusy = true;
+        setHidden("wifiHotspotResults", true);
+        hotspotMessage(submit ? "正在扫描热点…" : "正在读取热点扫描状态…");
+        updateSaveButtons();
+
+        try
+        {
+            let instance = null;
+            let jobId = null;
+            if (submit)
+            {
+                const before = (await LinkGWifiScanApi.get()).data;
+                if (!current()) { return; }
+                if (!before || !before.instance || before.active)
+                {
+                    throw new Error("设备正在执行其他扫描或状态不可用");
+                }
+
+                const submitted = (await LinkGWifiScanApi.start(before.instance, true)).data;
+                if (!current()) { return; }
+                if (!submitted || !Number.isInteger(submitted.job_id) || submitted.job_id <= 0)
+                {
+                    throw new Error("未确认扫描任务编号，请刷新状态");
+                }
+
+                instance = before.instance;
+                jobId = submitted.job_id;
+            }
+            await waitForHotspots(current, instance, jobId);
         }
         catch (error)
         {
@@ -387,6 +417,17 @@
                 updateSaveButtons();
             }
         }
+    }
+
+    async function scanHotspots()
+    {
+        if (field("wifiHotspotScan").disabled ||
+            !window.confirm("扫描会暂时中断 Wi-Fi，建议通过网线操作。继续扫描？"))
+        {
+            return;
+        }
+
+        await followHotspots(sessionSerial, true);
     }
 
     function channelAllowed(channel, workMode, bandwidth)
@@ -722,6 +763,7 @@
             extendedChannelsEnabled = response.data.extended_channels === true;
             populateConfig();
             setConfigMessage("修改配置后点击应用", "");
+            followHotspots(session, false);
         }
         catch (error)
         {
@@ -878,6 +920,11 @@
             }
 
             renderStatus(response.data);
+            // 无线扫描期间重新进入页面可能暂时读不到配置，连接恢复后重新加载。
+            if (configData == null && !configBusy)
+            {
+                loadConfig(session);
+            }
             setRefreshState(
                 response.data.partial === true ? "部分数据暂不可用" :
                 new Date().toLocaleTimeString("zh-CN", {hour12: false}) + " 更新",
@@ -920,6 +967,10 @@
         {
             loadConfig(sessionSerial);
         }
+        else if (!saving)
+        {
+            followHotspots(sessionSerial, false);
+        }
 
         refreshStatus(sessionSerial);
     }
@@ -940,6 +991,8 @@
         saving = false;
         hotspotBusy = false;
         configData = null;
+        closeHotspots();
+        updateSaveButtons();
 
         field("wifiRefreshButton").addEventListener("click", handleRefreshClick);
         field("wifiHotspotScan").addEventListener("click", scanHotspots);
