@@ -634,9 +634,9 @@
 }
 .network-basic-help {
     position: relative;
-    z-index: 20;
     flex: none;
 }
+.network-basic-help[open] { z-index: 20; }
 .network-basic-help-trigger {
     display: inline-flex;
     align-items: center;

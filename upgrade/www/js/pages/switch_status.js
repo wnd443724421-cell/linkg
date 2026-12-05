@@ -11,6 +11,7 @@
     let role = "";
     let mode = "collapsed";
     let selectedNode = null;
+    let offlineNoticeNode = null;
     let snapshot = null;
     let snapshotAt = 0;
     const cards = new Map();
@@ -178,11 +179,18 @@
         });
     }
 
+    function clearMemberNotice()
+    {
+        offlineNoticeNode = null;
+        field("switchStatusMemberNotice").textContent = "";
+    }
+
     function setRole(nextRole)
     {
         if (nextRole === role) { return; }
         role = nextRole;
         selectedNode = null;
+        clearMemberNotice();
         mode = "collapsed";
         cards.clear();
         tabs.clear();
@@ -203,12 +211,14 @@
         const extra = Math.max(0, Date.now() - snapshotAt);
         const tabRoot = field("switchStatusMemberTabs");
         const cardRoot = field("switchStatusMemberCards");
+        if (ids.has(offlineNoticeNode)) { clearMemberNotice(); }
         if (!ids.has(selectedNode))
         {
             const old = selectedNode;
             selectedNode = members.length ? members[0].node_id : null;
             if (old != null)
             {
+                offlineNoticeNode = old;
                 field("switchStatusMemberNotice").textContent = "节点 " + old + " 已离线" + (selectedNode != null ? "，已切换至节点 " + selectedNode : "");
             }
         }
@@ -282,7 +292,7 @@
     {
         if (!snapshot || !snapshot.members.some(function (member) { return member.node_id === id; })) { return; }
         selectedNode = id;
-        field("switchStatusMemberNotice").textContent = "";
+        clearMemberNotice();
         renderMembers();
         if (focus && tabs.has(id))
         {

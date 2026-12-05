@@ -16,7 +16,7 @@
 /****************************** 公共常量 ******************************/
 
 #define LINKG_FAST_NAT_SLOT_COUNT      4096U       // SNAT Mapping槽位数量，同时用于端口范围校验
-#define LINKG_FAST_NAT_TCP_MSS_MAX     1300U       // LinkG隧道下TCP MSS上限
+#define LINKG_FAST_NAT_TCP_MSS_MAX     1350U       // LinkG隧道下TCP MSS上限
 #define LINKG_FAST_NAT_MARK_TYPE_MASK  0xC0000000U // Fast NAT占用的skb mark类型掩码
 #define LINKG_FAST_NAT_MARK_HAIRPIN    0x80000000U // Ethernet Hairpin产生的报文
 #define LINKG_FAST_NAT_MARK_LOCAL      0x40000000U // LOCAL_OUT目标转换产生的报文

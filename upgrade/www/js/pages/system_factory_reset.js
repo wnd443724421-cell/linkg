@@ -109,6 +109,11 @@
     {
         if (busy || !connected || !instance) { return; }
 
+        if (!window.confirm("确定要恢复出厂配置并重启设备吗？\n当前用户配置将被出厂配置覆盖，管理地址和 Wi-Fi 设置可能改变。"))
+        {
+            return;
+        }
+
         const serial = generation;
         const oldInstance = instance;
         busy = true;
