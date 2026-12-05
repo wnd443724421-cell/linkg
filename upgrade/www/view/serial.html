@@ -74,7 +74,7 @@
                 <label class="serial-field"><span>协议</span><select data-route-field="proto"><option value="udp">UDP</option><option value="tcp">TCP</option></select></label>
                 <label class="serial-field"><span>通信模式</span><select data-route-field="endpoint"><option value="remote">远端目标（Remote）</option><option value="local">本地监听（Local）</option></select></label>
                 <label class="serial-field"><span>转发方向</span><select data-route-field="dir"><option value="rxtx">双向</option><option value="tx">TX（串口 → 网络）</option><option value="rx">RX（网络 → 串口）</option></select></label>
-                <label class="serial-field"><span data-role="ipLabel">远端目标 IP</span><input data-route-field="ip" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="172.28.1.1"></label>
+                <label class="serial-field"><span data-role="ipLabel">远端目标 IP</span><input data-route-field="ip" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="暂无在线对端，请手动填写目标 IP"></label>
                 <label class="serial-field"><span data-role="portLabel">远端目标端口</span><input data-route-field="port" type="number" min="1" max="65535" step="1" inputmode="numeric" placeholder="1–65535"></label>
                 <button class="serial-button serial-remove" data-action="remove" type="button">删除</button>
             </div>

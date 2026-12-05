@@ -155,9 +155,10 @@
         const endpoint = row.querySelector('[data-route-field="endpoint"]').value;
         const address = row.querySelector('[data-route-field="ip"]');
         const localIp = config == null ? "" : config.local_virtual_ip;
-        const remoteExample = config == null ? "172.28.1.1" : config.remote_virtual_ip_example;
+        const remoteExample = config == null ? null : config.remote_virtual_ip_example;
 
-        address.placeholder = endpoint === "local" ? (localIp || "本机组网 IP") : remoteExample;
+        address.placeholder = endpoint === "local" ? (localIp || "本机组网 IP") :
+            (remoteExample || "暂无在线对端，请手动填写目标 IP");
         role(row, "ipLabel").textContent = endpoint === "local" ? "本地绑定 IP" : "远端目标 IP";
         role(row, "portLabel").textContent = endpoint === "local" ? "本地监听端口" : "远端目标端口";
     }
@@ -281,7 +282,8 @@
             !Array.isArray(data.baudrates) || data.baudrates.length === 0 || data.sbus == null ||
             !Array.isArray(data.reserved_local_ports) || !Array.isArray(data.broadcast_addresses) ||
             !Number.isInteger(data.max_routes_per_port) || data.max_ports !== data.ports.length ||
-            !ipv4Valid(data.local_virtual_ip, "remote") || !ipv4Valid(data.remote_virtual_ip_example, "remote"))
+            !ipv4Valid(data.local_virtual_ip, "remote") ||
+            (data.remote_virtual_ip_example !== null && !ipv4Valid(data.remote_virtual_ip_example, "remote")))
         {
             throw new Error("串口配置响应格式无效");
         }
@@ -343,6 +345,8 @@
 
     function ipv4Valid(value, endpoint)
     {
+        if (typeof value !== "string") { return false; }
+
         const parts = value.split(".");
 
         if (parts.length !== 4 || !parts.every(function (part) {
