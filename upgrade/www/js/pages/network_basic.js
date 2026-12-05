@@ -88,19 +88,24 @@
     function ethernetHost()
     {
         const host = octet(field("EthernetOctet4").value);
-        if (host < 1 || host > 254) { throw new Error("本地网关 IP 的最后一段必须为 1–254。"); }
+        if (host < 1 || host > 254) { throw new Error("本机接口地址 的最后一段必须为 1–254。"); }
         return host;
     }
-    function readVirtualForm()
+    function readNodeId()
     {
         const node = field("NodeId").value;
         if (!/^\d{1,3}$/.test(node) || Number(node) < 1 || Number(node) > 254)
         {
             throw new Error("节点编号必须为 1–254 的整数");
         }
+        return Number(node);
+    }
+    function readVirtualForm()
+    {
+        const node = readNodeId();
         const virtual = [1, 2].map(function (n) { return octet(field("VirtualOctet" + n).value); }).concat([0, 0]);
         validatePrivateNetwork(virtual);
-        return {node_id: Number(node), virtual_network: virtual.join(".")};
+        return {node_id: node, virtual_network: virtual.join(".")};
     }
     function readForm()
     {
@@ -112,7 +117,7 @@
         validatePrivateNetwork(ethernet);
         if (!direct && ethernet.slice(0, 2).join(".") === config.virtual_network.split(".").slice(0, 2).join("."))
         {
-            throw new Error("NAT 模式下，本地接入网段不能与组网网段重叠，请修改网段或选择路由模式。");
+            throw new Error("NAT 模式下，本机接口网段不能与组网地址前缀重叠，请修改网段或选择路由模式。");
         }
         config.ethernet_ip = ethernet.join(".");
         config.mode = direct ? "direct" : "nat";
@@ -225,24 +230,48 @@
     function renderAddressPreview()
     {
         const direct = field("DirectMode").checked;
-        let virtual = null;
-        let ethernet = null;
+        const virtual = [1, 2].map(function (n) {
+            try { return octet(field("VirtualOctet" + n).value); } catch (error) { return null; }
+        });
+        let node = null;
         let host = null;
-        try { virtual = virtualPrefix(readVirtualForm()); } catch (error) { /* 组网配置尚未输入完整。 */ }
-        try { ethernet = direct ? virtual : ethernetPrefix(); } catch (error) { /* 本地网段尚未输入完整。 */ }
+        let ethernet = null;
+        try { node = readNodeId(); } catch (error) { /* 节点编号尚未有效。 */ }
         try { host = ethernetHost(); } catch (error) { /* 主机编号尚未有效。 */ }
 
-        const address = virtual === null || host === null ? null : virtual.concat(host).join(".");
-        const current = data && data.running.virtual_ip;
-        text("VirtualPreview", address === null ? "—" : current && current !== address ? current + " → " + address : address);
-        text("RouteExampleDevice", address === null ? "—" : virtual.concat(host === 10 ? 11 : 10).join("."));
-        text("RouteExampleGateway", address === null ? "—" : address);
+        if (virtual.every(function (part) { return part !== null; }))
+        {
+            try { validatePrivateNetwork(virtual); } catch (error) { virtual.fill(null); }
+        }
+        virtual.push(node);
+        const virtualReady = virtual.every(function (part) { return part !== null; });
+        if (direct)
+        {
+            ethernet = virtualReady ? virtual : null;
+        }
+        else
+        {
+            try {
+                const prefix = ethernetPrefix();
+                validatePrivateNetwork(prefix);
+                ethernet = prefix;
+            } catch (error) { /* 本机接口网段尚未有效。 */ }
+        }
+
+        const addressReady = virtualReady && host !== null;
+        text("VirtualFixedOctet3", node ?? "—");
+        text("VirtualFixedOctet4", host ?? "—");
+        text("RouteExampleDevice", addressReady ? virtual.concat(host === 10 ? 11 : 10).join(".") : "—");
+        text("RouteExampleGateway", addressReady ? virtual.concat(host).join(".") : "—");
         text("EthernetSubnet", ethernet === null ? "—" : ethernet.concat(0).join(".") + "/24");
         text("EthernetTag", direct ? "跟随组网" : "本机独立");
+        text("EthernetModeHelp", direct ?
+            "路由模式下，前三段由组网地址和节点编号自动确定，仅允许修改最后一段。" :
+            "NAT 模式下，本机接口地址独立配置，组网地址自动根据主机号生成。");
         [1, 2, 3].forEach(function (n) {
             field("EthernetOctet" + n).hidden = direct;
             field("EthernetFixedOctet" + n).hidden = !direct;
-            text("EthernetFixedOctet" + n, virtual === null ? "—" : virtual[n - 1]);
+            text("EthernetFixedOctet" + n, virtual[n - 1] ?? "—");
         });
         field("RemoteAccess").hidden = !direct;
     }
@@ -355,14 +384,14 @@
         if (before.role !== after.role) { notices.push("设备角色将在服务重启后切换为 " + after.role.toUpperCase() + "。"); }
         if (before.ethernet_ip !== after.ethernet_ip)
         {
-            notices.push("本地网关地址将在重启后改为 " + after.ethernet_ip + "。");
+            notices.push("本机接口地址将在重启后改为 " + after.ethernet_ip + "。");
             if (before.ethernet_ip.split(".").slice(0, 3).join(".") !== after.ethernet_ip.split(".").slice(0, 3).join("."))
             {
-                notices.push("本地接入网段已变更，接入设备需更新 IP 配置。");
+                notices.push("本机接口网段已变更，接入设备需更新 IP 配置。");
             }
         }
         if (before.node_id !== after.node_id) { notices.push("节点编号将在服务重启后生效。"); }
-        if (before.virtual_network !== after.virtual_network) { notices.push("组网网段变更后，组网内设备需同步更新路由。"); }
+        if (before.virtual_network !== after.virtual_network) { notices.push("组网地址前缀变更后，组网内设备需同步更新路由。"); }
         if (before.direct_snat_enabled !== after.direct_snat_enabled)
         {
             notices.push(after.direct_snat_enabled ? "源地址转换将在重启后开启，接入设备无需额外配置返回路由。" :

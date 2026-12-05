@@ -2,7 +2,7 @@
     <div class="page-header network-basic-page-header">
         <div>
             <h1 class="page-title">基础网络</h1>
-            <p class="page-description">配置组网网段、本地网关 IP 和 <span class="network-basic-nowrap">DHCP 服务</span></p>
+            <p class="page-description">配置本机组网地址、本机接口地址及 <span class="network-basic-nowrap">DHCP 服务</span></p>
         </div>
         <button id="networkBasicReloadButton" class="page-refresh-button" type="button"><span class="page-refresh-icon" aria-hidden="true">↻</span>刷新</button>
     </div>
@@ -23,11 +23,11 @@
                 <dd id="networkBasicCurrentNode" class="network-basic-summary-value">—</dd>
             </div>
             <div class="network-basic-summary-item">
-                <dt class="network-basic-summary-label">组网访问地址</dt>
+                <dt class="network-basic-summary-label">本机组网地址</dt>
                 <dd id="networkBasicCurrentVirtual" class="network-basic-summary-value">—</dd>
             </div>
             <div class="network-basic-summary-item">
-                <dt class="network-basic-summary-label">本地网关地址</dt>
+                <dt class="network-basic-summary-label">本机接口地址</dt>
                 <dd id="networkBasicCurrentEthernet" class="network-basic-summary-value">—</dd>
             </div>
         </dl>
@@ -62,46 +62,39 @@
                             aria-describedby="networkBasicNodeRange" disabled>
                         <span id="networkBasicNodeRange" class="network-basic-node-range">1–254，组网内唯一</span>
                     </div>
-                    <div class="network-basic-address-preview" aria-live="polite">
-                        <span>组网访问地址</span>
-                        <strong id="networkBasicVirtualPreview">—</strong>
-                        <span class="network-basic-input-note">第三段为节点编号，第四段随本地网关</span>
-                    </div>
                 </div>
 
                 <section class="network-basic-virtual-field" aria-labelledby="networkBasicVirtualLabel">
                     <div class="network-basic-control-heading">
-                        <h3 id="networkBasicVirtualLabel" class="network-basic-field-title">组网网段</h3>
-                        <span class="network-basic-network-tag">组网共用</span>
+                        <h3 id="networkBasicVirtualLabel" class="network-basic-field-title">组网地址</h3>
                         <details class="network-basic-help network-basic-subnet-help">
-                            <summary class="network-basic-help-trigger" aria-label="查看组网网段说明"
-                                title="查看组网网段说明" aria-controls="networkBasicSubnetHelpContent">?</summary>
+                            <summary class="network-basic-help-trigger" aria-label="查看组网地址说明"
+                                title="查看组网地址说明" aria-controls="networkBasicSubnetHelpContent">?</summary>
                             <div id="networkBasicSubnetHelpContent" class="network-basic-help-popover"
-                                role="region" aria-label="组网网段说明">
-                                <h4>组网网段</h4>
+                                role="region" aria-label="组网地址说明">
+                                <h4>组网地址</h4>
                                 <p id="networkBasicPrivateNetworks" class="network-basic-help-intro">
-                                    可用私有网段：10.x.x.x、172.16.x.x 至 172.31.x.x、192.168.x.x。所填网段还需避开 LinkG 保留网段，组网内所有节点应使用相同网段。
+                                    可用私有网段：10.x.x.x、172.16.x.x 至 172.31.x.x、192.168.x.x。所填地址还需避开 LinkG 保留地址。
                                 </p>
                             </div>
                         </details>
                     </div>
-                    <div class="network-basic-address" role="group" aria-labelledby="networkBasicVirtualLabel" aria-describedby="networkBasicPrivateNetworks">
-                        <input id="networkBasicVirtualOctet1" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="组网网段第一段" disabled>
+                    <div class="network-basic-address" role="group" aria-labelledby="networkBasicVirtualLabel" aria-describedby="networkBasicVirtualHelp">
+                        <input id="networkBasicVirtualOctet1" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="组网地址第一段" disabled>
                         <span class="network-basic-dot" aria-hidden="true">.</span>
-                        <input id="networkBasicVirtualOctet2" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="组网网段第二段" disabled>
+                        <input id="networkBasicVirtualOctet2" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="组网地址第二段" disabled>
                         <span class="network-basic-dot" aria-hidden="true">.</span>
-                        <span class="network-basic-octet is-fixed" aria-label="固定第三段 0">0</span>
+                        <span id="networkBasicVirtualFixedOctet3" class="network-basic-octet is-fixed" title="第三段随节点编号变化">—</span>
                         <span class="network-basic-dot" aria-hidden="true">.</span>
-                        <span class="network-basic-octet is-fixed" aria-label="固定第四段 0">0</span>
-                        <span class="network-basic-prefix">/16</span>
+                        <span id="networkBasicVirtualFixedOctet4" class="network-basic-octet is-fixed" title="第四段随本机接口地址变化">—</span>
                     </div>
-
+                    <p id="networkBasicVirtualHelp" class="network-basic-input-note network-basic-virtual-note">所有需要互通的 LinkG 设备，前两段必须配置一致。第三段由节点编号确定，第四段随本机接口地址自动生成。</p>
                 </section>
             </div>
 
             <section class="network-basic-local-section" aria-labelledby="networkBasicEthernetLabel">
                 <div class="network-basic-section-heading">
-                    <h3 id="networkBasicEthernetLabel" class="network-basic-field-title">本地接入网络</h3>
+                    <h3 id="networkBasicEthernetLabel" class="network-basic-field-title">本机接口配置</h3>
                     <span id="networkBasicEthernetTag" class="network-basic-network-tag">本机配置</span>
                 </div>
                 <fieldset class="network-basic-choice-group">
@@ -165,7 +158,7 @@
                                                 <p><strong>地址分配：</strong>开启 DHCP 后自动分配，也可手动设置同网段地址。</p>
                                                 <p><strong>返回通信：</strong>开启下方的源地址转换后，无需额外设置返回路由。关闭时，需将 LinkG 设为网关或配置静态路由。</p>
                                             </div>
-                                            <p class="network-basic-help-return">本地接入网段随组网网段和节点编号自动生成。修改后，使用静态 IP 的接入设备需同步调整地址。</p>
+                                            <p class="network-basic-help-return">本机接口网段随组网地址和节点编号自动生成。修改后，使用静态 IP 的接入设备需同步调整地址。</p>
                                             <span class="network-basic-help-example-label">当前配置对应的地址示例</span>
                                             <div class="network-basic-help-example">
                                                 <div class="network-basic-help-endpoint">
@@ -187,21 +180,22 @@
                 </fieldset>
 
                 <div class="network-basic-local-fields">
-                    <h4 id="networkBasicEthernetIpLabel" class="network-basic-field-title">本地网关 IPv4</h4>
-                    <div class="network-basic-address" role="group" aria-labelledby="networkBasicEthernetIpLabel" aria-describedby="networkBasicEthernetHelp">
-                        <input id="networkBasicEthernetOctet1" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本地网关 IPv4第一段" disabled>
+                    <h4 id="networkBasicEthernetIpLabel" class="network-basic-field-title">本机接口地址</h4>
+                    <div class="network-basic-address" role="group" aria-labelledby="networkBasicEthernetIpLabel" aria-describedby="networkBasicEthernetHelp networkBasicEthernetModeHelp">
+                        <input id="networkBasicEthernetOctet1" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本机接口地址第一段" disabled>
                         <span id="networkBasicEthernetFixedOctet1" class="network-basic-octet is-fixed" hidden>—</span>
                         <span class="network-basic-dot" aria-hidden="true">.</span>
-                        <input id="networkBasicEthernetOctet2" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本地网关 IPv4第二段" disabled>
+                        <input id="networkBasicEthernetOctet2" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本机接口地址第二段" disabled>
                         <span id="networkBasicEthernetFixedOctet2" class="network-basic-octet is-fixed" hidden>—</span>
                         <span class="network-basic-dot" aria-hidden="true">.</span>
-                        <input id="networkBasicEthernetOctet3" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本地网关 IPv4第三段" disabled>
+                        <input id="networkBasicEthernetOctet3" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本机接口地址第三段" disabled>
                         <span id="networkBasicEthernetFixedOctet3" class="network-basic-octet is-fixed" hidden>—</span>
                         <span class="network-basic-dot" aria-hidden="true">.</span>
-                        <input id="networkBasicEthernetOctet4" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本地网关 IPv4 最后一段" disabled>
+                        <input id="networkBasicEthernetOctet4" class="network-basic-octet" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" spellcheck="false" aria-label="本机接口地址最后一段" disabled>
                         <span class="network-basic-prefix">/24</span>
                     </div>
-                    <div id="networkBasicEthernetHelp" class="network-basic-private-note network-basic-input-note">主机段 1–254 · 接入网段 <strong id="networkBasicEthernetSubnet">—</strong></div>
+                    <div id="networkBasicEthernetHelp" class="network-basic-private-note network-basic-input-note">主机段 1–254 · 本机接口网段 <strong id="networkBasicEthernetSubnet">—</strong></div>
+                    <div id="networkBasicEthernetModeHelp" class="network-basic-private-note network-basic-input-note">NAT 模式下，本机接口地址独立配置，组网地址自动根据主机号生成。</div>
                 </div>
 
                 <div id="networkBasicRemoteAccess" class="network-basic-remote-access" hidden>
