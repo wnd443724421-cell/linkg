@@ -908,7 +908,8 @@ int _linkg_discovery_unregister_peer_locked(linkg_discovery_peer_t *peer, uint64
         g_discovery.peer_count--;
     }
 
-    if (g_discovery.local_report.node.role == LINKG_DEVICE_ROLE_AP)
+    // 已关闭的会话已退出对外拓扑，注销时只回收内部资源。
+    if (g_discovery.local_report.node.role == LINKG_DEVICE_ROLE_AP && !peer->session_closed)
     {
         _linkg_discovery_advance_topology_revision_locked();
     }

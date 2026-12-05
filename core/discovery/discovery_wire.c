@@ -401,7 +401,7 @@ int linkg_discovery_wire_decode_header(const uint8_t *buffer, uint32_t length, l
 /**
  * @brief 编码完整STA状态上报报文。
  *
- * 原有57B Report后追加6B Wi-Fi MAC。
+ * 58B Report后追加6B Wi-Fi MAC。
  */
 int linkg_discovery_wire_encode_sta_report(const linkg_discovery_report_t *report, uint8_t *buffer, uint32_t capacity, uint32_t *length)
 {
@@ -452,7 +452,7 @@ int linkg_discovery_wire_encode_sta_report(const linkg_discovery_report_t *repor
 /**
  * @brief 解码完整STA状态上报报文。
  *
- * 先解码原有57B Report，再读取追加的6B Wi-Fi MAC。
+ * 先解码58B Report，再读取追加的6B Wi-Fi MAC。
  */
 int linkg_discovery_wire_decode_sta_report(const uint8_t *buffer, uint32_t length, linkg_discovery_report_t *report)
 {

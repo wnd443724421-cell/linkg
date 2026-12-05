@@ -19,7 +19,7 @@ extern "C" {
 /****************************** 协议常量 ******************************/
 
 #define LINKG_DISCOVERY_WIRE_MAGIC                 0x4C474453U // Discovery协议标识"LGDS"
-#define LINKG_DISCOVERY_WIRE_VERSION               2U          // Discovery协议版本
+#define LINKG_DISCOVERY_WIRE_VERSION               1U          // Discovery协议版本
 #define LINKG_DISCOVERY_WIRE_HEADER_SIZE           8U          // Wire公共头固定长度
 #define LINKG_DISCOVERY_WIRE_ENDPOINT_ADDRESS_SIZE 16U         // Wire端点地址固定长度
 #define LINKG_DISCOVERY_WIRE_ENDPOINT_SIZE         19U         // Wire端点固定长度

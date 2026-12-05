@@ -125,6 +125,21 @@ add_linkg_logic_test(test_wire_protocols
     "${LINKG_ROOT}/core/probe/path_probe_wire.c"
 )
 
+add_linkg_logic_test(test_discovery_topology
+    unit/test_discovery_topology.c
+    "${LINKG_ROOT}/core/discovery/discovery_peer.c"
+    "${LINKG_ROOT}/core/discovery/discovery_peer_runtime.c"
+    "${LINKG_ROOT}/core/discovery/discovery_topology.c"
+    "${LINKG_ROOT}/core/discovery/discovery_validate.c"
+    "${LINKG_ROOT}/core/link/linkg_path.c"
+    "${LINKG_ROOT}/core/node/linkg_node.c"
+    "${LINKG_ROOT}/core/statistics/linkg_path_stats.c"
+    "${LINKG_ROOT}/infra/base/linkg_file.c"
+    "${LINKG_ROOT}/infra/base/linkg_network_ops.c"
+    "${LINKG_ROOT}/infra/base/linkg_time.c"
+)
+target_link_options(test_discovery_topology PRIVATE -Wl,--wrap=linkg_node_register_peer)
+
 add_linkg_logic_test(test_switch_wire
     unit/test_switch_wire.c
     "${LINKG_ROOT}/core/switch/switch_wire.c"

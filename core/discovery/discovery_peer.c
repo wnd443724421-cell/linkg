@@ -591,7 +591,7 @@ static linkg_discovery_peer_event_t _linkg_discovery_classify_peer_report(const 
  * @brief 处理直接Peer新的Discovery Session。
  *
  * 清理旧Session资源并同步Node信息后提交新Report。
- * 清理失败时保留旧Report且保持旧Session关闭，等待后续新Report重试；
+ * 清理或Node更新失败时关闭旧Session，并从对外拓扑撤下该Peer。
  * 当前Access运行资源由事件处理层重新建立。
  *
  * 调用方必须持有Discovery状态锁。
@@ -599,6 +599,8 @@ static linkg_discovery_peer_event_t _linkg_discovery_classify_peer_report(const 
 static int _linkg_discovery_restart_peer_locked(linkg_discovery_peer_t *peer, const linkg_discovery_report_t *report)
 {
     uint64_t old_session_id;
+    bool     was_closed;
+    bool     host_id_changed;
     int      ret;
 
     if (peer == NULL || report == NULL || !peer->used || !peer->online)
@@ -616,29 +618,36 @@ static int _linkg_discovery_restart_peer_locked(linkg_discovery_peer_t *peer, co
         return -EINVAL;
     }
 
-    old_session_id = peer->report.session_id;
+    old_session_id       = peer->report.session_id;
+    was_closed           = peer->session_closed;
+    host_id_changed      = peer->report.node.host_id != report->node.host_id;
     peer->session_closed = true;
 
     ret = _linkg_discovery_reset_peer_session_locked(peer);
-    if (ret != 0)
-    {
-        return ret;
-    }
-
-    if (peer->report.node.host_id != report->node.host_id)
+    if (ret == 0 && host_id_changed)
     {
         ret = linkg_node_register_peer(&report->node);
-        if (ret != 0)
+    }
+
+    if (ret != 0)
+    {
+        // 首次失败使Peer退出对外拓扑，连续失败保持当前版本。
+        if (!was_closed)
         {
-            return ret;
+            _linkg_discovery_advance_topology_revision_locked();
         }
 
-        _linkg_discovery_advance_topology_revision_locked();
+        return ret;
     }
 
     peer->previous_session_id = old_session_id;
     peer->report              = *report;
     peer->session_closed      = false;
+
+    if (was_closed || host_id_changed)
+    {
+        _linkg_discovery_advance_topology_revision_locked();
+    }
 
     LINKG_LOG_INFO("DISCOVERY: peer session changed, node=%u old=%llu new=%llu",
                    (unsigned int)report->node.node_id,
@@ -839,14 +848,14 @@ int _linkg_discovery_handle_peer_leave_locked(const linkg_discovery_leave_t *lea
         return 0;
     }
 
-    peer->session_closed = true;
-
     if (!peer->online)
     {
+        peer->session_closed = true;
         return 0;
     }
 
     ret = _linkg_discovery_unregister_peer_locked(peer, now_us);
+    peer->session_closed = true;
 
     if (!peer->online)
     {

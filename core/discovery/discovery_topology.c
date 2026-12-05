@@ -346,7 +346,7 @@ int _linkg_discovery_build_ap_sync_locked(linkg_discovery_ap_sync_t *sync)
     {
         peer = &g_discovery.peers[index];
 
-        if (!peer->used || !peer->online)
+        if (!peer->used || !peer->online || peer->session_closed)
         {
             continue;
         }
