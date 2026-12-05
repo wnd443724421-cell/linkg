@@ -1,6 +1,6 @@
 # BusyBox udhcpd
 
-LinkG 固件使用的独立 DHCPv4 服务端组件。构建产物输出到 LinkG 的 out 目录。
+LinkG 固件使用的独立 DHCPv4 服务端组件。构建产物输出至 `output/bin/arm/udhcpd`，运行时 LinkG 使用 `/usr/bin/udhcpd`。
 
 ## 源码
 
@@ -15,9 +15,9 @@ LinkG 固件使用的独立 DHCPv4 服务端组件。构建产物输出到 LinkG
 
 ```sh
 cd /home/dawn/project/linkg-v2
-third_party/busybox/build.sh out
+third_party/busybox/build.sh output/bin/arm
 ```
 
 `config/udhcpd.config` 以 BusyBox 最小配置为基底启用 `udhcpd`、帮助、pidfile、syslog 和 DHCP 域名搜索选项。构建时检查 applet 表仅包含 `udhcpd`。动态版通过 Tina 已有的 `/lib/ld-linux-armhf.so.3` 加载，仅直接依赖 `libc.so.6`。使用 `LINKG_UDHCPD_LINKAGE=static` 可编译静态版。
 
-构建在临时目录解包、校验并应用 `patches/` 中的本地补丁。当前使用原样上游源码。LinkG 的 DHCP 调用切换与服务器自身 IP 排除由后续阶段处理。
+构建在临时目录解包、校验并应用 `patches/` 中的本地补丁。服务器自身 IP 排除由 `001-udhcpd-exclude-server-ip.patch` 实现。LinkG 配置完整的 /24 地址池（.1～.254），以实际网关地址为保留项，最多分配 253 个租约。

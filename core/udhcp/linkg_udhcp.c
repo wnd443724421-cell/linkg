@@ -40,13 +40,7 @@
 #define LINKG_UDHCP_LEASE_FILE                      LINKG_UDHCP_RUNTIME_DIRECTORY "/udhcpd.leases"   // DHCP租约文件
 #define LINKG_UDHCP_POOL_STATE_FILE                 LINKG_UDHCP_RUNTIME_DIRECTORY "/lease-pool-v1"   // 持久地址池标识
 #define LINKG_UDHCP_PID_FILE                        LINKG_UDHCP_RUNTIME_DIRECTORY "/udhcpd.pid"      // udhcpd PID文件
-#define LINKG_UDHCP_EXECUTABLE_USR_SBIN             "/usr/sbin/udhcpd"                               // 独立udhcpd常用路径
-#define LINKG_UDHCP_EXECUTABLE_SBIN                 "/sbin/udhcpd"                                   // 独立udhcpd备用路径
-#define LINKG_UDHCP_EXECUTABLE_USR_BIN              "/usr/bin/udhcpd"                                // udhcpd备用路径
-#define LINKG_UDHCP_EXECUTABLE_BIN                  "/bin/udhcpd"                                    // udhcpd备用路径
-#define LINKG_UDHCP_BUSYBOX_USR_BIN                 "/usr/bin/busybox"                               // BusyBox常用路径
-#define LINKG_UDHCP_BUSYBOX_BIN                     "/bin/busybox"                                   // BusyBox备用路径
-#define LINKG_UDHCP_POOL_FIRST_HOST_ID              2U                                               // DHCP地址池首个主机编号
+#define LINKG_UDHCP_EXECUTABLE                      "/usr/bin/udhcpd"                                // LinkG专用DHCP服务端
 #define LINKG_UDHCP_DNS_PRIMARY                     "223.5.5.5"                                      // 默认主DNS服务器
 #define LINKG_UDHCP_DNS_SECONDARY                   "223.6.6.6"                                      // 默认备用DNS服务器
 #define LINKG_UDHCP_LEASE_TIME_SEC                  60U                                              // DHCP默认租约时长，单位秒
@@ -235,8 +229,6 @@ static int _linkg_udhcp_build_pool(const linkg_udhcp_runtime_config_t *config, s
     uint32_t netmask;
     uint32_t broadcast;
     uint32_t gateway;
-    uint32_t start_host;
-    uint32_t end_host;
 
     if (config == NULL || start == NULL || end == NULL || max_leases == NULL)
     {
@@ -249,33 +241,15 @@ static int _linkg_udhcp_build_pool(const linkg_udhcp_runtime_config_t *config, s
     network  &= netmask;
     broadcast = network | ~netmask;
 
-    if (gateway != network + 1U)
+    if (gateway <= network || gateway >= broadcast)
     {
         return -EINVAL;
     }
 
-    start_host = network + LINKG_UDHCP_POOL_FIRST_HOST_ID;
-
-    if (broadcast == 0U)
-    {
-        return -ERANGE;
-    }
-
-    end_host = broadcast - 1U;
-
-    if (start_host > end_host)
-    {
-        return -ERANGE;
-    }
-
-    if (gateway >= start_host && gateway <= end_host)
-    {
-        return -EINVAL;
-    }
-
-    start->s_addr = htonl(start_host);
-    end->s_addr   = htonl(end_host);
-    *max_leases   = end_host - start_host + 1U;
+    // 地址池覆盖全部可用主机地址，专用udhcpd负责排除本机地址。
+    start->s_addr = htonl(network + 1U);
+    end->s_addr   = htonl(broadcast - 1U);
+    *max_leases   = broadcast - network - 2U;
 
     return 0;
 }
@@ -601,61 +575,6 @@ static int _linkg_udhcp_config_file_write(const linkg_udhcp_runtime_config_t *co
 /****************************** 进程管理 ******************************/
 
 /**
- * @brief 查找目标系统可执行的udhcpd或BusyBox程序。
- */
-static int _linkg_udhcp_executable_resolve(const char **path, bool *busybox)
-{
-    if (path == NULL || busybox == NULL)
-    {
-        return -EINVAL;
-    }
-
-    if (access(LINKG_UDHCP_EXECUTABLE_USR_SBIN, X_OK) == 0)
-    {
-        *path    = LINKG_UDHCP_EXECUTABLE_USR_SBIN;
-        *busybox = false;
-        return 0;
-    }
-
-    if (access(LINKG_UDHCP_EXECUTABLE_SBIN, X_OK) == 0)
-    {
-        *path    = LINKG_UDHCP_EXECUTABLE_SBIN;
-        *busybox = false;
-        return 0;
-    }
-
-    if (access(LINKG_UDHCP_EXECUTABLE_USR_BIN, X_OK) == 0)
-    {
-        *path    = LINKG_UDHCP_EXECUTABLE_USR_BIN;
-        *busybox = false;
-        return 0;
-    }
-
-    if (access(LINKG_UDHCP_EXECUTABLE_BIN, X_OK) == 0)
-    {
-        *path    = LINKG_UDHCP_EXECUTABLE_BIN;
-        *busybox = false;
-        return 0;
-    }
-
-    if (access(LINKG_UDHCP_BUSYBOX_USR_BIN, X_OK) == 0)
-    {
-        *path    = LINKG_UDHCP_BUSYBOX_USR_BIN;
-        *busybox = true;
-        return 0;
-    }
-
-    if (access(LINKG_UDHCP_BUSYBOX_BIN, X_OK) == 0)
-    {
-        *path    = LINKG_UDHCP_BUSYBOX_BIN;
-        *busybox = true;
-        return 0;
-    }
-
-    return -ENOENT;
-}
-
-/**
  * @brief 检查当前托管的udhcpd子进程是否仍然存活。
  *
  * @note 调用方必须持有control_lock。本函数会回收已经退出的子进程。
@@ -698,14 +617,11 @@ static bool _linkg_udhcp_process_alive_locked(void)
  */
 static int _linkg_udhcp_process_start_locked(void)
 {
-    const char *executable;
-    bool        busybox;
-    uint32_t    attempt;
-    int         status;
-    int         ret;
-    pid_t       pid;
-    pid_t       wait_result;
-    sigset_t    empty_set;
+    uint32_t attempt;
+    int      status;
+    pid_t    pid;
+    pid_t    wait_result;
+    sigset_t empty_set;
 
     if (_linkg_udhcp_process_alive_locked())
     {
@@ -715,15 +631,6 @@ static int _linkg_udhcp_process_start_locked(void)
     if (if_nametoindex(LINKG_RESOURCE_INTERFACE_ETHERNET) == 0U)
     {
         return errno != 0 ? -errno : -ENODEV;
-    }
-
-    executable = NULL;
-    busybox    = false;
-
-    ret = _linkg_udhcp_executable_resolve(&executable, &busybox);
-    if (ret != 0)
-    {
-        return ret;
     }
 
     if (sigemptyset(&empty_set) != 0)
@@ -741,8 +648,7 @@ static int _linkg_udhcp_process_start_locked(void)
 
     if (pid == 0)
     {
-        char *const busybox_argv[] = {"busybox", "udhcpd", "-f", LINKG_UDHCP_CONFIG_FILE, NULL};
-        char *const udhcpd_argv[]  = {"udhcpd", "-f", LINKG_UDHCP_CONFIG_FILE, NULL};
+        char *const udhcpd_argv[] = {"udhcpd", "-f", LINKG_UDHCP_CONFIG_FILE, NULL};
 
         // 清除父线程可能继承的阻塞信号集合，保证udhcpd能够处理TERM和USR1。
         if (sigprocmask(SIG_SETMASK, &empty_set, NULL) != 0)
@@ -756,14 +662,7 @@ static int _linkg_udhcp_process_start_locked(void)
             _exit(126);
         }
 
-        if (busybox)
-        {
-            execv(executable, busybox_argv);
-        }
-        else
-        {
-            execv(executable, udhcpd_argv);
-        }
+        execv(LINKG_UDHCP_EXECUTABLE, udhcpd_argv);
 
         _exit(127);
     }
@@ -926,6 +825,13 @@ static int _linkg_udhcp_service_start_locked(void)
     if (!g_udhcp.config.enabled)
     {
         return 0;
+    }
+
+    if (access(LINKG_UDHCP_EXECUTABLE, X_OK) != 0)
+    {
+        ret = -errno;
+        LINKG_LOG_ERROR("check DHCP executable failed, path=%s, error=%d", LINKG_UDHCP_EXECUTABLE, ret);
+        return ret;
     }
 
     ret = _linkg_udhcp_runtime_directory_prepare();
@@ -1190,7 +1096,7 @@ int linkg_udhcp_deinit(void)
  * @brief 动态应用新的DHCP网络配置。
  *
  * 未启动时只更新缓存；运行中则仅重启udhcpd子进程，不重启LinkG主程序。
- * Ethernet网段变化时旧租约失效并清空；仅切换default_gateway时保留原租约文件。
+ * Ethernet网段或本机IPv4地址变化时清空旧租约；仅切换default_gateway时保留原租约文件。
  */
 int linkg_udhcp_reload(const linkg_network_config_t *network_config)
 {
