@@ -1,0 +1,85 @@
+Subject: udhcpd: exclude the server address from client leases
+
+Resolve the server address before loading leases, reject a conflicting
+static lease, and prevent offering or acknowledging the server address.
+Handle DHCPREQUEST responses in the request path (RFC 2131, section 4.3.2).
+
+--- a/networking/udhcp/dhcpd.c
++++ b/networking/udhcp/dhcpd.c
+@@ -528,6 +528,10 @@
+ 
+ 	while (full_read(fd, &lease, sizeof(lease)) == sizeof(lease)) {
+ 		uint32_t y = ntohl(lease.lease_nip);
++
++		if (lease.lease_nip == server_data.server_nip)
++			continue;
++
+ 		if (y >= server_data.start_ip && y <= server_data.end_ip) {
+ 			signed_leasetime_t expires = ntohl(lease.expires) - (signed_leasetime_t)time_passed;
+ 			uint32_t static_nip;
+@@ -754,7 +758,7 @@
+ 		/* We have no static lease for client's chaddr */
+ 		const char *p_host_name;
+ 
+-		if (lease) {
++		if (lease && lease->lease_nip != server_data.server_nip) {
+ 			/* We have a dynamic lease for client's chaddr.
+ 			 * Reuse its IP (even if lease is expired).
+ 			 * Note that we ignore requested IP in this case.
+@@ -763,6 +767,7 @@
+ 		}
+ 		/* Or: if client has requested an IP */
+ 		else if (requested_nip != 0
++		 && requested_nip != server_data.server_nip
+ 		 /* and the IP is in the lease range */
+ 		 && ntohl(requested_nip) >= server_data.start_ip
+ 		 && ntohl(requested_nip) <= server_data.end_ip
+@@ -827,6 +832,10 @@
+ 	struct dhcp_packet packet;
+ 	uint32_t lease_time_sec;
+ 	const char *p_host_name;
++
++	/* The request handler decides whether to send a NAK. */
++	if (yiaddr == server_data.server_nip)
++		return;
+ 
+ 	init_packet(&packet, oldpacket, DHCPACK);
+ 	packet.yiaddr = yiaddr;
+@@ -971,8 +980,6 @@
+ 	/* this sets g_leases */
+ 	SET_PTR_TO_GLOBALS(xzalloc(server_data.max_leases * sizeof(g_leases[0])));
+ 
+-	read_leases(server_data.lease_file);
+-
+ 	if (udhcp_read_interface(server_data.interface,
+ 			&server_data.ifindex,
+ 			(server_data.server_nip == 0 ? &server_data.server_nip : NULL),
+@@ -981,6 +988,14 @@
+ 		retval = 1;
+ 		goto ret;
+ 	}
++
++	if (is_nip_reserved_as_static(server_data.server_nip)) {
++		bb_simple_error_msg("server IP address is configured as a static lease");
++		retval = 1;
++		goto ret;
++	}
++
++	read_leases(server_data.lease_file);
+ 
+  continue_with_autotime:
+ 	timeout_end = monotonic_sec() + server_data.auto_time;
+@@ -1223,6 +1238,13 @@
+ 					log1("no requested IP and no ciaddr%s", ", ignoring packet");
+ 					break;
+ 				}
++			}
++			if (requested_nip == server_data.server_nip) {
++				/* RFC 2131 section 4.3.2: stay silent for an unknown
++				 * INIT-REBOOT client. Ignore renewals and rebinds. */
++				if (server_id_opt || (requested_ip_opt && lease))
++					send_NAK(&packet);
++				break;
+ 			}
+ 			if (lease && requested_nip == lease->lease_nip) {
+ 				/* client requested or configured IP matches the lease.
