@@ -26,6 +26,7 @@ extern "C" {
 typedef struct
 {
     uint8_t             node_id; // LinkG节点编号
+    uint8_t             host_id; // Ethernet IPv4主机编号，范围1～254
     linkg_device_role_t role;    // 节点角色
 } linkg_node_info_t;
 

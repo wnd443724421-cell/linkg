@@ -99,7 +99,7 @@ static bool _linkg_node_info_valid(const linkg_node_info_t *info)
         return false;
     }
 
-    return true;
+    return info->host_id != 0U && info->host_id != UINT8_MAX;
 }
 
 /**

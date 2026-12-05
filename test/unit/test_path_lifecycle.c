@@ -147,8 +147,8 @@ static linkg_path_endpoint_t test_endpoint(void)
  */
 static void test_last_active_release_then_peer_retire(void)
 {
-    linkg_node_info_t local = {.node_id = 1U, .role = LINKG_DEVICE_ROLE_AP};
-    linkg_node_info_t peer = {.node_id = 2U, .role = LINKG_DEVICE_ROLE_STA};
+    linkg_node_info_t local = {.node_id = 1U, .host_id = 1U, .role = LINKG_DEVICE_ROLE_AP};
+    linkg_node_info_t peer = {.node_id = 2U, .host_id = 100U, .role = LINKG_DEVICE_ROLE_STA};
     linkg_path_endpoint_t endpoint = test_endpoint();
     linkg_path_endpoint_t next_hop;
     linkg_path_t *path = NULL;
@@ -181,8 +181,8 @@ static void test_last_active_release_then_peer_retire(void)
  */
 static void test_node_waits_for_release_callback(void)
 {
-    linkg_node_info_t local = {.node_id = 1U, .role = LINKG_DEVICE_ROLE_AP};
-    linkg_node_info_t peer = {.node_id = 2U, .role = LINKG_DEVICE_ROLE_STA};
+    linkg_node_info_t local = {.node_id = 1U, .host_id = 1U, .role = LINKG_DEVICE_ROLE_AP};
+    linkg_node_info_t peer = {.node_id = 2U, .host_id = 100U, .role = LINKG_DEVICE_ROLE_STA};
     linkg_path_endpoint_t endpoint = test_endpoint();
     linkg_path_endpoint_t next_hop;
     linkg_path_t *path = NULL;

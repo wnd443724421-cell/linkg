@@ -6,6 +6,7 @@
  * @date 2026-09-17
  */
 
+#include <arpa/inet.h>
 #include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -23,6 +24,7 @@
 #include "linkg_log.h"
 #include "linkg_nat.h"
 #include "linkg_network.h"
+#include "linkg_network_config.h"
 #include "linkg_node.h"
 #include "linkg_os.h"
 #include "linkg_packet_pool.h"
@@ -153,6 +155,9 @@ static bool _linkg_app_has_started_modules(void)
  */
 static int _linkg_app_build_local_node(const linkg_config_t *config, linkg_node_info_t *node)
 {
+    linkg_network_ipv4_config_t ethernet;
+    int                         ret;
+
     if (config == NULL)
     {
         return -EINVAL;
@@ -163,9 +168,16 @@ static int _linkg_app_build_local_node(const linkg_config_t *config, linkg_node_
         return -EINVAL;
     }
 
+    ret = linkg_network_config_get_ethernet(&config->network, &ethernet);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
     memset(node, 0, sizeof(*node));
 
     node->node_id = config->network.node_id;
+    node->host_id = (uint8_t)ntohl(ethernet.ip.s_addr & ~ethernet.netmask.s_addr);
     node->role    = config->device.role;
 
     return 0;

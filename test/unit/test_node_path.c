@@ -137,8 +137,10 @@ static void test_node_peer_and_deferred_release(void)
     g_purge_calls  = 0U;
     g_purged_paths = 0U;
     local.node_id = 1U;
+    local.host_id = 1U;
     local.role    = LINKG_DEVICE_ROLE_AP;
     peer.node_id  = 2U;
+    peer.host_id  = 2U;
     peer.role     = LINKG_DEVICE_ROLE_STA;
     endpoint      = ipv4_endpoint("192.0.2.20", 5000U);
 
@@ -146,9 +148,15 @@ static void test_node_peer_and_deferred_release(void)
     local.node_id = 0U;
     TEST_CHECK_EQ(linkg_node_init(&local), -EINVAL);
     local.node_id = 1U;
+    local.host_id = 0U;
+    TEST_CHECK_EQ(linkg_node_init(&local), -EINVAL);
+    local.host_id = 255U;
+    TEST_CHECK_EQ(linkg_node_init(&local), -EINVAL);
+    local.host_id = 1U;
     TEST_CHECK_EQ(linkg_node_init(&local), 0);
     TEST_CHECK_EQ(linkg_node_init(&local), -EALREADY);
     TEST_CHECK_EQ(linkg_node_get_local()->node_id, 1U);
+    TEST_CHECK_EQ(linkg_node_get_local()->host_id, 1U);
 
     peer.role = LINKG_DEVICE_ROLE_AP;
     TEST_CHECK_EQ(linkg_node_register_peer(&peer), -EINVAL);
@@ -156,6 +164,11 @@ static void test_node_peer_and_deferred_release(void)
     peer.node_id = local.node_id;
     TEST_CHECK_EQ(linkg_node_register_peer(&peer), -EINVAL);
     peer.node_id = 2U;
+    peer.host_id = 0U;
+    TEST_CHECK_EQ(linkg_node_register_peer(&peer), -EINVAL);
+    peer.host_id = 255U;
+    TEST_CHECK_EQ(linkg_node_register_peer(&peer), -EINVAL);
+    peer.host_id = 2U;
     TEST_CHECK_EQ(linkg_node_register_peer(&peer), 0);
     TEST_CHECK_EQ(linkg_node_register_peer(&peer), 0);
     TEST_CHECK_EQ(linkg_node_get_peer_count(&count), 0);
@@ -168,7 +181,16 @@ static void test_node_peer_and_deferred_release(void)
     TEST_CHECK_EQ(linkg_node_register_path(peer.node_id, 11U, &endpoint), 0);
     TEST_CHECK_EQ(linkg_node_register_path(peer.node_id, 12U, &endpoint), -ENOSPC);
     TEST_CHECK_EQ(linkg_node_get_peer_snapshot(peer.node_id, &snapshot), 0);
+    TEST_CHECK_EQ(snapshot.info.host_id, 2U);
     TEST_CHECK_EQ(snapshot.path_count, 2U);
+
+    peer.host_id = 100U;
+    TEST_CHECK_EQ(linkg_node_register_peer(&peer), 0);
+    TEST_CHECK_EQ(linkg_node_get_peer_snapshot(peer.node_id, &snapshot), 0);
+    TEST_CHECK_EQ(snapshot.info.host_id, 100U);
+    TEST_CHECK_EQ(snapshot.path_count, 2U);
+    TEST_CHECK_EQ(linkg_node_get_peer_count(&count), 0);
+    TEST_CHECK_EQ(count, 1U);
 
     TEST_CHECK_EQ(linkg_node_get_path_endpoints(10U, endpoints, 2U, &count), 0);
     TEST_CHECK_EQ(count, 1U);
@@ -210,8 +232,10 @@ static void test_sta_single_peer_constraint(void)
     linkg_node_info_t peer;
 
     local.node_id = 10U;
+    local.host_id = 254U;
     local.role    = LINKG_DEVICE_ROLE_STA;
     peer.node_id  = 1U;
+    peer.host_id  = 254U;
     peer.role     = LINKG_DEVICE_ROLE_AP;
 
     TEST_CHECK_EQ(linkg_node_init(&local), 0);
