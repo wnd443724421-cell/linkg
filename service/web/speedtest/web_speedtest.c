@@ -38,6 +38,8 @@
 #include "linkg_thread.h"
 #include "linkg_time.h"
 
+#include "web_address.h"
+
 /****************************** 模块常量 ******************************/
 
 #define LINKG_WEB_SPEEDTEST_THREAD_NAME         "web-speedtest"  // 线程名
@@ -222,16 +224,18 @@ static bool _linkg_web_speedtest_server_valid(const char *server)
  */
 static bool _linkg_web_speedtest_overlay_target(const char *server)
 {
-    linkg_network_config_t network;
-    struct in_addr         address;
+    linkg_network_config_t      network;
+    linkg_network_ipv4_config_t overlay;
+    struct in_addr              address;
 
     if (inet_pton(AF_INET, server, &address) != 1 ||
-        linkg_network_get_running_config(&network) != 0)
+        linkg_network_get_running_config(&network) != 0 ||
+        linkg_network_config_get_virtual_network(&network, &overlay) != 0)
     {
         return false;
     }
-    return (ntohl(address.s_addr) & 0xFFFF0000U) ==
-           (ntohl(network.virtual_network.s_addr) & 0xFFFF0000U);
+
+    return (address.s_addr & overlay.netmask.s_addr) == overlay.ip.s_addr;
 }
 
 /**
@@ -250,20 +254,27 @@ static bool _linkg_web_speedtest_params_valid(const linkg_web_speedtest_params_t
 
     if (params->mode == LINKG_WEB_SPEEDTEST_MODE_SERVER)
     {
-        return params->target == LINKG_WEB_SPEEDTEST_TARGET_LINKG && !params->auto_port && !params->bidirectional;
+        return params->target == LINKG_WEB_SPEEDTEST_TARGET_LINKG && params->node_id == 0U && !params->auto_port && !params->bidirectional;
     }
 
-    if (!_linkg_web_speedtest_server_valid(params->server) ||
-        params->duration_sec < 5U || params->duration_sec > 60U ||
+    if (params->duration_sec < 5U || params->duration_sec > 60U ||
         (params->protocol != LINKG_WEB_SPEEDTEST_TCP && params->protocol != LINKG_WEB_SPEEDTEST_UDP) ||
         (params->direction != LINKG_WEB_SPEEDTEST_UPLOAD && params->direction != LINKG_WEB_SPEEDTEST_DOWNLOAD))
     {
         return false;
     }
 
-    // 两种用途显式选择路径，组网测速只接受当前运行网段内的IPv4目标。
-    if ((params->target == LINKG_WEB_SPEEDTEST_TARGET_LINKG) !=
-        _linkg_web_speedtest_overlay_target(params->server))
+    if (params->node_id != 0U)
+    {
+        if (params->target != LINKG_WEB_SPEEDTEST_TARGET_LINKG ||
+            params->node_id < LINKG_RESOURCE_NODE_ID_MIN || params->node_id > LINKG_RESOURCE_NODE_ID_MAX ||
+            params->server[0] != '\0' || params->auto_port)
+        {
+            return false;
+        }
+    }
+    else if (!_linkg_web_speedtest_server_valid(params->server) ||
+             (params->target == LINKG_WEB_SPEEDTEST_TARGET_LINKG) != _linkg_web_speedtest_overlay_target(params->server))
     {
         return false;
     }
@@ -618,28 +629,27 @@ static void _linkg_web_speedtest_consume_bytes(const char *bytes, size_t count, 
 static int _linkg_web_speedtest_local_overlay(char *address, size_t size)
 {
     linkg_network_config_t network;
-    uint32_t               expected;
+    struct in_addr         expected;
     struct ifaddrs        *list;
     struct ifaddrs        *current;
-    struct in_addr         selected;
-    uint32_t               value;
-    bool                   found;
     int                    ret;
 
     if (linkg_network_get_running_config(&network) != 0)
     {
         return -ENETDOWN;
     }
-    expected = (ntohl(network.virtual_network.s_addr) & 0xFFFF0000U) |
-               ((uint32_t)network.node_id << 8U) | 1U;
+
+    if (linkg_network_config_get_local_virtual_address(&network, &expected) != 0)
+    {
+        return -EADDRNOTAVAIL;
+    }
+
     if (getifaddrs(&list) != 0)
     {
         return -errno;
     }
 
-    memset(&selected, 0, sizeof(selected));
-    found = false;
-    ret   = -EADDRNOTAVAIL;
+    ret = -EADDRNOTAVAIL;
     for (current = list; current != NULL; current = current->ifa_next)
     {
         const struct sockaddr_in *sockaddr_ipv4;
@@ -650,22 +660,47 @@ static int _linkg_web_speedtest_local_overlay(char *address, size_t size)
             continue;
         }
         sockaddr_ipv4 = (const struct sockaddr_in *)current->ifa_addr;
-        value         = ntohl(sockaddr_ipv4->sin_addr.s_addr);
-        if (value != expected)
+        if (sockaddr_ipv4->sin_addr.s_addr == expected.s_addr)
         {
-            continue;
+            ret = inet_ntop(AF_INET, &expected, address, (socklen_t)size) != NULL ? 0 : -errno;
+            break;
         }
-        selected = sockaddr_ipv4->sin_addr;
-        found    = true;
-        break;
     }
 
-    if (found && inet_ntop(AF_INET, &selected, address, (socklen_t)size) != NULL)
-    {
-        ret = 0;
-    }
     freeifaddrs(list);
     return ret;
+}
+
+/**
+ * @brief 在测速任务开始时解析一次对端，确保同一任务的上下行使用同一个地址。
+ */
+static int _linkg_web_speedtest_resolve_peer(linkg_web_speedtest_params_t *params)
+{
+    linkg_network_config_t network;
+    struct in_addr         address;
+    int                    ret;
+
+    ret = linkg_network_get_running_config(&network);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    ret = _linkg_web_get_peer_virtual_address(&network, params->node_id, &address);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    if (inet_ntop(AF_INET, &address, params->server, sizeof(params->server)) == NULL)
+    {
+        return -errno;
+    }
+
+    pthread_mutex_lock(&g_web_speedtest.lock);
+    snprintf(g_web_speedtest.status.params.server, sizeof(g_web_speedtest.status.params.server), "%s", params->server);
+    pthread_mutex_unlock(&g_web_speedtest.lock);
+    return 0;
 }
 
 /**
@@ -1202,8 +1237,15 @@ static void _linkg_web_speedtest_worker(linkg_thread_t *thread, void *user_data)
         }
 
         start_ms = linkg_time_elapsed_ms();
-        ret = params.bidirectional ? _linkg_web_speedtest_run_client_pair(&params, thread) :
-                                     _linkg_web_speedtest_run_with_retry(&params, thread);
+        ret      = params.node_id != 0U ? _linkg_web_speedtest_resolve_peer(&params) : 0;
+        if (ret == 0)
+        {
+            ret = params.bidirectional ? _linkg_web_speedtest_run_client_pair(&params, thread) : _linkg_web_speedtest_run_with_retry(&params, thread);
+        }
+        else
+        {
+            _linkg_web_speedtest_set_message("无法取得目标节点的当前组网地址，请核对节点编号或在线状态");
+        }
 
         pthread_mutex_lock(&g_web_speedtest.lock);
         g_web_speedtest.status.elapsed_ms = linkg_time_elapsed_ms() -
@@ -1432,8 +1474,8 @@ int _linkg_web_speedtest_submit(const linkg_web_speedtest_params_t *params, uint
         return ret;
     }
 
-    LINKG_LOG_INFO("WEB-SPEEDTEST: job=%u server=%s:%u protocol=%s direction=%s duration=%u",
-                   (unsigned int)*job_id, params->server, (unsigned int)params->port,
+    LINKG_LOG_INFO("WEB-SPEEDTEST: job=%u node=%u server=%s:%u protocol=%s direction=%s duration=%u",
+                   (unsigned int)*job_id, (unsigned int)params->node_id, params->server, (unsigned int)params->port,
                    params->protocol == LINKG_WEB_SPEEDTEST_UDP ? "udp" : "tcp",
                    params->bidirectional ? "both" : params->direction == LINKG_WEB_SPEEDTEST_DOWNLOAD ? "download" : "upload",
                    (unsigned int)params->duration_sec);

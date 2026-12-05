@@ -27,6 +27,8 @@
 #include "linkg_transport.h"
 #include "linkg_wifi.h"
 
+#include "web_address.h"
+
 /****************************** 内部常量 ******************************/
 
 #define LINKG_WEB_OVERVIEW_WIFI_STATISTICS_MAX_AGE_MS 2400U // 允许三个Wi-Fi状态采集周期
@@ -414,7 +416,7 @@ static int _linkg_web_overview_get_direct_node_runtime(linkg_web_overview_node_i
 /**
  * @brief 向Overview组网节点快照追加一个节点。
  */
-static int _linkg_web_overview_append_node(linkg_web_overview_nodes_info_t *info, const linkg_network_config_t *network_config, uint8_t node_id, linkg_device_role_t role, linkg_web_overview_node_relation_t relation)
+static int _linkg_web_overview_append_node(linkg_web_overview_nodes_info_t *info, const linkg_network_config_t *network_config, uint8_t node_id, uint8_t host_id, linkg_device_role_t role, linkg_web_overview_node_relation_t relation)
 {
     linkg_web_overview_node_info_t *node;
     int                             ret;
@@ -437,7 +439,7 @@ static int _linkg_web_overview_append_node(linkg_web_overview_nodes_info_t *info
     node->role     = role;
     node->relation = relation;
 
-    ret = linkg_network_config_get_node_address(network_config, node_id, &node->virtual_ip);
+    ret = linkg_network_config_get_node_address(network_config, node_id, host_id, &node->virtual_ip);
     if (ret != 0)
     {
         return ret;
@@ -725,7 +727,7 @@ static int _linkg_web_overview_get_nodes_info(linkg_web_overview_nodes_info_t *i
         return ret;
     }
 
-    ret = _linkg_web_overview_append_node(info, &network_config, local->node_id, local->role, LINKG_WEB_OVERVIEW_NODE_RELATION_LOCAL);
+    ret = _linkg_web_overview_append_node(info, &network_config, local->node_id, local->host_id, local->role, LINKG_WEB_OVERVIEW_NODE_RELATION_LOCAL);
     if (ret != 0)
     {
         return ret;
@@ -743,8 +745,8 @@ static int _linkg_web_overview_get_nodes_info(linkg_web_overview_nodes_info_t *i
 
         for (node_id = LINKG_RESOURCE_NODE_ID_MIN; node_id <= LINKG_RESOURCE_NODE_ID_MAX && found_count < peer_count; node_id++)
         {
-            ret = linkg_node_get_peer_snapshot((uint8_t)node_id, &peer);
-            if (ret == -ENOENT)
+            ret = _linkg_web_get_online_peer((uint8_t)node_id, &peer);
+            if (ret == -ENOENT || ret == -EAGAIN)
             {
                 continue;
             }
@@ -761,7 +763,7 @@ static int _linkg_web_overview_get_nodes_info(linkg_web_overview_nodes_info_t *i
                 continue;
             }
 
-            ret = _linkg_web_overview_append_node(info, &network_config, peer.info.node_id, peer.info.role, LINKG_WEB_OVERVIEW_NODE_RELATION_DIRECT);
+            ret = _linkg_web_overview_append_node(info, &network_config, peer.info.node_id, peer.info.host_id, peer.info.role, LINKG_WEB_OVERVIEW_NODE_RELATION_DIRECT);
             if (ret != 0)
             {
                 return ret;
@@ -780,8 +782,8 @@ static int _linkg_web_overview_get_nodes_info(linkg_web_overview_nodes_info_t *i
 
     for (node_id = LINKG_RESOURCE_NODE_ID_MIN; node_id <= LINKG_RESOURCE_NODE_ID_MAX; node_id++)
     {
-        ret = linkg_node_get_peer_snapshot((uint8_t)node_id, &peer);
-        if (ret == -ENOENT)
+        ret = _linkg_web_get_online_peer((uint8_t)node_id, &peer);
+        if (ret == -ENOENT || ret == -EAGAIN)
         {
             continue;
         }
@@ -796,7 +798,7 @@ static int _linkg_web_overview_get_nodes_info(linkg_web_overview_nodes_info_t *i
             continue;
         }
 
-        ret = _linkg_web_overview_append_node(info, &network_config, peer.info.node_id, peer.info.role, LINKG_WEB_OVERVIEW_NODE_RELATION_DIRECT);
+        ret = _linkg_web_overview_append_node(info, &network_config, peer.info.node_id, peer.info.host_id, peer.info.role, LINKG_WEB_OVERVIEW_NODE_RELATION_DIRECT);
         if (ret != 0)
         {
             return ret;
@@ -813,7 +815,7 @@ static int _linkg_web_overview_get_nodes_info(linkg_web_overview_nodes_info_t *i
 
     for (index = 0U; index < topology.node_count; index++)
     {
-        ret = _linkg_web_overview_append_node(info, &network_config, topology.node_ids[index], LINKG_DEVICE_ROLE_STA, LINKG_WEB_OVERVIEW_NODE_RELATION_VIA_AP);
+        ret = _linkg_web_overview_append_node(info, &network_config, topology.nodes[index].node_id, topology.nodes[index].host_id, LINKG_DEVICE_ROLE_STA, LINKG_WEB_OVERVIEW_NODE_RELATION_VIA_AP);
         if (ret != 0)
         {
             return ret;

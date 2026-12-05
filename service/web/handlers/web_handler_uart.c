@@ -22,6 +22,8 @@
 #include "linkg_uart_manager.h"
 #include "linkg_json.h"
 
+#include "web_address.h"
+
 /****************************** JSON辅助 ******************************/
 
 /**
@@ -204,20 +206,18 @@ static int _uart_web_capabilities(cJSON *data)
 }
 
 /**
- * @brief 返回本机实际组网IPv4与其他节点的示例地址。
- *
- * 本机组网地址按照当前虚拟网络基址与Node ID生成，不使用固定IP。
- * 示例对端只用于输入框占位提示，不代表该节点在线。
+ * @brief 返回本机组网地址和首个在线直接对端地址，供输入框提示。
  */
 static int _uart_web_network_addresses(cJSON *data)
 {
-    linkg_network_config_t network;
-    struct in_addr         local_address;
-    struct in_addr         example_address;
-    char                   local_ip[INET_ADDRSTRLEN];
-    char                   example_ip[INET_ADDRSTRLEN];
-    uint8_t                example_node_id;
-    int                    ret;
+    linkg_network_config_t     network;
+    linkg_node_peer_snapshot_t peer;
+    struct in_addr             local_address;
+    struct in_addr             example_address;
+    char                       local_ip[INET_ADDRSTRLEN];
+    char                       example_ip[INET_ADDRSTRLEN];
+    uint32_t                   node_id;
+    int                        ret;
 
     ret = linkg_network_get_running_config(&network);
     if (ret != 0)
@@ -225,34 +225,40 @@ static int _uart_web_network_addresses(cJSON *data)
         return ret;
     }
 
-    ret = linkg_network_config_get_node_address(&network, network.node_id, &local_address);
-    if (ret != 0)
+    ret = linkg_network_config_get_local_virtual_address(&network, &local_address);
+    if (ret != 0 || inet_ntop(AF_INET, &local_address, local_ip, sizeof(local_ip)) == NULL)
     {
         return -EINVAL;
     }
 
-    example_node_id = network.node_id == LINKG_RESOURCE_NODE_ID_MIN ?
-                      LINKG_RESOURCE_NODE_ID_MIN + 1U : LINKG_RESOURCE_NODE_ID_MIN;
-
-    ret = linkg_network_config_get_node_address(&network, example_node_id, &example_address);
-    if (ret != 0)
-    {
-        return -EINVAL;
-    }
-
-    if (inet_ntop(AF_INET, &local_address, local_ip, sizeof(local_ip)) == NULL ||
-        inet_ntop(AF_INET, &example_address, example_ip, sizeof(example_ip)) == NULL)
-    {
-        return -EINVAL;
-    }
-
-    if (cJSON_AddStringToObject(data, "local_virtual_ip", local_ip) == NULL ||
-        cJSON_AddStringToObject(data, "remote_virtual_ip_example", example_ip) == NULL)
+    if (cJSON_AddStringToObject(data, "local_virtual_ip", local_ip) == NULL)
     {
         return -ENOMEM;
     }
 
-    return 0;
+    for (node_id = LINKG_RESOURCE_NODE_ID_MIN; node_id <= LINKG_RESOURCE_NODE_ID_MAX; node_id++)
+    {
+        ret = _linkg_web_get_online_peer((uint8_t)node_id, &peer);
+        if (ret == -ENOENT || ret == -EAGAIN)
+        {
+            continue;
+        }
+
+        if (ret != 0)
+        {
+            return ret;
+        }
+
+        ret = linkg_network_config_get_node_address(&network, peer.info.node_id, peer.info.host_id, &example_address);
+        if (ret != 0 || inet_ntop(AF_INET, &example_address, example_ip, sizeof(example_ip)) == NULL)
+        {
+            return -EINVAL;
+        }
+
+        return cJSON_AddStringToObject(data, "remote_virtual_ip_example", example_ip) != NULL ? 0 : -ENOMEM;
+    }
+
+    return cJSON_AddNullToObject(data, "remote_virtual_ip_example") != NULL ? 0 : -ENOMEM;
 }
 
 /****************************** 配置请求 ******************************/

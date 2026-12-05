@@ -20,6 +20,7 @@
 #include "linkg_json.h"
 #include "linkg_lifecycle.h"
 #include "linkg_log.h"
+#include "linkg_network.h"
 #include "linkg_udhcp.h"
 
 /****************************** 全局上下文 ******************************/
@@ -36,21 +37,11 @@ static bool                   g_web_network_save_uncertain = false; // 持久配
 /****************************** 内部辅助 ******************************/
 
 /**
- * @brief 判断基础地址是否一致。
- */
-static bool _linkg_web_network_addresses_equal(const linkg_network_config_t *left, const linkg_network_config_t *right)
-{
-    return left->node_id == right->node_id &&
-           left->virtual_network.s_addr == right->virtual_network.s_addr &&
-           left->ethernet_network.s_addr == right->ethernet_network.s_addr;
-}
-
-/**
  * @brief 判断本页面管理的基础网络配置是否一致。
  */
 static bool _linkg_web_network_equal(const linkg_network_config_t *left, const linkg_network_config_t *right)
 {
-    return _linkg_web_network_addresses_equal(left, right) &&
+    return linkg_network_config_addresses_equal(left, right) &&
            left->direct_snat_enabled == right->direct_snat_enabled &&
            left->dhcp.enabled == right->dhcp.enabled &&
            left->dhcp.default_gateway == right->dhcp.default_gateway;
@@ -63,23 +54,23 @@ static int _linkg_web_network_json(cJSON *parent, const char *key, const linkg_n
 {
     cJSON                       *object;
     cJSON                       *dhcp;
-    linkg_network_ipv4_config_t ethernet;
+    linkg_network_ipv4_config_t ethernet_network;
     struct in_addr              virtual_ip;
     char                        virtual_text[INET_ADDRSTRLEN];
     char                        ethernet_text[INET_ADDRSTRLEN];
     char                        network_text[INET_ADDRSTRLEN];
     char                        virtual_network_text[INET_ADDRSTRLEN];
 
-    if (linkg_network_config_get_ethernet(config, &ethernet) != 0 ||
-        linkg_network_config_get_node_address(config, config->node_id, &virtual_ip) != 0)
+    if (linkg_network_config_get_ethernet_network(config, &ethernet_network) != 0 ||
+        linkg_network_config_get_local_virtual_address(config, &virtual_ip) != 0)
     {
         return -EINVAL;
     }
 
     if (inet_ntop(AF_INET, &virtual_ip, virtual_text, sizeof(virtual_text)) == NULL ||
-        inet_ntop(AF_INET, &ethernet.ip, ethernet_text, sizeof(ethernet_text)) == NULL ||
+        inet_ntop(AF_INET, &config->ethernet_ip, ethernet_text, sizeof(ethernet_text)) == NULL ||
         inet_ntop(AF_INET, &config->virtual_network, virtual_network_text, sizeof(virtual_network_text)) == NULL ||
-        inet_ntop(AF_INET, &config->ethernet_network, network_text, sizeof(network_text)) == NULL)
+        inet_ntop(AF_INET, &ethernet_network.ip, network_text, sizeof(network_text)) == NULL)
     {
         return -EINVAL;
     }
@@ -94,6 +85,8 @@ static int _linkg_web_network_json(cJSON *parent, const char *key, const linkg_n
     if (dhcp == NULL ||
         linkg_json_add_string(object, "role", role == LINKG_DEVICE_ROLE_AP ? "ap" : "sta") != 0 ||
         linkg_json_add_int(object, "node_id", config->node_id) != 0 ||
+        linkg_json_add_int(object, "host_id", (uint8_t)(ntohl(virtual_ip.s_addr) & UINT8_MAX)) != 0 ||
+        linkg_json_add_string(object, "mode", linkg_network_config_is_direct_mode(config) ? "direct" : "nat") != 0 ||
         linkg_json_add_string(object, "virtual_network", virtual_network_text) != 0 ||
         linkg_json_add_string(object, "ethernet_network", network_text) != 0 ||
         linkg_json_add_bool(object, "direct_snat_enabled", config->direct_snat_enabled) != 0 ||
@@ -130,7 +123,7 @@ static int _linkg_web_network_apply_response(int cmd, const char *apply, char **
 }
 
 /**
- * @brief 读取基础网络配置，兼容旧版请求缺少Direct SNAT字段。
+ * @brief 读取基础网络配置并校验请求模式与Ethernet地址一致。
  */
 static int _linkg_web_network_parse(const cJSON *param, linkg_network_config_t *network)
 {
@@ -138,12 +131,15 @@ static int _linkg_web_network_parse(const cJSON *param, linkg_network_config_t *
     const cJSON *direct_snat_enabled;
     uint32_t     node_id;
     char         virtual_network[INET_ADDRSTRLEN];
-    char         ethernet_network[INET_ADDRSTRLEN];
+    char         ethernet_ip[INET_ADDRSTRLEN];
+    char         mode[sizeof("direct")];
+    bool         direct;
 
     if (!cJSON_IsObject(param) ||
         linkg_json_get_uint32(param, "node_id", &node_id) != 0 || node_id < 1U || node_id > 254U ||
         linkg_json_get_string(param, "virtual_network", virtual_network, sizeof(virtual_network)) != 0 ||
-        linkg_json_get_string(param, "ethernet_network", ethernet_network, sizeof(ethernet_network)) != 0 ||
+        linkg_json_get_string(param, "ethernet_ip", ethernet_ip, sizeof(ethernet_ip)) != 0 ||
+        linkg_json_get_string(param, "mode", mode, sizeof(mode)) != 0 ||
         linkg_json_get_object(param, "dhcp", &dhcp) != 0 ||
         linkg_json_get_bool(dhcp, "enabled", &network->dhcp.enabled) != 0 ||
         linkg_json_get_bool(dhcp, "default_gateway", &network->dhcp.default_gateway) != 0)
@@ -162,14 +158,21 @@ static int _linkg_web_network_parse(const cJSON *param, linkg_network_config_t *
         network->direct_snat_enabled = cJSON_IsTrue(direct_snat_enabled);
     }
 
-    network->node_id = (uint8_t)node_id;
-    if (inet_pton(AF_INET, virtual_network, &network->virtual_network) != 1 ||
-        inet_pton(AF_INET, ethernet_network, &network->ethernet_network) != 1)
+    direct = strcmp(mode, "direct") == 0;
+    if (!direct && strcmp(mode, "nat") != 0)
     {
         return -EINVAL;
     }
 
-    return linkg_network_config_validate(network) == 0 ? 0 : -EINVAL;
+    network->node_id = (uint8_t)node_id;
+    if (inet_pton(AF_INET, virtual_network, &network->virtual_network) != 1 ||
+        inet_pton(AF_INET, ethernet_ip, &network->ethernet_ip) != 1 ||
+        linkg_network_config_validate(network) != 0)
+    {
+        return -EINVAL;
+    }
+
+    return linkg_network_config_is_direct_mode(network) == direct ? 0 : -ERANGE;
 }
 
 /**
@@ -213,23 +216,20 @@ static int _linkg_web_network_parse_role(const cJSON *param, linkg_device_role_t
  */
 int _linkg_web_network_basic_init(void)
 {
-    linkg_device_config_t device;
-    struct timespec       now;
-    int                   ret;
+    struct timespec now;
+    int             ret;
 
-    ret = linkg_config_get_network(&g_web_network_running);
+    ret = linkg_network_get_running_config(&g_web_network_running);
     if (ret != 0)
     {
         return ret;
     }
 
-    ret = linkg_config_get_device(&device);
+    ret = linkg_network_get_running_role(&g_web_network_running_role);
     if (ret != 0)
     {
         return ret;
     }
-
-    g_web_network_running_role = device.role;
 
     if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
     {
@@ -365,7 +365,9 @@ int _linkg_web_handler_network_basic_set(const cJSON *param, char **response)
     ret = _linkg_web_network_parse(param, &new_config.network);
     if (ret != 0)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_NETWORK_BASIC_SET, "网络配置无效：检查JSON类型、节点1–254、私有/16和/24网段及地址重叠", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_NETWORK_BASIC_SET,
+                ret == -ERANGE ? "Ethernet IP 与所选模式不匹配，路由模式必须使用本节点的虚拟 /24 子网" :
+                "网络配置无效：请检查模式、节点编号、私有 IPv4 地址、主机编号 1–254 及网段重叠", response);
     }
 
     if (_linkg_web_network_parse_role(param, &new_config.device.role) != 0)
@@ -379,7 +381,7 @@ int _linkg_web_handler_network_basic_set(const cJSON *param, char **response)
     }
 
     restart = old_config.device.role != new_config.device.role ||
-              !_linkg_web_network_addresses_equal(&old_config.network, &new_config.network) ||
+              !linkg_network_config_addresses_equal(&old_config.network, &new_config.network) ||
               old_config.network.direct_snat_enabled != new_config.network.direct_snat_enabled;
     ret = _linkg_web_network_apply_response(LINKG_WEB_CMD_NETWORK_BASIC_SET,
                                            restart ? "restart_required" : "dynamic", &success_response);

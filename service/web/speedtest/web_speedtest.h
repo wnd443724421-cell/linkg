@@ -55,6 +55,7 @@ typedef enum
 typedef struct
 {
     char                            server[128];    // 客户端服务器IP或域名，服务端模式不使用
+    uint8_t                         node_id;        // 组网测速对端编号，0表示使用server
     uint16_t                        port;           // 客户端连接端口或服务端监听端口
     uint32_t                        duration_sec;   // 客户端测试持续秒数
     uint32_t                        packet_length;  // 客户端UDP应用层数据报长度

@@ -159,7 +159,7 @@ int _linkg_web_handler_speedtest_start(const cJSON *param, char **response)
 {
     static const char *const client_keys[] =
     {
-        "target", "mode", "server", "port", "auto_port", "protocol", "direction", "duration_sec", "bandwidth_mbps", "packet_length"
+        "target", "mode", "server", "node_id", "port", "auto_port", "protocol", "direction", "duration_sec", "bandwidth_mbps", "packet_length"
     };
     static const char *const server_keys[] = {"target", "mode", "port"};
     linkg_web_speedtest_params_t params;
@@ -242,12 +242,26 @@ int _linkg_web_handler_speedtest_start(const cJSON *param, char **response)
         server    = cJSON_GetObjectItemCaseSensitive(param, "server");
         protocol  = cJSON_GetObjectItemCaseSensitive(param, "protocol");
         direction = cJSON_GetObjectItemCaseSensitive(param, "direction");
-        if (!cJSON_IsString(server) || server->valuestring == NULL ||
-            strlen(server->valuestring) >= sizeof(params.server))
+        item      = cJSON_GetObjectItemCaseSensitive(param, "node_id");
+        if (item != NULL)
         {
-            return _linkg_web_response_error(LINKG_WEB_CMD_SPEEDTEST_START, "服务器地址无效", response);
+            if (params.target != LINKG_WEB_SPEEDTEST_TARGET_LINKG || server != NULL ||
+                !_linkg_web_speedtest_get_uint32(item, &number) || number < LINKG_RESOURCE_NODE_ID_MIN || number > LINKG_RESOURCE_NODE_ID_MAX)
+            {
+                return _linkg_web_response_error(LINKG_WEB_CMD_SPEEDTEST_START, "组网测速请填写节点编号或服务器地址", response);
+            }
+
+            params.node_id = (uint8_t)number;
         }
-        snprintf(params.server, sizeof(params.server), "%s", server->valuestring);
+        else
+        {
+            if (!cJSON_IsString(server) || server->valuestring == NULL || strlen(server->valuestring) >= sizeof(params.server))
+            {
+                return _linkg_web_response_error(LINKG_WEB_CMD_SPEEDTEST_START, "服务器地址无效", response);
+            }
+
+            snprintf(params.server, sizeof(params.server), "%s", server->valuestring);
+        }
 
         item = cJSON_GetObjectItemCaseSensitive(param, "port");
         if (!_linkg_web_speedtest_get_uint32(item, &number) || number == 0U || number > 65535U)
@@ -339,7 +353,7 @@ int _linkg_web_handler_speedtest_start(const cJSON *param, char **response)
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_SPEEDTEST_START,
                                          ret == -EBUSY ? "已有测速任务或服务器正在运行" :
-                                         ret == -EINVAL ? "测速参数无效：LinkG目标须使用当前组网网段，蜂窝目标须在组网外" : "启动网络测速任务失败", response);
+                                         ret == -EINVAL ? "测速参数无效：LinkG目标须使用组网节点编号或组网IPv4，蜂窝目标须在组网外" : "启动网络测速任务失败", response);
     }
     data = cJSON_CreateObject();
     if (data == NULL)
