@@ -571,6 +571,12 @@ static linkg_discovery_peer_event_t _linkg_discovery_classify_peer_report(const 
         return LINKG_DISCOVERY_PEER_EVENT_STALE;
     }
 
+    // Ethernet主机编号在同一个Discovery Session内保持固定。
+    if (report->node.host_id != peer->report.node.host_id)
+    {
+        return LINKG_DISCOVERY_PEER_EVENT_INVALID;
+    }
+
     if (!peer->online)
     {
         return LINKG_DISCOVERY_PEER_EVENT_NEW;
@@ -584,7 +590,7 @@ static linkg_discovery_peer_event_t _linkg_discovery_classify_peer_report(const 
 /**
  * @brief 处理直接Peer新的Discovery Session。
  *
- * 清理旧Session关联的运行资源后记录旧Session ID并提交新Report。
+ * 清理旧Session资源并同步Node信息后提交新Report。
  * 清理失败时保留旧Report且保持旧Session关闭，等待后续新Report重试；
  * 当前Access运行资源由事件处理层重新建立。
  *
@@ -617,6 +623,17 @@ static int _linkg_discovery_restart_peer_locked(linkg_discovery_peer_t *peer, co
     if (ret != 0)
     {
         return ret;
+    }
+
+    if (peer->report.node.host_id != report->node.host_id)
+    {
+        ret = linkg_node_register_peer(&report->node);
+        if (ret != 0)
+        {
+            return ret;
+        }
+
+        _linkg_discovery_advance_topology_revision_locked();
     }
 
     peer->previous_session_id = old_session_id;

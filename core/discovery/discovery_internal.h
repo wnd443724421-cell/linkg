@@ -78,10 +78,10 @@ typedef struct
 
 typedef struct
 {
-    uint64_t ap_session_id;                            // 当前AP Discovery会话
-    uint64_t revision;                                 // 最近应用的AP拓扑版本
-    uint32_t node_count;                               // 当前远端拓扑节点数量
-    uint8_t  node_ids[LINKG_RESOURCE_NETWORK_STA_MAX]; // 当前远端在线STA节点编号
+    uint64_t                        ap_session_id;                        // 当前AP Discovery会话
+    uint64_t                        revision;                             // 最近应用的AP拓扑版本
+    uint32_t                        node_count;                           // 当前远端拓扑节点数量
+    linkg_discovery_topology_node_t nodes[LINKG_RESOURCE_NETWORK_STA_MAX]; // 当前远端在线STA
 } linkg_discovery_topology_t;
 
 /****************************** 模块上下文 ******************************/
@@ -140,6 +140,7 @@ int  _linkg_discovery_unregister_peer_locked(linkg_discovery_peer_t *peer, uint6
 
 void _linkg_discovery_advance_topology_revision_locked(void);
 bool _linkg_discovery_has_online_ap_locked(void);
+bool _linkg_discovery_has_current_topology_locked(void);
 int  _linkg_discovery_clear_topology_locked(void);
 int  _linkg_discovery_build_ap_sync_locked(linkg_discovery_ap_sync_t *sync);
 int  _linkg_discovery_handle_ap_sync_locked(linkg_link_access_t access, const linkg_discovery_ap_sync_t *sync, uint64_t now_us);

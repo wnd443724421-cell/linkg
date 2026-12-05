@@ -20,9 +20,15 @@ extern "C" {
 
 typedef struct
 {
-    uint64_t revision;                                 // 当前应用的AP拓扑版本
-    uint32_t node_count;                               // 当前远端在线STA数量
-    uint8_t  node_ids[LINKG_RESOURCE_NETWORK_STA_MAX]; // 当前远端在线STA节点编号
+    uint8_t node_id; // STA节点编号
+    uint8_t host_id; // STA Ethernet IPv4主机编号
+} linkg_discovery_topology_node_t;
+
+typedef struct
+{
+    uint64_t                        revision;                             // 当前应用的AP拓扑版本
+    uint32_t                        node_count;                           // 当前远端在线STA数量
+    linkg_discovery_topology_node_t nodes[LINKG_RESOURCE_NETWORK_STA_MAX]; // 当前远端在线STA
 } linkg_discovery_topology_snapshot_t;
 
 /****************************** 生命周期 ******************************/

@@ -20,18 +20,18 @@
 /**
  * @brief 判断指定Node ID是否存在于节点列表中。
  */
-static bool _linkg_discovery_topology_contains_node(const uint8_t *node_ids, uint32_t count, uint8_t node_id)
+static bool _linkg_discovery_topology_contains_node(const linkg_discovery_topology_node_t *nodes, uint32_t count, uint8_t node_id)
 {
     uint32_t index;
 
-    if (node_ids == NULL)
+    if (nodes == NULL)
     {
         return false;
     }
 
     for (index = 0U; index < count; index++)
     {
-        if (node_ids[index] == node_id)
+        if (nodes[index].node_id == node_id)
         {
             return true;
         }
@@ -41,48 +41,31 @@ static bool _linkg_discovery_topology_contains_node(const uint8_t *node_ids, uin
 }
 
 /**
- * @brief 判断指定AP Discovery Session当前是否为在线直接Peer。
+ * @brief 获取STA当前在线且会话未关闭的直接AP Peer。
  *
  * 调用方必须持有Discovery状态锁。
  */
-static bool _linkg_discovery_ap_session_online_locked(const linkg_discovery_report_t *report)
+static const linkg_discovery_peer_t *_linkg_discovery_find_online_ap_locked(void)
 {
     const linkg_discovery_peer_t *peer;
     uint32_t                      index;
 
-    if (report == NULL)
+    if (g_discovery.local_report.node.role != LINKG_DEVICE_ROLE_STA)
     {
-        return false;
+        return NULL;
     }
 
     for (index = 0U; index < LINKG_NODE_PEER_MAX; index++)
     {
         peer = &g_discovery.peers[index];
 
-        if (!peer->used || !peer->online)
+        if (peer->used && peer->online && !peer->session_closed && peer->report.node.role == LINKG_DEVICE_ROLE_AP)
         {
-            continue;
+            return peer;
         }
-
-        if (peer->report.node.role != LINKG_DEVICE_ROLE_AP)
-        {
-            continue;
-        }
-
-        if (peer->report.node.node_id != report->node.node_id)
-        {
-            continue;
-        }
-
-        if (peer->report.session_id != report->session_id)
-        {
-            continue;
-        }
-
-        return true;
     }
 
-    return false;
+    return NULL;
 }
 
 /**
@@ -93,13 +76,12 @@ static bool _linkg_discovery_ap_session_online_locked(const linkg_discovery_repo
  *
  * 调用方必须持有Discovery状态锁。
  */
-static int _linkg_discovery_build_remote_topology_locked(const linkg_discovery_ap_sync_t *sync, uint8_t *node_ids, uint32_t *node_count)
+static int _linkg_discovery_build_remote_topology_locked(const linkg_discovery_ap_sync_t *sync, linkg_discovery_topology_node_t *nodes, uint32_t *node_count)
 {
-    uint8_t  node_id;
     uint32_t count;
     uint32_t index;
 
-    if (sync == NULL || node_ids == NULL || node_count == NULL)
+    if (sync == NULL || nodes == NULL || node_count == NULL)
     {
         return -EINVAL;
     }
@@ -108,9 +90,7 @@ static int _linkg_discovery_build_remote_topology_locked(const linkg_discovery_a
 
     for (index = 0U; index < sync->node_count; index++)
     {
-        node_id = sync->node_ids[index];
-
-        if (node_id == g_discovery.local_report.node.node_id)
+        if (sync->nodes[index].node_id == g_discovery.local_report.node.node_id)
         {
             continue;
         }
@@ -120,7 +100,7 @@ static int _linkg_discovery_build_remote_topology_locked(const linkg_discovery_a
             return -EOVERFLOW;
         }
 
-        node_ids[count++] = node_id;
+        nodes[count++] = sync->nodes[index];
     }
 
     *node_count = count;
@@ -138,20 +118,18 @@ static int _linkg_discovery_build_remote_topology_locked(const linkg_discovery_a
  */
 static int _linkg_discovery_apply_ap_topology_locked(const linkg_discovery_ap_sync_t *sync)
 {
-    uint8_t  node_ids[LINKG_RESOURCE_NETWORK_STA_MAX];
-    uint32_t node_count;
-    uint32_t index;
-    int      first_error;
-    int      ret;
+    linkg_discovery_topology_node_t nodes[LINKG_RESOURCE_NETWORK_STA_MAX];
+    uint32_t                        node_count;
+    uint32_t                        index;
+    int                             first_error;
+    int                             ret;
 
     if (sync == NULL)
     {
         return -EINVAL;
     }
 
-    memset(node_ids, 0, sizeof(node_ids));
-
-    ret = _linkg_discovery_build_remote_topology_locked(sync, node_ids, &node_count);
+    ret = _linkg_discovery_build_remote_topology_locked(sync, nodes, &node_count);
     if (ret != 0)
     {
         return ret;
@@ -165,7 +143,7 @@ static int _linkg_discovery_apply_ap_topology_locked(const linkg_discovery_ap_sy
 
     for (index = 0U; index < node_count; index++)
     {
-        ret = linkg_route_add_node(node_ids[index]);
+        ret = linkg_route_add_node(nodes[index].node_id);
         if (ret != 0 && first_error == 0)
         {
             first_error = ret;
@@ -187,12 +165,12 @@ static int _linkg_discovery_apply_ap_topology_locked(const linkg_discovery_ap_sy
      */
     for (index = 0U; index < g_discovery.topology.node_count; index++)
     {
-        if (_linkg_discovery_topology_contains_node(node_ids, node_count, g_discovery.topology.node_ids[index]))
+        if (_linkg_discovery_topology_contains_node(nodes, node_count, g_discovery.topology.nodes[index].node_id))
         {
             continue;
         }
 
-        ret = linkg_route_remove_node(g_discovery.topology.node_ids[index]);
+        ret = linkg_route_remove_node(g_discovery.topology.nodes[index].node_id);
         if (ret != 0 && first_error == 0)
         {
             first_error = ret;
@@ -212,7 +190,7 @@ static int _linkg_discovery_apply_ap_topology_locked(const linkg_discovery_ap_sy
 
     if (node_count != 0U)
     {
-        memcpy(g_discovery.topology.node_ids, node_ids, node_count * sizeof(node_ids[0]));
+        memcpy(g_discovery.topology.nodes, nodes, node_count * sizeof(nodes[0]));
     }
 
     return 0;
@@ -250,30 +228,26 @@ void _linkg_discovery_advance_topology_revision_locked(void)
  */
 bool _linkg_discovery_has_online_ap_locked(void)
 {
-    const linkg_discovery_peer_t *peer;
-    uint32_t                      index;
+    return _linkg_discovery_find_online_ap_locked() != NULL;
+}
 
-    if (g_discovery.local_report.node.role != LINKG_DEVICE_ROLE_STA)
+/**
+ * @brief 判断远端拓扑是否来自当前在线AP会话。
+ *
+ * 调用方必须持有Discovery状态锁。
+ */
+bool _linkg_discovery_has_current_topology_locked(void)
+{
+    const linkg_discovery_peer_t *peer;
+
+    if (g_discovery.topology.revision == 0U || g_discovery.topology.ap_session_id == 0U)
     {
         return false;
     }
 
-    for (index = 0U; index < LINKG_NODE_PEER_MAX; index++)
-    {
-        peer = &g_discovery.peers[index];
+    peer = _linkg_discovery_find_online_ap_locked();
 
-        if (!peer->used || !peer->online)
-        {
-            continue;
-        }
-
-        if (peer->report.node.role == LINKG_DEVICE_ROLE_AP)
-        {
-            return true;
-        }
-    }
-
-    return false;
+    return peer != NULL && peer->report.session_id == g_discovery.topology.ap_session_id;
 }
 
 /****************************** STA拓扑清理 ******************************/
@@ -302,7 +276,7 @@ int _linkg_discovery_clear_topology_locked(void)
 
     /**
      * 从此刻开始当前AP拓扑不再有效。
-     * node_ids暂时保留，以便Route删除失败时后续仍有清理目标。
+     * 节点列表暂时保留，以便Route删除失败时后续仍有清理目标。
      */
     g_discovery.topology.ap_session_id = 0U;
     g_discovery.topology.revision      = 0U;
@@ -311,12 +285,12 @@ int _linkg_discovery_clear_topology_locked(void)
 
     for (index = 0U; index < g_discovery.topology.node_count; index++)
     {
-        if (g_discovery.topology.node_ids[index] == g_discovery.local_report.node.node_id)
+        if (g_discovery.topology.nodes[index].node_id == g_discovery.local_report.node.node_id)
         {
             continue;
         }
 
-        ret = linkg_route_remove_node(g_discovery.topology.node_ids[index]);
+        ret = linkg_route_remove_node(g_discovery.topology.nodes[index].node_id);
         if (ret != 0 && first_error == 0)
         {
             first_error = ret;
@@ -338,7 +312,7 @@ int _linkg_discovery_clear_topology_locked(void)
 /**
  * @brief 构造AP当前完整Discovery及在线STA拓扑同步状态。
  *
- * node_ids包含当前全部在线直接STA，包括具体接收STA自身。
+ * nodes包含当前全部在线直接STA，包括具体接收STA自身。
  * 所有STA接收相同完整拓扑快照。
  *
  * 调用方必须持有Discovery状态锁。
@@ -387,7 +361,9 @@ int _linkg_discovery_build_ap_sync_locked(linkg_discovery_ap_sync_t *sync)
             return -EOVERFLOW;
         }
 
-        sync->node_ids[sync->node_count++] = peer->report.node.node_id;
+        sync->nodes[sync->node_count].node_id = peer->report.node.node_id;
+        sync->nodes[sync->node_count].host_id = peer->report.node.host_id;
+        sync->node_count++;
     }
 
     return 0;
@@ -405,7 +381,8 @@ int _linkg_discovery_build_ap_sync_locked(linkg_discovery_ap_sync_t *sync)
  */
 int _linkg_discovery_handle_ap_sync_locked(linkg_link_access_t access, const linkg_discovery_ap_sync_t *sync, uint64_t now_us)
 {
-    int ret;
+    const linkg_discovery_peer_t *peer;
+    int                           ret;
 
     ret = _linkg_discovery_validate_ap_sync_locked(sync);
     if (ret != 0)
@@ -427,7 +404,8 @@ int _linkg_discovery_handle_ap_sync_locked(linkg_link_access_t access, const lin
      * Peer Report已接受后再次确认当前在线Direct AP属于本次Session；
      * 不属于当前AP Session时通知Channel忽略，禁止学习旧控制地址。
      */
-    if (!_linkg_discovery_ap_session_online_locked(&sync->ap))
+    peer = _linkg_discovery_find_online_ap_locked();
+    if (peer == NULL || peer->report.node.node_id != sync->ap.node.node_id || peer->report.session_id != sync->ap.session_id)
     {
         return LINKG_DISCOVERY_REPORT_IGNORED;
     }

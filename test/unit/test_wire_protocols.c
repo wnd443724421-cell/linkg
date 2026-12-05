@@ -40,6 +40,7 @@ static void make_report(linkg_discovery_report_t *report, linkg_device_role_t ro
     report->session_id   = 0x0102030405060708ULL;
     report->revision     = 0x1112131415161718ULL;
     report->node.node_id = node_id;
+    report->node.host_id = 100U;
     report->node.role    = role;
     report->path_flags   = LINKG_DISCOVERY_PATH_WIFI_VALID | LINKG_DISCOVERY_PATH_CELLULAR_VALID;
 
@@ -117,11 +118,13 @@ static void test_discovery_sta_report(void)
 
     make_report(&report, LINKG_DEVICE_ROLE_STA, 2U);
     TEST_CHECK_EQ(linkg_discovery_wire_encode_sta_report(&report, buffer, sizeof(buffer), &length), 0);
+    TEST_CHECK_EQ(length, 72U);
     TEST_CHECK_EQ(length, LINKG_DISCOVERY_WIRE_STA_REPORT_SIZE);
     TEST_CHECK_EQ(linkg_discovery_wire_decode_sta_report(buffer, length, &decoded), 0);
     TEST_CHECK_EQ(decoded.session_id, report.session_id);
     TEST_CHECK_EQ(decoded.revision, report.revision);
     TEST_CHECK_EQ(decoded.node.node_id, 2U);
+    TEST_CHECK_EQ(decoded.node.host_id, 100U);
     TEST_CHECK_EQ(decoded.node.role, LINKG_DEVICE_ROLE_STA);
     TEST_CHECK_EQ(decoded.path_flags, report.path_flags);
     TEST_CHECK_EQ(decoded.wifi_endpoint.length, sizeof(struct sockaddr_in));
@@ -132,7 +135,7 @@ static void test_discovery_sta_report(void)
     buffer[0] ^= 0x80U;
     TEST_CHECK_EQ(linkg_discovery_wire_decode_sta_report(buffer, length, &decoded), -EPROTO);
     memcpy(buffer, original, length);
-    buffer[4] = 0U;
+    buffer[4] = 1U;
     TEST_CHECK_EQ(linkg_discovery_wire_decode_sta_report(buffer, length, &decoded), -EPROTO);
     memcpy(buffer, original, length);
     buffer[5] = LINKG_DISCOVERY_MESSAGE_AP_SYNC;
@@ -154,21 +157,43 @@ static void test_discovery_ap_sync_and_leave(void)
     linkg_discovery_leave_t   leave;
     uint8_t                   buffer[LINKG_DISCOVERY_WIRE_AP_SYNC_MAX_SIZE];
     uint32_t                  length;
+    uint32_t                  index;
 
     memset(&sync, 0, sizeof(sync));
     make_report(&sync.ap, LINKG_DEVICE_ROLE_AP, 1U);
     sync.topology_revision = 9U;
     sync.node_count        = 3U;
-    sync.node_ids[0]       = 2U;
-    sync.node_ids[1]       = 3U;
-    sync.node_ids[2]       = 4U;
+    sync.nodes[0]         = (linkg_discovery_topology_node_t){.node_id = 2U, .host_id = 1U};
+    sync.nodes[1]         = (linkg_discovery_topology_node_t){.node_id = 3U, .host_id = 100U};
+    sync.nodes[2]         = (linkg_discovery_topology_node_t){.node_id = 4U, .host_id = 254U};
 
     TEST_CHECK_EQ(linkg_discovery_wire_encode_ap_sync(&sync, buffer, sizeof(buffer), &length), 0);
     TEST_CHECK_EQ(linkg_discovery_wire_decode_ap_sync(buffer, length, &decoded_sync), 0);
     TEST_CHECK_EQ(decoded_sync.topology_revision, 9U);
     TEST_CHECK_EQ(decoded_sync.node_count, 3U);
-    TEST_CHECK(memcmp(decoded_sync.node_ids, sync.node_ids, sync.node_count) == 0);
+    TEST_CHECK_EQ(decoded_sync.ap.node.host_id, 100U);
+    TEST_CHECK(memcmp(decoded_sync.nodes, sync.nodes, sync.node_count * sizeof(sync.nodes[0])) == 0);
     TEST_CHECK_EQ(linkg_discovery_wire_decode_ap_sync(buffer, length - 1U, &decoded_sync), -EMSGSIZE);
+
+    sync.node_count = 0U;
+    TEST_CHECK_EQ(linkg_discovery_wire_encode_ap_sync(&sync, buffer, sizeof(buffer), &length), 0);
+    TEST_CHECK_EQ(length, 78U);
+    TEST_CHECK_EQ(linkg_discovery_wire_decode_ap_sync(buffer, length, &decoded_sync), 0);
+    TEST_CHECK_EQ(decoded_sync.node_count, 0U);
+
+    sync.node_count = LINKG_RESOURCE_NETWORK_STA_MAX;
+    for (index = 0U; index < sync.node_count; index++)
+    {
+        sync.nodes[index].node_id = (uint8_t)(index + 2U);
+        sync.nodes[index].host_id = (uint8_t)(254U - index);
+    }
+
+    TEST_CHECK_EQ(linkg_discovery_wire_encode_ap_sync(&sync, buffer, sizeof(buffer) - 1U, &length), -ENOSPC);
+    TEST_CHECK_EQ(linkg_discovery_wire_encode_ap_sync(&sync, buffer, sizeof(buffer), &length), 0);
+    TEST_CHECK_EQ(length, LINKG_DISCOVERY_WIRE_AP_SYNC_MAX_SIZE);
+    TEST_CHECK_EQ(linkg_discovery_wire_decode_ap_sync(buffer, length, &decoded_sync), 0);
+    TEST_CHECK_EQ(decoded_sync.node_count, sync.node_count);
+    TEST_CHECK(memcmp(decoded_sync.nodes, sync.nodes, sync.node_count * sizeof(sync.nodes[0])) == 0);
 
     sync.node_count = LINKG_RESOURCE_NETWORK_STA_MAX + 1U;
     TEST_CHECK_EQ(linkg_discovery_wire_encode_ap_sync(&sync, buffer, sizeof(buffer), &length), -EINVAL);

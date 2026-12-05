@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 
+#include "linkg_discovery.h"
 #include "linkg_node.h"
 #include "linkg_path.h"
 #include "linkg_system_resources.h"
@@ -40,10 +41,10 @@ typedef struct
 
 typedef struct
 {
-    linkg_discovery_report_t ap;                                             // AP自身完整状态
-    uint64_t                 topology_revision;                              // 在线STA拓扑版本
-    uint32_t                 node_count;                                     // 当前在线STA数量
-    uint8_t                  node_ids[LINKG_RESOURCE_NETWORK_STA_MAX];       // 当前在线STA节点编号
+    linkg_discovery_report_t        ap;                                   // AP自身完整状态
+    uint64_t                        topology_revision;                    // 在线STA拓扑版本
+    uint32_t                        node_count;                           // 当前在线STA数量
+    linkg_discovery_topology_node_t nodes[LINKG_RESOURCE_NETWORK_STA_MAX]; // 当前在线STA
 } linkg_discovery_ap_sync_t;
 
 /****************************** Peer注销 ******************************/

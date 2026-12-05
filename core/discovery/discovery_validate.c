@@ -28,6 +28,14 @@ static bool _linkg_discovery_node_id_valid(uint8_t node_id)
 }
 
 /**
+ * @brief 校验Ethernet IPv4主机编号是否合法。
+ */
+static bool _linkg_discovery_host_id_valid(uint8_t host_id)
+{
+    return host_id != 0U && host_id != UINT8_MAX;
+}
+
+/**
  * @brief 校验Discovery节点角色是否合法。
  */
 static bool _linkg_discovery_role_valid(linkg_device_role_t role)
@@ -185,6 +193,11 @@ int _linkg_discovery_validate_report(const linkg_discovery_report_t *report)
         return -EINVAL;
     }
 
+    if (!_linkg_discovery_host_id_valid(report->node.host_id))
+    {
+        return -EINVAL;
+    }
+
     if (!_linkg_discovery_role_valid(report->node.role))
     {
         return -EINVAL;
@@ -248,9 +261,14 @@ int _linkg_discovery_validate_ap_sync_locked(const linkg_discovery_ap_sync_t *sy
 
     for (index = 0U; index < sync->node_count; index++)
     {
-        node_id = sync->node_ids[index];
+        node_id = sync->nodes[index].node_id;
 
         if (!_linkg_discovery_node_id_valid(node_id))
+        {
+            return -EINVAL;
+        }
+
+        if (!_linkg_discovery_host_id_valid(sync->nodes[index].host_id))
         {
             return -EINVAL;
         }
@@ -262,7 +280,7 @@ int _linkg_discovery_validate_ap_sync_locked(const linkg_discovery_ap_sync_t *sy
 
         for (other_index = 0U; other_index < index; other_index++)
         {
-            if (sync->node_ids[other_index] == node_id)
+            if (sync->nodes[other_index].node_id == node_id)
             {
                 return -EEXIST;
             }

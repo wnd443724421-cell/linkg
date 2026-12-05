@@ -203,6 +203,7 @@ static int _linkg_discovery_wire_decode_endpoint(const uint8_t *buffer, linkg_pa
  * session_id         8B
  * revision           8B
  * node_id            1B
+ * host_id            1B
  * role               1B
  * path_flags         1B
  * wifi_endpoint     19B
@@ -234,6 +235,7 @@ int linkg_discovery_wire_encode_report(const linkg_discovery_report_t *report, u
     offset += sizeof(uint64_t);
 
     buffer[offset++] = report->node.node_id;
+    buffer[offset++] = report->node.host_id;
     buffer[offset++] = (uint8_t)report->node.role;
     buffer[offset++] = report->path_flags;
 
@@ -290,6 +292,7 @@ int linkg_discovery_wire_decode_report(const uint8_t *buffer, uint32_t length, l
     offset += sizeof(uint64_t);
 
     report->node.node_id = buffer[offset++];
+    report->node.host_id = buffer[offset++];
     report->node.role    = (linkg_device_role_t)buffer[offset++];
     report->path_flags   = buffer[offset++];
 
@@ -512,10 +515,10 @@ int linkg_discovery_wire_decode_sta_report(const uint8_t *buffer, uint32_t lengt
  * @brief 编码完整AP同步报文。
  *
  * Payload布局：
- * AP Report            57B
+ * AP Report            58B
  * topology_revision     8B
  * node_count            4B
- * node_ids[]            NB
+ * nodes[]              2NB（Node ID、Host ID）
  */
 int linkg_discovery_wire_encode_ap_sync(const linkg_discovery_ap_sync_t *sync, uint8_t *buffer, uint32_t capacity, uint32_t *length)
 {
@@ -578,7 +581,8 @@ int linkg_discovery_wire_encode_ap_sync(const linkg_discovery_ap_sync_t *sync, u
 
     for (index = 0U; index < sync->node_count; index++)
     {
-        buffer[offset++] = sync->node_ids[index];
+        buffer[offset++] = sync->nodes[index].node_id;
+        buffer[offset++] = sync->nodes[index].host_id;
     }
 
     if (offset != packet_length)
@@ -669,7 +673,8 @@ int linkg_discovery_wire_decode_ap_sync(const uint8_t *buffer, uint32_t length, 
 
     for (index = 0U; index < sync->node_count; index++)
     {
-        sync->node_ids[index] = buffer[offset++];
+        sync->nodes[index].node_id = buffer[offset++];
+        sync->nodes[index].host_id = buffer[offset++];
     }
 
     if (offset != expected_packet_length)

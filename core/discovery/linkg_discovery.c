@@ -773,7 +773,6 @@ int linkg_discovery_deinit(void)
 int linkg_discovery_node_online(uint8_t node_id, bool *online)
 {
     const linkg_discovery_peer_t *peer;
-    bool                          topology_ap_online;
     uint32_t                      index;
     int                           unlock_ret;
     int                           ret;
@@ -809,13 +808,11 @@ int linkg_discovery_node_online(uint8_t node_id, bool *online)
         goto out;
     }
 
-    topology_ap_online = false;
-
     for (index = 0U; index < LINKG_NODE_PEER_MAX; index++)
     {
         peer = &g_discovery.peers[index];
 
-        if (!peer->used || !peer->online)
+        if (!peer->used || !peer->online || peer->session_closed)
         {
             continue;
         }
@@ -825,25 +822,16 @@ int linkg_discovery_node_online(uint8_t node_id, bool *online)
             *online = true;
             goto out;
         }
-
-        if (peer->report.node.role == LINKG_DEVICE_ROLE_AP &&
-            peer->report.session_id == g_discovery.topology.ap_session_id)
-        {
-            topology_ap_online = true;
-        }
     }
 
-    if (g_discovery.local_report.node.role != LINKG_DEVICE_ROLE_STA ||
-        g_discovery.topology.ap_session_id == 0U ||
-        g_discovery.topology.revision == 0U ||
-        !topology_ap_online)
+    if (!_linkg_discovery_has_current_topology_locked())
     {
         goto out;
     }
 
     for (index = 0U; index < g_discovery.topology.node_count; index++)
     {
-        if (g_discovery.topology.node_ids[index] == node_id)
+        if (g_discovery.topology.nodes[index].node_id == node_id)
         {
             *online = true;
             break;
@@ -994,7 +982,12 @@ int linkg_discovery_get_network_node_count(uint32_t *count)
 
     if (_linkg_discovery_has_online_ap_locked())
     {
-        *count += 1U + g_discovery.topology.node_count;
+        *count += 1U;
+    }
+
+    if (_linkg_discovery_has_current_topology_locked())
+    {
+        *count += g_discovery.topology.node_count;
     }
 
     ret = 0;
@@ -1043,7 +1036,7 @@ int linkg_discovery_get_topology_snapshot(linkg_discovery_topology_snapshot_t *s
         goto out;
     }
 
-    if (!g_discovery.running || !_linkg_discovery_has_online_ap_locked())
+    if (!g_discovery.running || !_linkg_discovery_has_current_topology_locked())
     {
         goto out;
     }
@@ -1053,7 +1046,7 @@ int linkg_discovery_get_topology_snapshot(linkg_discovery_topology_snapshot_t *s
 
     if (snapshot->node_count != 0U)
     {
-        memcpy(snapshot->node_ids, g_discovery.topology.node_ids, snapshot->node_count * sizeof(snapshot->node_ids[0]));
+        memcpy(snapshot->nodes, g_discovery.topology.nodes, snapshot->node_count * sizeof(snapshot->nodes[0]));
     }
 
 out:
