@@ -382,10 +382,9 @@
     color: var(--linkg-color-text-muted);
 }
 @media (max-width: 620px) {
-    .traffic-rules-help-popover {
-    left: 0;
-    width: min(380px, calc(100vw - 36px));
-}
+    .traffic-rules-title-row { position: relative; }
+    .traffic-rules-help { position: static; }
+    .traffic-rules-help-popover { width: min(380px, calc(100vw - 36px)); }
 }
 
 /* 给固定操作栏留出编辑与校验定位空间。 */
