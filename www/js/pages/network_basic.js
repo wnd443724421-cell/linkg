@@ -44,7 +44,8 @@
             role: config.role,
             node_id: config.node_id,
             virtual_network: config.virtual_network,
-            ethernet_network: config.ethernet_network,
+            ethernet_ip: config.ethernet_ip,
+            mode: config.mode,
             direct_snat_enabled: config.direct_snat_enabled,
             dhcp: {enabled: config.dhcp.enabled, default_gateway: config.dhcp.default_gateway}
         };
@@ -76,9 +77,19 @@
         }
         throw new Error("请填写 10.x.x.x、172.16.x.x 至 172.31.x.x，或 192.168.x.x 范围内的私有网段。");
     }
-    function localVirtualNetwork(config)
+    function virtualPrefix(config)
     {
-        return config.virtual_network.split(".").slice(0, 2).concat([config.node_id, 0]).join(".");
+        return config.virtual_network.split(".").slice(0, 2).map(Number).concat(config.node_id);
+    }
+    function ethernetPrefix()
+    {
+        return [1, 2, 3].map(function (n) { return octet(field("EthernetOctet" + n).value); });
+    }
+    function ethernetHost()
+    {
+        const host = octet(field("EthernetOctet4").value);
+        if (host < 1 || host > 254) { throw new Error("本地网关 IP 的最后一段必须为 1–254。"); }
+        return host;
     }
     function readVirtualForm()
     {
@@ -91,26 +102,22 @@
         validatePrivateNetwork(virtual);
         return {node_id: Number(node), virtual_network: virtual.join(".")};
     }
-    function readIndependentNetwork()
-    {
-        const ethernet = [1, 2, 3].map(function (n) { return octet(field("EthernetOctet" + n).value); }).concat([0]);
-        validatePrivateNetwork(ethernet);
-        return ethernet.join(".");
-    }
     function readForm()
     {
         const config = readVirtualForm();
         config.role = field("Role").value;
         if (config.role !== "ap" && config.role !== "sta") { throw new Error("请选择 AP 或 STA 角色"); }
         const direct = field("DirectMode").checked;
-        config.ethernet_network = direct ? localVirtualNetwork(config) : readIndependentNetwork();
-        config.direct_snat_enabled = field("DirectSnatEnabled").checked;
-        config.dhcp = {enabled: field("DhcpEnabled").checked, default_gateway: field("DefaultGateway").checked};
-        if (!direct && config.ethernet_network.split(".").slice(0, 2).join(".") ===
-            config.virtual_network.split(".").slice(0, 2).join("."))
+        const ethernet = (direct ? virtualPrefix(config) : ethernetPrefix()).concat(ethernetHost());
+        validatePrivateNetwork(ethernet);
+        if (!direct && ethernet.slice(0, 2).join(".") === config.virtual_network.split(".").slice(0, 2).join("."))
         {
             throw new Error("NAT 模式下，本地接入网段不能与组网网段重叠，请修改网段或选择路由模式。");
         }
+        config.ethernet_ip = ethernet.join(".");
+        config.mode = direct ? "direct" : "nat";
+        config.direct_snat_enabled = field("DirectSnatEnabled").checked;
+        config.dhcp = {enabled: field("DhcpEnabled").checked, default_gateway: field("DefaultGateway").checked};
         return config;
     }
     function bindOctetNavigation()
@@ -143,9 +150,10 @@
                 if (event.key === "Backspace" && event.ctrlKey)
                 {
                     event.preventDefault();
-                    inputs.forEach(function (entry) { entry.value = ""; });
-                    inputs[0].focus();
-                    inputs[0].dispatchEvent(new Event("input", {bubbles: true}));
+                    const editable = inputs.filter(function (entry) { return !entry.disabled; });
+                    editable.forEach(function (entry) { entry.value = ""; });
+                    editable[0].focus();
+                    editable[0].dispatchEvent(new Event("input", {bubbles: true}));
                     return;
                 }
                 if (event.ctrlKey) { return; }
@@ -178,6 +186,7 @@
                 {
                     event.preventDefault();
                     const previous = inputs[index - 1];
+                    if (previous.disabled) { return; }
                     previous.value = previous.value.slice(0, -1);
                     previous.focus();
                     previous.setSelectionRange(previous.value.length, previous.value.length);
@@ -188,20 +197,18 @@
     }
     function writeForm(config)
     {
-        const direct = config.ethernet_network === localVirtualNetwork(config);
+        const direct = config.mode === "direct";
         const virtual = config.virtual_network.split(".");
-        // 加载已保存的组网地址配置时，为切回独立局域网提供初始网段；同网段冲突时留空。
-        const independent = direct ?
-            (virtual[0] === "192" && virtual[1] === "168" ? ["", "", ""] : ["192", "168", "1"]) :
-            config.ethernet_network.split(".").slice(0, 3);
+        const ethernet = config.ethernet_ip.split(".");
         field("Role").value = config.role;
         field("NodeId").value = config.node_id;
         virtual.slice(0, 2).forEach(function (part, index) {
             field("VirtualOctet" + (index + 1)).value = part;
         });
-        independent.forEach(function (part, index) {
-            field("EthernetOctet" + (index + 1)).value = part;
+        ethernet.slice(0, 3).forEach(function (part, index) {
+            field("EthernetOctet" + (index + 1)).value = direct ? "" : part;
         });
+        field("EthernetOctet4").value = ethernet[3];
         field("IndependentMode").checked = !direct;
         field("DirectMode").checked = direct;
         field("DhcpEnabled").checked = config.dhcp.enabled;
@@ -219,16 +226,24 @@
     {
         const direct = field("DirectMode").checked;
         let virtual = null;
-        try { virtual = localVirtualNetwork(readVirtualForm()); } catch (error) { /* 组网配置尚未输入完整。 */ }
-        const address = virtual === null ? null : virtual.split(".").slice(0, 3).concat([1]).join(".");
+        let ethernet = null;
+        let host = null;
+        try { virtual = virtualPrefix(readVirtualForm()); } catch (error) { /* 组网配置尚未输入完整。 */ }
+        try { ethernet = direct ? virtual : ethernetPrefix(); } catch (error) { /* 本地网段尚未输入完整。 */ }
+        try { host = ethernetHost(); } catch (error) { /* 主机编号尚未有效。 */ }
+
+        const address = virtual === null || host === null ? null : virtual.concat(host).join(".");
         const current = data && data.running.virtual_ip;
         text("VirtualPreview", address === null ? "—" : current && current !== address ? current + " → " + address : address);
-        text("RouteExampleDevice", virtual === null ? "—" : virtual.split(".").slice(0, 3).concat([10]).join("."));
+        text("RouteExampleDevice", address === null ? "—" : virtual.concat(host === 10 ? 11 : 10).join("."));
         text("RouteExampleGateway", address === null ? "—" : address);
-        text("AutomaticSubnet", virtual === null ? "—" : virtual + "/24");
+        text("EthernetSubnet", ethernet === null ? "—" : ethernet.concat(0).join(".") + "/24");
         text("EthernetTag", direct ? "跟随组网" : "本机独立");
-        field("IndependentFields").hidden = direct;
-        field("AutomaticFields").hidden = !direct;
+        [1, 2, 3].forEach(function (n) {
+            field("EthernetOctet" + n).hidden = direct;
+            field("EthernetFixedOctet" + n).hidden = !direct;
+            text("EthernetFixedOctet" + n, virtual === null ? "—" : virtual[n - 1]);
+        });
         field("RemoteAccess").hidden = !direct;
     }
     function controls()
@@ -259,12 +274,12 @@
     function validateData(next)
     {
         [next && next.running, next && next.saved].forEach(function (config) {
-            if (config && config.role === undefined)
+            if (config && (config.role === undefined || config.mode === undefined))
             {
                 throw new Error("设备程序与页面版本不一致，请更新 LinkG 主程序并重启服务");
             }
             if (!config || (config.role !== "ap" && config.role !== "sta") || !Number.isInteger(config.node_id) || config.node_id < 1 || config.node_id > 254 ||
-                typeof config.direct_snat_enabled !== "boolean" ||
+                (config.mode !== "nat" && config.mode !== "direct") || typeof config.direct_snat_enabled !== "boolean" ||
                 !config.dhcp || typeof config.dhcp.enabled !== "boolean" || typeof config.dhcp.default_gateway !== "boolean")
             {
                 throw new Error("设备返回的基础网络配置无效");
@@ -286,7 +301,7 @@
         text("CurrentNode", data.running.node_id);
         text("CurrentVirtual", data.running.virtual_ip);
         text("CurrentEthernet", data.running.ethernet_ip);
-        const direct = data.running.ethernet_network === localVirtualNetwork(data.running);
+        const direct = data.running.mode === "direct";
         text("RuntimeNote", data.runtime_confirmed ? "当前运行配置 · " + (direct ?
             "路由模式 · " + (data.running.direct_snat_enabled ? "源地址转换已开启" : "源地址转换已关闭") : "NAT 模式") :
             "运行状态无法确认，请检查设备");
@@ -338,9 +353,13 @@
     {
         const notices = [];
         if (before.role !== after.role) { notices.push("设备角色将在服务重启后切换为 " + after.role.toUpperCase() + "。"); }
-        if (before.ethernet_network !== after.ethernet_network)
+        if (before.ethernet_ip !== after.ethernet_ip)
         {
-            notices.push("本地接入网段变更后，接入设备需更新 IP 配置，并使用新的本地网关地址访问管理页面。");
+            notices.push("本地网关地址将在重启后改为 " + after.ethernet_ip + "。");
+            if (before.ethernet_ip.split(".").slice(0, 3).join(".") !== after.ethernet_ip.split(".").slice(0, 3).join("."))
+            {
+                notices.push("本地接入网段已变更，接入设备需更新 IP 配置。");
+            }
         }
         if (before.node_id !== after.node_id) { notices.push("节点编号将在服务重启后生效。"); }
         if (before.virtual_network !== after.virtual_network) { notices.push("组网网段变更后，组网内设备需同步更新路由。"); }
@@ -405,11 +424,11 @@
             if (root && serial === generation && timer === null) { busy = false; controls(); }
         }
     }
-    function managementLink(target, hostname)
+    function managementLink(hostname)
     {
         const link = document.createElement("a");
         const url = new URL(window.location.href);
-        url.hostname = hostname || target.ethernet_ip;
+        url.hostname = hostname;
         url.hash = "/network/basic";
         link.href = url.href;
         link.textContent = " 通过新地址访问管理页面：" + url.hostname;
@@ -425,9 +444,12 @@
         const serial = generation;
         const oldInstance = data.instance;
         const target = JSON.parse(JSON.stringify(data.saved));
-        const ethernetChanged = data.running.ethernet_network !== target.ethernet_network;
-        const virtualAccessChanged = window.location.hostname === data.running.virtual_ip && data.running.virtual_ip !== target.virtual_ip;
-        const newHostname = virtualAccessChanged ? target.virtual_ip : target.ethernet_ip;
+        const ethernetChanged = data.running.ethernet_ip !== target.ethernet_ip;
+        const virtualChanged = data.running.virtual_ip !== target.virtual_ip;
+        const hostname = window.location.hostname;
+        const viaVirtual = hostname === data.running.virtual_ip && hostname !== data.running.ethernet_ip;
+        const newHostname = viaVirtual ? target.virtual_ip : target.ethernet_ip;
+        const reconnect = (ethernetChanged || virtualChanged) && hostname !== newHostname;
         busy = true;
         controls();
         status("正在请求重启 LinkG 服务…");
@@ -458,8 +480,8 @@
             // 响应丢失时不能断言未重启，继续核对服务实例和运行配置。
         }
         status("正在等待服务重新连接，新配置尚未确认生效。" +
-            (ethernetChanged ? " 请更新客户端 IP 或静态配置后通过新地址重新连接。" : ""));
-        if (ethernetChanged || virtualAccessChanged) { managementLink(target, newHostname); }
+            (reconnect ? " 请通过新的管理地址重新连接。" : ""));
+        if (reconnect) { managementLink(newHostname); }
         const deadline = Date.now() + 75000;
         async function poll()
         {
@@ -500,7 +522,7 @@
                 busy = false;
                 connected = false;
                 status("尚未确认重启成功。服务可能启动失败，或管理地址已改变；请检查客户端 IP、设备日志，并重新连接后刷新。", true);
-                if (ethernetChanged || virtualAccessChanged) { managementLink(target, newHostname); }
+                if (reconnect) { managementLink(newHostname); }
                 controls();
                 return;
             }

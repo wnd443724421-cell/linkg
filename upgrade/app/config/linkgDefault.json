@@ -5,7 +5,8 @@
     "network": {
         "node_id": 2,
         "virtual_network": "172.28.0.0",
-        "ethernet_ip": "192.168.1.1",
+        "ethernet_ip": "192.168.166.1",
+        "direct_snat_enabled": true,
         "dhcp": {
             "enabled": true,
             "default_gateway": false
@@ -26,8 +27,8 @@
             {
                 "class": "realtime",
                 "protocol": "tcp",
-                "start": 8000,
-                "end": 8010
+                "start": 80,
+                "end": 80
             }
         ]
     },
@@ -37,7 +38,7 @@
             "ap": {
                 "ssid": "LinkG",
                 "password": "12345678",
-                "channel": 149,
+                "channel": 157,
                 "security": "wpa2-psk"
             },
             "sta": {
@@ -50,7 +51,7 @@
                 "narrow_params": {
                     "mode": "fixed",
                     "bandwidth": 10,
-                    "manual_rate": 4
+                    "manual_rate": 3
                 },
                 "wide_params": {
                     "ap_bandwidth": 40,
@@ -82,5 +83,6 @@
             "mode": "direct",
             "priority": 1
         }
-    }
+    },
+    "uart": []
 }

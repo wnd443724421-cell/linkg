@@ -36,6 +36,8 @@
     let lastStatus = null;
     let lastChartKey = "";
     let loadedInitially = false;
+    let localOverlayAddress = "";
+    let localAddressBusy = false;
 
     /**
      * 获取当前页面节点。
@@ -128,6 +130,54 @@
     function onTargetLinkg() { changeTarget("linkg"); }
 
     /**
+     * 未启动时显示运行组网地址与配置端口，运行时优先显示实际绑定地址。
+     */
+    function renderListenAddress()
+    {
+        if (!root || selectedMode !== "server") { return; }
+        if (lastStatus && lastStatus.mode === "server" && active(lastStatus.state) && lastStatus.bind_address)
+        {
+            field("speedtestListenAddress").textContent = lastStatus.bind_address + ":" + lastStatus.port;
+            return;
+        }
+
+        const port = Number(field("speedtestListenPort").value);
+        field("speedtestListenAddress").textContent = !localOverlayAddress ?
+            (localAddressBusy ? "正在获取组网IP…" : "组网地址暂不可用") :
+            Number.isInteger(port) && port >= 1 && port <= 65535 ?
+                localOverlayAddress + ":" + port : "请输入有效监听端口";
+    }
+
+    /**
+     * 读取本轮服务的运行地址，不使用待重启生效的保存配置。
+     */
+    async function refreshListenAddress(token)
+    {
+        if (!root || token !== session || selectedMode !== "server" || localAddressBusy) { return; }
+        localAddressBusy = true;
+        renderListenAddress();
+        try
+        {
+            const response = await LinkGNetworkBasicApi.get();
+            if (!root || token !== session) { return; }
+            localOverlayAddress = response.data && response.data.running &&
+                typeof response.data.running.virtual_ip === "string" ? response.data.running.virtual_ip : "";
+        }
+        catch (error)
+        {
+            if (root && token === session) { localOverlayAddress = ""; }
+        }
+        finally
+        {
+            if (root && token === session)
+            {
+                localAddressBusy = false;
+                renderListenAddress();
+            }
+        }
+    }
+
+    /**
      * 同步模式页签与不同模式的配置区域。
      */
     function showMode(mode)
@@ -143,9 +193,10 @@
         field("speedtestStart").textContent = client ? "开始测速" : "启动监听";
         field("speedtestStop").textContent = client ? "取消测速" : "停止监听";
         field("speedtestProgressWrap").hidden = !client;
-        if (!client && (!lastStatus || lastStatus.mode !== "server"))
+        if (!client)
         {
-            field("speedtestListenAddress").textContent = "启动后自动获取";
+            refreshListenAddress(session);
+            renderListenAddress();
         }
         updateControls();
     }
@@ -474,12 +525,11 @@
         if (server)
         {
             // 运行期间端口已锁定，可以跟随后端实际状态；停止后保留用户正在编辑的值。
-            if (running || restore)
+            if (activeJobId && (running || restore))
             {
                 field("speedtestListenPort").value = String(status.port);
             }
-            field("speedtestListenAddress").textContent = status.bind_address ?
-                status.bind_address + ":" + status.port : "正在获取组网IP…";
+            renderListenAddress();
         }
         else if (status.auto_port && lastStatus && active(lastStatus.state) &&
                  status.target === selectedTarget && PUBLIC_SERVERS[field("speedtestServerMode").value])
@@ -594,6 +644,7 @@
     function reload()
     {
         if (!root || actionBusy || statusBusy) { return; }
+        refreshListenAddress(session);
         refresh(session);
     }
 
@@ -625,6 +676,11 @@
             if (root && token === session && request === statusRequest && result.data)
             {
                 showStatus(result.data);
+                if (!localOverlayAddress && selectedMode === "server" &&
+                    !(lastStatus && active(lastStatus.state) && lastStatus.bind_address))
+                {
+                    refreshListenAddress(token);
+                }
             }
         }
         catch (error)
@@ -632,6 +688,8 @@
             if (root && token === session && request === statusRequest)
             {
                 activeJobId = 0;
+                localOverlayAddress = "";
+                renderListenAddress();
                 setMessage(error.message || "读取测速任务失败", true);
             }
         }
@@ -779,6 +837,9 @@
         drafts = {};
         results = {};
         loadedInitially = false;
+        localOverlayAddress = "";
+        localAddressBusy = false;
+        field("speedtestListenPort").addEventListener("input", renderListenAddress);
         field("speedtestTargetCellular").addEventListener("click", onTargetCellular);
         field("speedtestTargetLinkg").addEventListener("click", onTargetLinkg);
         field("speedtestModeClient").addEventListener("click", onModeClient);
@@ -827,6 +888,7 @@
         {
             return;
         }
+        field("speedtestListenPort").removeEventListener("input", renderListenAddress);
         field("speedtestTargetCellular").removeEventListener("click", onTargetCellular);
         field("speedtestTargetLinkg").removeEventListener("click", onTargetLinkg);
         field("speedtestModeClient").removeEventListener("click", onModeClient);
