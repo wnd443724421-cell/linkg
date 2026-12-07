@@ -103,7 +103,61 @@
         });
     }
 
+    const RELEASE_URL = "https://dl.amovlab.cn/LinkG/linkg_release.json";
+    const RELEASE_TIMEOUT_MS = 5000;
+
+    /**
+     * 由管理浏览器读取公开版本信息，不依赖设备公网连接。
+     */
+    async function latest(signal)
+    {
+        const controller = new AbortController();
+        const abort = function () { controller.abort(); };
+        if (signal)
+        {
+            if (signal.aborted) { abort(); }
+            else { signal.addEventListener("abort", abort, {once: true}); }
+        }
+        const timer = setTimeout(abort, RELEASE_TIMEOUT_MS);
+        try
+        {
+            const response = await fetch(RELEASE_URL, {
+                cache: "no-store",
+                credentials: "omit",
+                redirect: "error",
+                signal: controller.signal
+            });
+            if (!response.ok) { throw new Error("版本信息不可用"); }
+            const data = await response.json();
+            if (!data || typeof data.version !== "string" ||
+                !/^v?\d+\.\d+\.\d+$/i.test(data.version) || data.version.length > 40 ||
+                typeof data.download_url !== "string")
+            {
+                throw new Error("版本信息格式无效");
+            }
+            let url = "";
+            if (data.download_url)
+            {
+                const parsed = new URL(data.download_url);
+                if (parsed.origin !== new URL(RELEASE_URL).origin ||
+                    parsed.username || parsed.password ||
+                    !parsed.pathname.startsWith("/LinkG/") || !/\.tar\.gz$/i.test(parsed.pathname))
+                {
+                    throw new Error("固件下载地址无效");
+                }
+                url = parsed.href;
+            }
+            return {version: data.version, download_url: url};
+        }
+        finally
+        {
+            clearTimeout(timer);
+            if (signal) { signal.removeEventListener("abort", abort); }
+        }
+    }
+
     window.LinkGUpgradeApi = {
+        latest: latest,
         upload: upload,
         start: function (signal) { return LinkGHttp.request(1021, {confirm: true}, {signal: signal}); },
         status: function (signal) { return LinkGHttp.request(1022, null, {signal: signal}); }
