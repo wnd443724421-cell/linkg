@@ -58,6 +58,8 @@ def check_name(relative):
     name = relative.rsplit("/", 1)[-1]
     if name.endswith((".swp", ".tmp", "~")) or ".bak" in name or name in (".DS_Store", "Thumbs.db"):
         raise ValueError("请移除临时/备份文件: " + relative)
+    if relative.startswith(("app/", "www/")) and name.lower().endswith("_fbf.bin"):
+        raise ValueError("5G FBF 固件只能位于 cellular/，禁止随 App/Web 安装: " + relative)
     if relative == "app/bin/linkg_watchdog.sh":
         raise ValueError("旧版 linkg_watchdog.sh 与 Supervisor 冲突，请从升级内容移除")
 
@@ -118,6 +120,54 @@ with tempfile.TemporaryDirectory(prefix="linkg-upgrade-build-") as temp_dir:
             raise SystemExit("kernel/boot.img 必须是普通文件")
         (staging / "kernel").mkdir()
         shutil.copy2(kernel_image, staging / "kernel" / "boot.img")
+
+    # Optional modem firmware is an upgrade-only resource, never part of app/.
+    cellular_source = root / "cellular"
+    cellular_version = None
+    if cellular_source.exists() or cellular_source.is_symlink():
+        if cellular_source.is_symlink() or not cellular_source.is_dir():
+            raise SystemExit("cellular 必须是普通目录")
+        if {path.name for path in cellular_source.iterdir()} != {"firmware_fbf.bin", "firmware.json"}:
+            raise SystemExit("cellular 目录必须且只能包含 firmware_fbf.bin 和 firmware.json")
+        firmware = cellular_source / "firmware_fbf.bin"
+        metadata = cellular_source / "firmware.json"
+        for path in (firmware, metadata):
+            if path.is_symlink() or not path.is_file() or path.stat().st_size == 0:
+                raise SystemExit("cellular 文件必须是非空普通文件: " + str(path))
+        if metadata.stat().st_size > 4096:
+            raise SystemExit("cellular/firmware.json 超过 4 KiB 限制")
+
+        def unique_cellular_keys(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError("firmware.json 包含重复键: " + key)
+                result[key] = value
+            return result
+
+        try:
+            cellular = json.loads(metadata.read_text(encoding="utf-8"),
+                                  object_pairs_hook=unique_cellular_keys)
+        except (UnicodeError, ValueError) as exc:
+            raise SystemExit("cellular/firmware.json 格式错误: " + str(exc)) from exc
+        if (not isinstance(cellular, dict) or set(cellular) != {"model", "version"}
+                or cellular["model"] != "RG255AA-CN"
+                or not isinstance(cellular["version"], str)
+                or re.fullmatch(r"RG255AACN[A-Za-z0-9_.-]{1,119}", cellular["version"]) is None):
+            raise SystemExit("cellular/firmware.json 型号或目标版本无效")
+
+        qdloader = staging / "app" / "bin" / "qdloader"
+        if qdloader.is_symlink() or not qdloader.is_file() or qdloader.stat().st_size == 0:
+            raise SystemExit("携带5G固件时必须提供 app/bin/qdloader")
+
+        cellular_target = staging / "cellular"
+        cellular_target.mkdir(mode=0o755)
+        cellular_target.chmod(0o755)
+        for path in (firmware, metadata):
+            destination = cellular_target / path.name
+            shutil.copy2(path, destination)
+            destination.chmod(0o644)
+        cellular_version = cellular["version"]
 
     # Optional repair declaration: sources are relative to the package's app/ tree.
     # The installer, not the archive, selects the inactive /app/releases/vN root.
@@ -262,6 +312,7 @@ with tempfile.TemporaryDirectory(prefix="linkg-upgrade-build-") as temp_dir:
     print("压缩包大小:", human_size(archive_path.stat().st_size))
     print("压缩包顶层目录: upgrade/")
     print("Kernel:", "included" if kernel_image.exists() else "not included (app-only)")
+    print("Cellular:", "included (" + cellular_version + ")" if cellular_version else "not included")
     print("系统文件替换声明:", "included" if system_install_included else "not included")
     print("提示: 安装后端应严格验证 FILES.txt 每一行及归档文件全集")
 PY
