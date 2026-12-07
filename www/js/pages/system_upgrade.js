@@ -55,12 +55,13 @@
             (value / (1024 * 1024)).toFixed(2) + " MiB";
     }
 
-    function setState(label, percent, kind, note)
+    function setState(label, percent, kind, note, busy = false)
     {
         const value = field("Phase");
         const bar = field("ProgressBar");
         const track = field("ProgressTrack");
         const indeterminate = percent === null;
+        track.classList.toggle("is-busy", busy && !indeterminate);
         value.textContent = label;
         value.className = "upgrade-phase-value" + (kind ? " is-" + kind : "");
         field("PhaseDot").className = "upgrade-status-dot" + (kind ? " is-" + kind : "");
@@ -119,6 +120,15 @@
         }
         if (release && !release.download_url) { hint = "下载暂不可用"; }
         field("ReleaseHint").textContent = hint;
+        field("ReleaseHint").className = hint === "已是最新版本" ? "is-current" : hint === "有新版本" ? "is-new" : "";
+        let name = "暂无可下载固件";
+        if (release && release.download_url)
+        {
+            const path = new URL(release.download_url).pathname;
+            name = path.slice(path.lastIndexOf("/") + 1);
+            try { name = decodeURIComponent(name); } catch (error) { /* 保留原文件名 */ }
+        }
+        field("DownloadName").textContent = name;
         controls();
     }
 
@@ -185,6 +195,7 @@
         const cellular = message.includes("5G固件");
         let label = phases[state];
         let percent = undefined;
+        let busy = false;
         let kind = "";
         let note = "升级期间请勿断电。";
 
@@ -207,17 +218,28 @@
         }
         else if (["rebooting", "testing", "rolling_back"].includes(state))
         {
-            percent = null;
+            percent = state === "rolling_back" ? null : 99;
+            busy = true;
             note = state === "rebooting" ? "设备连接可能暂时中断，请保持供电。" : "请保持设备供电。";
         }
         else
         {
-            if (cellular) { label = "正在处理5G固件"; }
+            const messages = [
+                "正在解压升级包", "正在校验升级包", "正在检查5G固件", "正在准备5G固件烧录",
+                "正在烧录5G固件（预计进度）", "正在等待5G模组恢复", "正在恢复5G服务",
+                "正在准备安装", "正在检查安装文件", "正在准备安装空间", "正在安装软件",
+                "正在安装驱动", "正在安装管理页面", "正在保存安装文件", "软件安装完成",
+                "正在检查系统镜像", "正在擦除系统镜像", "正在写入系统镜像", "正在校验系统镜像",
+                "系统镜像处理完成", "正在更新系统文件", "正在完成安装"
+            ];
+            if (messages.includes(message)) { label = message; }
+            else if (cellular) { label = "正在处理5G固件"; }
             percent = typeof data.progress === "number" && Number.isFinite(data.progress) ?
                 Math.max(0, Math.min(99, Math.round(data.progress))) : null;
+            busy = true;
         }
 
-        setState(label, percent, kind, note);
+        setState(label, percent, kind, note, busy);
         field("ErrorPanel").hidden = !failed;
         if (failed)
         {
@@ -234,7 +256,11 @@
     {
         if (!connected)
         {
-            setState("设备连接中断", null, "warning", "正在重新连接，当前无法确认升级结果。");
+            const state = lastData && lastData.upgrade_state;
+            const percent = active && state && !finalStates.includes(state) &&
+                typeof lastData.progress === "number" && Number.isFinite(lastData.progress) ?
+                Math.max(0, Math.min(99, Math.round(lastData.progress))) : null;
+            setState("设备连接中断", percent, "warning", "正在重新连接，当前无法确认升级结果。", true);
         }
         else if (!active && (file || uploaded || localError))
         {

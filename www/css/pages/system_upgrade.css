@@ -1,15 +1,28 @@
-.upgrade-page { max-width: 1120px; }
+.upgrade-page { max-width: 920px; }
 .upgrade-page [hidden] { display: none !important; }
 .upgrade-page-header { margin-bottom: 14px; }
 .upgrade-page .upgrade-card { padding: 18px 22px; margin-bottom: 14px; }
 .upgrade-card h3 { margin: 0 0 14px; font-size: 16px; color: var(--linkg-color-heading); font-weight: var(--linkg-weight-title); }
-.upgrade-version-row { display: flex; align-items: center; gap: 20px; }
-.upgrade-facts { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
-.upgrade-facts > div { min-width: 0; }
+.upgrade-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.upgrade-facts > div { min-width: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 5px; padding: 13px 15px; background: #f7f8fa; border: 1px solid var(--linkg-color-border-light); border-radius: 6px; }
 .upgrade-facts dt { margin-bottom: 5px; font-size: 13px; color: var(--linkg-color-label); }
-.upgrade-facts dd { margin: 0; overflow-wrap: anywhere; font-size: 20px; color: var(--linkg-color-value); font-variant-numeric: tabular-nums; }
+.upgrade-facts dd { margin: 0; overflow-wrap: anywhere; font-size: 22px; font-weight: 600; color: var(--linkg-color-value); font-variant-numeric: tabular-nums; }
 .upgrade-facts small { display: block; color: var(--linkg-color-text-secondary); font-size: 12px; overflow-wrap: anywhere; }
-.upgrade-facts small:empty { display: none; }
+.upgrade-facts small { min-height: 18px; }
+.upgrade-facts small.is-current { color: var(--linkg-color-success); }
+.upgrade-facts small.is-new { color: var(--linkg-color-primary); }
+.upgrade-download-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.upgrade-file-icon { width: 25px; height: 25px; flex: none; color: var(--linkg-color-text-secondary); }
+.upgrade-download-info { flex: 1; min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.upgrade-download-info strong { font-size: 14px; font-weight: 600; color: var(--linkg-color-text); }
+.upgrade-download-info small, .upgrade-file-hint { color: var(--linkg-color-text-secondary); font-size: 12px; }
+.upgrade-select-row { display: flex; align-items: stretch; gap: 8px; }
+.upgrade-select-row .upgrade-file-picker { flex: 1; min-width: 0; }
+.upgrade-file-hint { display: block; margin-top: 8px; }
+.upgrade-page .upgrade-action-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 112px; white-space: nowrap; }
+.upgrade-action-button svg { width: 16px; height: 16px; flex: none; }
+.upgrade-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.upgrade-footer .upgrade-notice { margin: 0; }
 .upgrade-file-picker { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 7px 10px 7px 12px; border: 1px solid var(--linkg-color-border); border-radius: 5px; background: #fafbfc; cursor: pointer; }
 .upgrade-file-picker:hover, .upgrade-file-picker:focus-within { border-color: var(--linkg-color-primary); background: #f5f8fe; }
 .upgrade-file-picker.is-disabled { opacity: 0.55; cursor: not-allowed; pointer-events: none; }
@@ -26,10 +39,6 @@
 .upgrade-file-info { flex: 1; min-width: 0; color: var(--linkg-color-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
 .upgrade-file-action { flex: none; padding: 7px 12px; border: 1px solid var(--linkg-color-border); border-radius: 5px; background: #fff; color: var(--linkg-color-text); font-size: 12px; font-weight: 600; }
 
-.upgrade-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
-.upgrade-actions small { color: var(--linkg-color-text-secondary); font-size: 12px; }
-.upgrade-buttons { display: flex; gap: 8px; }
-.upgrade-buttons .btn { width: 112px; }
 .upgrade-progress-block { border-top: 1px solid var(--linkg-color-border-light); margin-top: 16px; padding-top: 14px; }
 .upgrade-progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
 .upgrade-progress-percent { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--linkg-color-text-secondary); }
@@ -43,8 +52,10 @@
 .upgrade-status-dot.is-warning { background: var(--linkg-color-warning); }
 .upgrade-status-dot.is-error { background: var(--linkg-color-danger); }
 
-.upgrade-progress-track { width: 100%; height: 9px; overflow: hidden; border-radius: 999px; background: #e9edf3; }
+.upgrade-progress-track { position: relative; width: 100%; height: 9px; overflow: hidden; border-radius: 999px; background: #e9edf3; }
 .upgrade-progress-fill { width: 0; height: 100%; border-radius: inherit; background: var(--linkg-color-primary); transition: width 0.2s ease; }
+.upgrade-progress-track.is-busy::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 25%; background: linear-gradient(90deg, transparent, rgba(40,100,181,.25), transparent); animation: upgrade-progress-sweep 1.8s linear infinite; pointer-events: none; }
+@keyframes upgrade-progress-sweep { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
 .upgrade-progress-fill.is-success { background: var(--linkg-color-success); }
 .upgrade-progress-fill.is-error { background: var(--linkg-color-danger); }
 .upgrade-progress-fill.is-indeterminate { width: 38%; animation: upgrade-progress-indeterminate 1.25s ease-in-out infinite; }
@@ -66,12 +77,15 @@
 .upgrade-error-detail p { margin: 6px 0 0; }
 @media (max-width: 600px) {
     .upgrade-page .upgrade-card { padding: 14px; }
-    .upgrade-version-row { flex-wrap: wrap; gap: 12px; }
-    .upgrade-facts { flex-basis: 100%; }
-    .upgrade-buttons { width: 100%; }
-    .upgrade-buttons .btn { flex: 1; width: auto; }
+    .upgrade-download-row { flex-wrap: wrap; gap: 8px; }
+    .upgrade-download-info { flex-basis: calc(100% - 34px); }
+    .upgrade-select-row { flex-wrap: wrap; }
+    .upgrade-select-row .upgrade-file-picker { flex-basis: 100%; }
+    .upgrade-footer { flex-wrap: wrap; }
+    .upgrade-page .upgrade-action-button { min-width: 100px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .upgrade-progress-fill { transition: none; }
+    .upgrade-progress-track.is-busy::after { animation: none; display: none; }
     .upgrade-progress-fill.is-indeterminate { animation: none; opacity: 0.5; }
 }

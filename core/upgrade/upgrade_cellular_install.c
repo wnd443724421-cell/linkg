@@ -234,7 +234,7 @@ static void _upgrade_cellular_report_line(const char *line, upgrade_progress_t p
         text += 2;
     }
 
-    if (sscanf(text, "Flash progress: %u%%%n", &percent, &consumed) == 1 &&
+    if (sscanf(text, "Flash progress: %3u%%%n", &percent, &consumed) == 1 &&
         consumed > 0 && text[consumed] == '\0' && percent <= 100U)
     {
         // QDloader的烧录百分比含估算成分，预留重枚举和ATI验证区间。
@@ -625,7 +625,6 @@ int upgrade_cellular_install_ex(const char *upgrade_dir, const upgrade_cellular_
     pthread_mutex_destroy(&task.lock);
     return ret;
 }
-
 
 /**
  * @brief 保留不需要进度反馈的独立安装接口。

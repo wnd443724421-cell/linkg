@@ -646,7 +646,7 @@ int upgrade_install_release_ex(const char *upgrade_dir, char *installed_release,
     {
         progress(0U, true, "正在检查安装文件", context);
     }
-    
+
     // 两个目录组必须在任何清理操作前完成比较。
     ret = _upgrade_install_group_equal(upgrade_dir, "app/bin/", group_source, group_destination, &bin_same, &bin_source_exists);
     if (ret != 0)
@@ -678,7 +678,7 @@ int upgrade_install_release_ex(const char *upgrade_dir, char *installed_release,
     {
         progress(10U, true, "正在准备安装空间", context);
     }
-    
+
     // App清理时保留bin和modules，由后续目录组逻辑分别决定是否替换。
     ret = _upgrade_install_clear_release(app_destination, true);
     if (ret != 0)
@@ -690,7 +690,7 @@ int upgrade_install_release_ex(const char *upgrade_dir, char *installed_release,
     {
         progress(15U, true, "正在准备安装空间", context);
     }
-    
+
     // Web保持原有完整清理行为。
     ret = _upgrade_install_clear_release(web_destination, false);
     if (ret != 0)
@@ -702,7 +702,7 @@ int upgrade_install_release_ex(const char *upgrade_dir, char *installed_release,
     {
         progress(20U, true, "正在安装软件", context);
     }
-    
+
     // 复制App中除bin和modules以外的全部顶层内容。
     ret = _upgrade_install_copy_app(app_source, app_destination);
     if (ret != 0)
@@ -714,7 +714,7 @@ int upgrade_install_release_ex(const char *upgrade_dir, char *installed_release,
     {
         progress(35U, true, "正在安装软件", context);
     }
-    
+
     // 仅替换不一致的目录组，完全一致时不删除也不复制。
     if (!bin_same)
     {
@@ -743,7 +743,7 @@ int upgrade_install_release_ex(const char *upgrade_dir, char *installed_release,
     {
         progress(55U, true, "正在安装驱动", context);
     }
-    
+
     if (!modules_same)
     {
         ret = snprintf(group_source, sizeof(group_source), "%s/modules", app_source);
@@ -771,7 +771,7 @@ int upgrade_install_release_ex(const char *upgrade_dir, char *installed_release,
     {
         progress(80U, true, "正在安装管理页面", context);
     }
-    
+
     // Web继续完整复制，不参与目录组跳过优化。
     ret = _upgrade_install_copy(web_source, web_destination);
     if (ret != 0)
@@ -783,7 +783,7 @@ int upgrade_install_release_ex(const char *upgrade_dir, char *installed_release,
     {
         progress(95U, true, "正在保存安装文件", context);
     }
-    
+
     // syncfs会提交对应文件系统上的文件数据和目录元数据。
     for (index = 0; index < 2; index++)
     {
@@ -812,7 +812,6 @@ finish:
 
     return ret;
 }
-
 
 /**
  * @brief 保留不需要进度反馈的独立安装接口。

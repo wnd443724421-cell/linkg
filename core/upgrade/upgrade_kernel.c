@@ -197,7 +197,7 @@ static void _upgrade_kernel_sha256_finish(upgrade_kernel_sha256_t *context, uint
  * @brief 计算镜像或MTD的SHA-256；镜像不足分区的尾部按已擦除0xFF填充。
  */
 static int _upgrade_kernel_hash(int descriptor, uint64_t length, uint64_t padding, uint8_t digest[UPGRADE_KERNEL_SHA256_BYTES],
-                                upgrade_progress_t progress, void *context, unsigned int begin, unsigned int end, const char *message)
+                                upgrade_progress_t progress, void *progress_context, unsigned int begin, unsigned int end, const char *message)
 {
     upgrade_kernel_sha256_t context;
     uint8_t                 buffer[UPGRADE_KERNEL_IO_BYTES];
@@ -224,7 +224,7 @@ static int _upgrade_kernel_hash(int descriptor, uint64_t length, uint64_t paddin
         offset += (uint64_t)count;
         if (progress != NULL)
         {
-            progress(begin + (unsigned int)(offset * (end - begin) / (length + padding)), false, message, context);
+            progress(begin + (unsigned int)(offset * (end - begin) / (length + padding)), false, message, progress_context);
         }
     }
 
@@ -239,7 +239,7 @@ static int _upgrade_kernel_hash(int descriptor, uint64_t length, uint64_t paddin
     _upgrade_kernel_sha256_finish(&context, digest);
     if (progress != NULL)
     {
-        progress(end, false, message, context);
+        progress(end, false, message, progress_context);
     }
     return 0;
 }

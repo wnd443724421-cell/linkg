@@ -75,3 +75,8 @@ python3 test/upgrade/test_system_install.py
 通用蜂窝维护使用 linkg_network_cellular_task_start_ex，复用 Owner 停止、反初始化和恢复流程，不调用 RF 专属的驻网、公网就绪检查或遗留 FTM 恢复；未确认安全恢复时保持故障保护。RF 旧接口行为保留。升级线程等待维护完成回调，烧录子进程不经过 shell、同步 waitpid 回收，不因取消请求强制终止烧录。工作区及任务包仅在任务结束后清理。整机掉电与应用进程单独被强制杀死不同：后者可能遗留子进程和 /tmp 工作区，本阶段不提供同一次开机内的自动接管或续传，异常时应断电后重新上传，正式发布前仍需验证该边界。
 
 主机回归：python3 test/upgrade/test_cellular_install.py。真实正常升级、降级、掉电救援及目标工具无 -s 自动识别须在实板验证后才可发布。
+
+
+### 升级进度反馈
+
+1022返回当前任务progress和progress_indeterminate；后者表示正在执行无法精确计量的操作。总进度按解包/校验0–15、5G 15–50、App/Web 50–70、Kernel 70–94、系统安装及提交94–99分配，百分比是阶段权重而不是总字节比例。无可选镜像或版本一致直接跳过。5G接收QDloader标准输出的Flash progress（工具估算）并保留原日志；App/Web保持cp -a和syncfs，按完成的子操作更新里程碑，不伪造文件复制比例。Kernel按实际NOR擦除批次、写入及SHA-256读回字节数上报，仍完整擦除备用分区，原事务写入前检查与失败处理不变。Web在重启验证前最多显示99%，仅Supervisor确认completed显示升级成功100%。

@@ -6,36 +6,43 @@
 
     <section class="page-card upgrade-card" aria-label="版本信息">
         <h3>版本信息</h3>
-        <div class="upgrade-version-row">
-            <dl class="upgrade-facts">
-                <div>
-                    <dt>当前版本</dt>
-                    <dd id="upgradeVersion">正在读取…</dd>
-                </div>
-                <div>
-                    <dt>最新版本</dt>
-                    <dd id="upgradeLatest">正在获取…</dd>
-                    <small id="upgradeReleaseHint" aria-live="polite"></small>
-                </div>
-            </dl>
-            <button class="btn btn-primary" id="upgradeDownload" type="button" disabled>下载最新固件</button>
+        <dl class="upgrade-facts">
+            <div>
+                <dt>当前版本</dt>
+                <dd id="upgradeVersion">正在读取…</dd>
+                <small>设备运行版本</small>
+            </div>
+            <div>
+                <dt>最新版本</dt>
+                <dd id="upgradeLatest">正在获取…</dd>
+                <small id="upgradeReleaseHint" aria-live="polite"></small>
+            </div>
+        </dl>
+        <div class="upgrade-download-row">
+            <svg class="upgrade-file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M10 3v2m2 0v2m-2 0v2m2 0v2m-2 0v2m0 3h4v3h-4z"/>
+            </svg>
+            <div class="upgrade-download-info">
+                <strong id="upgradeDownloadName">暂无可下载固件</strong>
+                <small>官方固件升级包</small>
+            </div>
+            <button class="btn btn-primary upgrade-action-button" id="upgradeDownload" type="button" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载固件
+            </button>
         </div>
     </section>
 
     <section class="page-card upgrade-card" aria-label="本地升级">
         <h3>本地升级</h3>
-        <label class="upgrade-file-picker" id="upgradeFilePicker" for="upgradeFile">
-            <input type="file" id="upgradeFile" accept=".tar.gz,application/gzip,application/x-gzip" disabled>
-            <span class="upgrade-file-info" id="upgradeFileInfo">请选择升级包</span>
-            <span class="upgrade-file-action">浏览文件</span>
-        </label>
-        <div class="upgrade-actions">
-            <small>支持 .tar.gz 文件，最大 64 MiB</small>
-            <div class="upgrade-buttons">
-                <button type="button" class="btn btn-primary" id="upgradeUpload" disabled>上传升级包</button>
-                <button type="button" class="btn btn-primary" id="upgradeStart" disabled>开始升级</button>
-            </div>
+        <div class="upgrade-select-row">
+            <label class="upgrade-file-picker" id="upgradeFilePicker" for="upgradeFile">
+                <input type="file" id="upgradeFile" accept=".tar.gz,application/gzip,application/x-gzip" disabled>
+                <span class="upgrade-file-info" id="upgradeFileInfo">请选择升级包</span>
+                <span class="upgrade-file-action">浏览文件</span>
+            </label>
+            <button type="button" class="btn btn-primary upgrade-action-button" id="upgradeUpload" disabled>上传</button>
         </div>
+        <small class="upgrade-file-hint">支持 .tar.gz 文件，最大 64 MiB</small>
         <div class="upgrade-progress-block">
             <div class="upgrade-progress-heading">
                 <div class="upgrade-phase-line">
@@ -48,7 +55,10 @@
                 aria-label="当前操作进度" aria-valuemin="0" aria-valuemax="100" aria-valuetext="正在连接设备">
                 <div class="upgrade-progress-fill" id="upgradeProgressBar"></div>
             </div>
-            <p class="upgrade-notice" id="upgradeStatus" role="status" aria-live="polite">升级期间请勿断电。</p>
+            <div class="upgrade-footer">
+                <p class="upgrade-notice" id="upgradeStatus" role="status" aria-live="polite">升级期间请勿断电。</p>
+                <button type="button" class="btn btn-primary upgrade-action-button" id="upgradeStart" disabled>开始升级</button>
+            </div>
             <details class="upgrade-error-detail" id="upgradeErrorPanel" hidden>
                 <summary>故障详情</summary>
                 <p id="upgradeErrorText"></p>
