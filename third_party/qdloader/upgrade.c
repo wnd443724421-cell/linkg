@@ -303,7 +303,7 @@ static int qd_switch_download(int fd, const char *node)
 /**
  * @brief 在选定 USB 端口完成 ROM 接力、Flash 烧录和版本回读。
  */
-static int qd_run(const char *port, const char *revision, int version_only)
+static int qd_run(const char *port, const char *revision, int version_only, qd_flash_state_t *flash_state)
 {
     qd_usb_device_t device;
     int mode = (version_only || port == NULL) ? QD_USB_NORMAL : -1;
@@ -353,7 +353,7 @@ static int qd_run(const char *port, const char *revision, int version_only)
             qd_log("Cannot open download USB %s: %s\n", device.node, strerror(-fd));
             return fd;
         }
-        ret = fbfdownloader_main(fd);
+        ret = fbfdownloader_main(fd, flash_state);
         int close_ret = qd_usb_close(fd);
         if (ret < 0)
         {
@@ -399,7 +399,7 @@ static int qd_run(const char *port, const char *revision, int version_only)
 /**
  * @brief 预检固件并执行本机独占升级。
  */
-int qd_upgrade(FILE *firmware, const char *port, const char *revision, int check_only, int version_only)
+qd_exit_code_t qd_upgrade(FILE *firmware, const char *port, const char *revision, int check_only, int version_only)
 {
     clock_gettime(CLOCK_MONOTONIC, &g_qd_start);
     qd_log("LinkG QDloader 1.0.0 for RG255AA-CN\n");
@@ -408,12 +408,12 @@ int qd_upgrade(FILE *firmware, const char *port, const char *revision, int check
         if (!fbfdownloader_read_map(firmware))
         {
             qd_log("Invalid or incomplete RG255AA-CN FBF image\n");
-            return -EINVAL;
+            return QD_EXIT_FAILURE;
         }
         if (check_only)
         {
             qd_log("RG255AA-CN FBF structure and model verified\n");
-            return 0;
+            return QD_EXIT_SUCCESS;
         }
     }
 
@@ -421,18 +421,35 @@ int qd_upgrade(FILE *firmware, const char *port, const char *revision, int check
     if (lock < 0)
     {
         qd_log("Cannot open upgrade lock: %s\n", strerror(errno));
-        return -errno;
+        return QD_EXIT_FAILURE;
     }
     if (flock(lock, LOCK_EX | LOCK_NB) < 0)
     {
         int error = errno;
         qd_log("Cannot acquire upgrade lock: %s\n", strerror(error));
         close(lock);
-        return -error;
+        return QD_EXIT_FAILURE;
     }
 
-    int ret = qd_run(port, revision, version_only);
-    qd_log("%s %s\n", version_only ? "Version query" : "Module upgrade", ret == 0 ? "completed" : "failed");
+    qd_flash_state_t flash_state = QD_FLASH_NOT_STARTED;
+    int ret = qd_run(port, revision, version_only, &flash_state);
     close(lock);
-    return ret;
+    if (ret == 0)
+    {
+        qd_log("%s completed\n", version_only ? "Version query" : "Module upgrade");
+        return QD_EXIT_SUCCESS;
+    }
+    if (flash_state == QD_FLASH_UNKNOWN)
+    {
+        qd_log("Module upgrade failed (%d): final Flash state unknown\n", ret);
+        return QD_EXIT_FLASH_UNKNOWN;
+    }
+    if (flash_state == QD_FLASH_COMPLETED)
+    {
+        qd_log("Flash completed, but modem recovery or verification failed (%d)\n", ret);
+        return QD_EXIT_RECOVERY_FAILED;
+    }
+
+    qd_log("%s failed (%d)\n", version_only ? "Version query" : "Module upgrade", ret);
+    return QD_EXIT_FAILURE;
 }

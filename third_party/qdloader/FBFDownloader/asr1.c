@@ -220,10 +220,10 @@ int fbfdownloader_read_map(FILE *file)
 /**
  * @brief 将已通过预检的镜像交给原厂 WTP 传输流程。
  */
-int fbfdownloader_main(int fd)
+int fbfdownloader_main(int fd, qd_flash_state_t *flash_state)
 {
     g_qd_fbf.usbfd = fd;
-    return WtptpDownLoad_GetDeviceBootType(&g_qd_fbf);
+    return WtptpDownLoad_GetDeviceBootType(&g_qd_fbf, flash_state);
 }
 
 /****************************** 数据读取 ******************************/

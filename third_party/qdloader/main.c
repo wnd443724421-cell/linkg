@@ -50,34 +50,34 @@ int main(int argc, char **argv)
                 if (*port == '\0' || strspn(port, "0123456789.-") != strlen(port))
                 {
                     qd_usage(argv[0]);
-                    return 2;
+                    return QD_EXIT_USAGE;
                 }
                 break;
             case 't': revision = optarg; break;
             case 'c': check_only = 1; break;
             case 'q': version_only = 1; break;
-            case 'V': puts("LinkG QDloader 1.0.0 (Quectel V1.2.0, RG255AA-CN)"); return 0;
-            case 'h': qd_usage(argv[0]); return 0;
-            default: qd_usage(argv[0]); return 2;
+            case 'V': puts("LinkG QDloader 1.0.0 (Quectel V1.2.0, RG255AA-CN)"); return QD_EXIT_SUCCESS;
+            case 'h': qd_usage(argv[0]); return QD_EXIT_SUCCESS;
+            default: qd_usage(argv[0]); return QD_EXIT_USAGE;
         }
     }
     if (optind != argc || (version_only ? (path || check_only || revision) : !path))
     {
         qd_usage(argv[0]);
-        return 2;
+        return QD_EXIT_USAGE;
     }
 
     FILE *image = path ? fopen(path, "rb") : NULL;
     if (path && !image)
     {
         perror(path);
-        return 1;
+        return QD_EXIT_FAILURE;
     }
 
-    int ret = qd_upgrade(image, port, revision, check_only, version_only);
+    qd_exit_code_t result = qd_upgrade(image, port, revision, check_only, version_only);
     if (image)
     {
         fclose(image);
     }
-    return ret == 0 ? 0 : 1;
+    return result;
 }

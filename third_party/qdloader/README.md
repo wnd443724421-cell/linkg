@@ -14,8 +14,8 @@ third_party/qdloader/build.sh third_party/qdloader/out/arm
 
 | 指标 | 原厂全平台 `-O1 -s` | LinkG RG255AA-CN |
 | --- | ---: | ---: |
-| ELF 文件，字节 | 120,944 | 22,028 |
-| TEXT，字节 | 117,893 | 19,879 |
+| ELF 文件，字节 | 120,944 | 26,124 |
+| TEXT，字节 | 117,893 | 20,265 |
 | DATA，字节 | 1,040 | 460 |
 | BSS，字节 | 1,541,832 | 16,604 |
 
@@ -32,7 +32,17 @@ third_party/qdloader/build.sh third_party/qdloader/out/arm
 ./qdloader -s 1-1 -f RG255AACNAAR02A06M16_fbf.bin -t RG255AACNAAR02A06M16
 ```
 
-`-c` 校验容器结构、型号、平台和整片擦除标志，不访问 USB。`-q` 通过正常态 AT 接口查询 ATI，结束时释放接口并恢复之前的驱动。烧录时传入 `-t` 可要求重启后的 `ATI Revision` 字段精确匹配预期。退出码 0 表示操作成功，1 表示操作失败，2 表示参数错误。运行日志以单调时钟标注阶段。
+`-c` 校验容器结构、型号、平台和整片擦除标志，不访问 USB。`-q` 通过正常态 AT 接口查询 ATI，结束时释放接口并恢复之前的驱动。烧录时传入 `-t` 可要求重启后的 `ATI Revision` 字段精确匹配预期。运行日志以单调时钟标注阶段。
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 操作成功。升级流程指定目标版本时已通过精确 ATI 校验 |
+| 1 | 普通失败。本次操作尚未接受 Flash 阶段镜像 |
+| 2 | 命令行参数错误 |
+| 3 | Flash 结果未知。保留蜂窝独占，禁止自动复位、恢复蜂窝或重刷，直到人工确认或受控救援 |
+| 4 | 已收到 Flash 完成通知，后续 USB、AT 恢复或目标版本校验失败 |
+
+Flash 状态在接受首个 bootloader 镜像前进入未知状态。此后发生设备错误报告、传输失败或完成超时，都按退出码 3 处理。LinkG 的正式调用需传目标版本，并在启动工具前取得蜂窝独占。
 
 正常态默认要求找到唯一的 `2c7c:600b` 且 USB product 是 `RG255AA-CN`。`-s` 可传 USB 物理端口名或完整的 `/sys/bus/usb/devices/...` 路径。进入下载模式后锁定选中的物理端口。对于已经处于 `2ecc:3002` 的救援设备，需要传明确的 `-s` 并由操作者核实该端口上的实物型号，下载态 USB ID 可被其他 ASR 设备共用。
 
@@ -48,7 +58,21 @@ third_party/qdloader/build.sh third_party/qdloader/out/arm
 
 Flash 完成轮询使用独立的 300 秒单调时钟截止时间。这是 LinkG 的主机侧异常上限，参考原厂代码中 12 MB/120 秒的进度估算注释和本板约 45 秒的写入实测留出余量。截止时间约束轮询及剩余 USB 收发时间，正常收到完成通知后立即继续。到期报告 Flash 最终状态未知，不发出复位或自动重刷命令。烧录成功后的 USB 与 ATI 仍共用原有的 165 秒就绪预算。
 
-第一阶段固定等待的实板基线见 [BOARD_VALIDATION.md](BOARD_VALIDATION.md)。
+ROM 与 bootloader 均按设备请求传输镜像。在进入下一阶段之前，分别确认 ROM TIM 与 DKB、Flash TIM 与 Flash 固件均已收到 DONE 确认。镜像确认以类型为准。
+
+原厂将 PREAMBLE 用作兼容握手探测。保留其失败后继续查询的行为，后续 MESSAGE 与 GETVERSION 必须有效，且设备标识需匹配。
+
+实板基线和最新往返记录见 [BOARD_VALIDATION.md](BOARD_VALIDATION.md)。
+
+## 工程测试
+
+在 Linux 构建机用本机编译器执行。CTest 使用模拟的 USB、Flash 状态及单调时钟，覆盖 WTP 正常路径、错误回包、Flash 截止时间、镜像成对完成与实际命令入口的退出码。ARM 交叉构建只生成升级工具。
+
+```sh
+cmake -S third_party/qdloader -B third_party/qdloader/out/host-test -DCMAKE_BUILD_TYPE=Release
+cmake --build third_party/qdloader/out/host-test
+(cd third_party/qdloader/out/host-test && ctest --output-on-failure)
+```
 
 ## 源和固件记录
 

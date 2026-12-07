@@ -123,8 +123,15 @@ struct CBinFileWtp
     uint8_t m_iSequence;                   // WTP 命令序号
 };
 
+typedef enum
+{
+    QD_FLASH_NOT_STARTED, // 本次升级尚未进入写入相关阶段
+    QD_FLASH_UNKNOWN,     // 模组可能已开始写入，尚未收到完成通知
+    QD_FLASH_COMPLETED    // 收到有效的 Flash 完成通知
+} qd_flash_state_t;
+
 int    fbfdownloader_read_map(FILE *file);
-int    fbfdownloader_main(int fd);
+int    fbfdownloader_main(int fd, qd_flash_state_t *flash_state);
 size_t qd_fbf_read(struct CBinFileWtp *fbf, unsigned image_index, uint32_t offset, void *buffer, size_t size);
 
 #endif

@@ -376,7 +376,8 @@ static unsigned short GetPacketSize(void)
 /**
  * @brief 根据设备请求发送对应时序的 TIM、DKB 或 Flash 镜像。
  */
-static int WtptpDownLoad_DownloadImage(struct CBinFileWtp *me, WTPSTATUS *status, int bootloader)
+static int WtptpDownLoad_DownloadImage(struct CBinFileWtp *me, WTPSTATUS *status, int bootloader,
+                                      qd_flash_state_t *flash_state, unsigned *completed_images)
 {
     UINT32 image_type = 0;
     if (!SelectImage(me, status, &image_type))
@@ -407,6 +408,12 @@ static int WtptpDownLoad_DownloadImage(struct CBinFileWtp *me, WTPSTATUS *status
         return -1;
     }
     dprintf("Transfer image %u\n", image);
+
+    if (bootloader)
+    {
+        // 接受首个 Flash 阶段镜像之前保守标记，后续可能已经修改 Flash。
+        *flash_state = QD_FLASH_UNKNOWN;
+    }
 
     uint32_t remaining = me->images[image].size - offset;
     uint32_t buffer_size = 0;
@@ -473,6 +480,7 @@ static int WtptpDownLoad_DownloadImage(struct CBinFileWtp *me, WTPSTATUS *status
 
     if (Done(me, status))
     {
+        *completed_images |= 1U << image;
         if (image == QD_FBF_FLASH)
         {
             dprintf("Flash payload accepted, awaiting module burn status\n");
@@ -487,14 +495,16 @@ done:
 /**
  * @brief 运行原厂双镜像握手、ROM 接力和 Flash 完成轮询。
  */
-int WtptpDownLoad_GetDeviceBootType(struct CBinFileWtp *me)
+int WtptpDownLoad_GetDeviceBootType(struct CBinFileWtp *me, qd_flash_state_t *flash_state)
 {
     WTPSTATUS *status = &gWtpStatus;
     int bootloader = 0;
+    unsigned completed_images = 0;
     for (int i = 0; i < 2; ++i)
     {
         me->m_iSequence = 0;
-        SendPreamble(me, status);
+        // 原厂将 PREAMBLE 用作兼容探测，后续 MESSAGE 和 GETVERSION 必须有效。
+        (void)SendPreamble(me, status);
         int ret = GetWtpMessage(me, status, 0);
         if (ret < 0)
         {
@@ -521,10 +531,20 @@ int WtptpDownLoad_GetDeviceBootType(struct CBinFileWtp *me)
         }
         bootloader = loader;
 
-        if (WtptpDownLoad_DownloadImage(me, status, bootloader) != 0)
+        if (WtptpDownLoad_DownloadImage(me, status, bootloader, flash_state, &completed_images) != 0)
         {
             return -1;
         }
+    }
+
+    unsigned required_images = bootloader
+        ? (1U << QD_FBF_FLASH_TIM) | (1U << QD_FBF_FLASH)
+        : (1U << QD_FBF_ROM_TIM) | (1U << QD_FBF_ROM);
+    if (completed_images != required_images)
+    {
+        dprintf("Missing required WTP images: complete=0x%X required=0x%X\n",
+                completed_images, required_images);
+        return -EPROTO;
     }
 
     if (!bootloader)
@@ -560,6 +580,7 @@ int WtptpDownLoad_GetDeviceBootType(struct CBinFileWtp *me)
             code = le32toh(code);
             if (code == PlatformReady || code == PlatformDisconnect)
             {
+                *flash_state = QD_FLASH_COMPLETED;
                 dprintf("Flash completed: module reported ready/disconnect\n");
                 // 完成通知已确认，模组重启时可能来不及回复 DISCONNECT。
                 Disconnect(me, status);

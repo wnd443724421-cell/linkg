@@ -94,6 +94,6 @@ typedef struct
 
 #pragma pack(pop)
 
-int WtptpDownLoad_GetDeviceBootType(struct CBinFileWtp *me);
+int WtptpDownLoad_GetDeviceBootType(struct CBinFileWtp *me, qd_flash_state_t *flash_state);
 
 #endif
