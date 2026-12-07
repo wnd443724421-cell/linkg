@@ -14,9 +14,9 @@ third_party/qdloader/build.sh third_party/qdloader/out/arm
 
 | 指标 | 原厂全平台 `-O1 -s` | LinkG RG255AA-CN |
 | --- | ---: | ---: |
-| ELF 文件，字节 | 120,944 | 22,016 |
-| TEXT，字节 | 117,893 | 17,614 |
-| DATA，字节 | 1,040 | 448 |
+| ELF 文件，字节 | 120,944 | 22,028 |
+| TEXT，字节 | 117,893 | 18,991 |
+| DATA，字节 | 1,040 | 460 |
 | BSS，字节 | 1,541,832 | 16,604 |
 
 测量使用同一套 Tina ARM GCC 8.3.0 工具链及 ARMv7-A hard-float 目标参数。裁剪产物为 ARM EABI5 hard-float，解释器为 `/lib/ld-linux-armhf.so.3`，唯一的动态库依赖是 `libc.so.6`，最高符号版本为 GLIBC_2.17。LinkG 测试板为 glibc 2.29，已实机启动。产物经 strip，没有 `.symtab` 和调试段。两个独立输出目录构建结果字节一致。
@@ -41,8 +41,10 @@ third_party/qdloader/build.sh third_party/qdloader/out/arm
 1. `main.c` 处理参数并打开镜像。`upgrade.c` 调用 `fbfdownloader_read_map`，按文件末尾索引检查四种内部映像及物理区段，读取 Flash 中段开头的 `RG255AACN_AA` 和设备头中的 `PLAT_NEZHA3`，拒绝 `EraseAll`。历史板测复现过截断镜像使原厂解析器越界并段错误，预检必须先于 USB 和模式切换。
 2. `qd_usb_scan → qd_usb_open → qd_switch_download` 验证正常态型号，从 USBFS 接口 3 发送原厂 `ATI`、两条 `AT+EGMR=0,...` 读取和 `AT+QDownLOAD=1`。进入下载态后通过同一物理端口枚举 `2ecc:3002`，打开接口 0。原厂表中的 `RG225A` 正常态标签与板上 RG255AA-CN 描述符不一致，下载态原先以 EC200A 路由到 FBF。以本板枚举和既有升级证据收敛这两个入口。
 3. `fbfdownloader_main → WtptpDownLoad_GetDeviceBootType → WtptpDownLoad_DownloadImage` 保留 PREAMBLE、MESSAGE、GETVERSION、SELECTIMAGE、VERIFYIMAGE、DATAHEADER、DATA、DONE 和 DISCONNECT。若进入 ROM，按请求发送 DKB TIM 与 DKB，再重新枚举。正常软件切入的下载态实测直接报告 `NZA3 / 3311 / 06012014`，发送 Flash TIM 和三段式 FBFD。USB Bulk 发送超时 3000 ms、WTP 接收超时 5000 ms、协商数据块、原厂普通包大小及 500 ms Flash 轮询间隔保留。
-4. 原厂 `PlatformReady` 或 `PlatformDisconnect` 结束写入轮询。重启过快可能使 USB 在 DISCONNECT 回包前关闭，随后仍按原厂行为等待旧节点消失和固定 150 秒，再查询正常态 ATI。USB AT 回读结束必走释放与驱动回绑，避免原厂历史缺陷使 `ttyUSB1` 消失。
+4. 原厂 `PlatformReady` 或 `PlatformDisconnect` 结束写入轮询。旧下载节点退出后，工具在同一物理 USB 端口等待正常态和 AT 字符设备。每次 ATI 只在收到完整版本行及终止 OK 后才判为有效，指定 `-t` 时还要求版本完全一致。释放 USBFS 并确认同一 USB 实例的 AT 字符设备恢复后退出成功。USB 和 ATI 共用约 165 秒的慢启动轮询预算。超时报告错误，烧录操作不重试。
 5. 移除 Unisoc PAC/FDL/NV 读写与合并、Aboot、MTK ADB、其他 USB 模组表、Android/厂商诊断开关及闲置接口。现有 RG255AA-CN FBF 容器已自带目标端的擦写配置与数据，主机原流程没有 NV 备份或重写命令。保留 FBF 内容原样及量产/校准相关区段的原厂处理，检查量产身份时以板测 IMEI 前后摘要为准。包里包含 `ReliableData`、RF 镜像等，主机没有把这些区段改写、跳过或改为全片擦除。
+
+第一阶段固定等待的实板基线见 [BOARD_VALIDATION.md](BOARD_VALIDATION.md)。
 
 ## 源和固件记录
 

@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "../std_c.h"
@@ -30,6 +31,7 @@
 
 #define QD_USB_ROOT       "/sys/bus/usb/devices" // USB 设备的 sysfs 目录
 #define QD_USB_BULK_BYTES (16 * 1024)           // 原厂单次接收上限
+#define QD_USB_AT_IFACE   3                    // RG255AA-CN 正常 AT 接口号
 
 /****************************** 全局上下文 ******************************/
 
@@ -209,11 +211,71 @@ int qd_usb_scan(const char *port, int mode, qd_usb_device_t *device)
 }
 
 /**
+ * @brief 确认该 USB 实例的 AT 接口已生成可用的 tty 字符设备。
+ */
+int qd_usb_at_ready(const qd_usb_device_t *device)
+{
+    char path[160];
+    unsigned config = 0;
+    qd_usb_device_t current;
+    if (device->mode != QD_USB_NORMAL ||
+        qd_usb_read(device->port, &current) != 1 ||
+        current.mode != QD_USB_NORMAL ||
+        current.bus != device->bus || current.address != device->address)
+    {
+        return 0;
+    }
+
+    snprintf(path, sizeof(path), QD_USB_ROOT "/%.63s/bConfigurationValue", device->port);
+    FILE *file = fopen(path, "r");
+    if (file == NULL)
+    {
+        return 0;
+    }
+    int configured = fscanf(file, "%u", &config) == 1 && config > 0 && config <= 255;
+    fclose(file);
+    if (!configured)
+    {
+        return 0;
+    }
+
+    snprintf(path, sizeof(path), QD_USB_ROOT "/%.63s:%u.%u",
+             device->port, config, QD_USB_AT_IFACE);
+    DIR *interface = opendir(path);
+    if (interface == NULL)
+    {
+        return 0;
+    }
+
+    int ready = 0;
+    struct dirent *entry;
+    while ((entry = readdir(interface)) != NULL)
+    {
+        const char *name = entry->d_name;
+        if (strncmp(name, "ttyUSB", 6) != 0 || !isdigit((unsigned char)name[6]) ||
+            name[6 + strspn(name + 6, "0123456789")] != '\0')
+        {
+            continue;
+        }
+
+        struct stat info;
+        snprintf(path, sizeof(path), "/dev/%.31s", name);
+        if (stat(path, &info) == 0 && S_ISCHR(info.st_mode))
+        {
+            ready = 1;
+            break;
+        }
+    }
+    closedir(interface);
+    return ready;
+}
+
+/**
  * @brief 打开 USBFS 并占用正常态 AT 接口或下载接口。
  */
 int qd_usb_open(const qd_usb_device_t *device)
 {
-    unsigned interface = device->mode == QD_USB_NORMAL ? 3 : 0;
+    unsigned interface = device->mode == QD_USB_NORMAL ? QD_USB_AT_IFACE : 0;
     int fd = open(device->node, O_RDWR | O_NOCTTY | O_CLOEXEC);
     if (fd < 0)
     {

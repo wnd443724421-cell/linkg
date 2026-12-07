@@ -23,6 +23,7 @@ typedef struct
 } qd_usb_device_t;
 
 int qd_usb_scan(const char *port, int mode, qd_usb_device_t *device);
+int qd_usb_at_ready(const qd_usb_device_t *device);
 int qd_usb_open(const qd_usb_device_t *device);
 int qd_usb_close(int fd);
 int sendSync(int fd, const void *data, size_t length, int need_zlp);

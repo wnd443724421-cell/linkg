@@ -23,14 +23,15 @@
 
 /****************************** 模块常量 ******************************/
 
-#define QD_SCAN_POLLS        50                         // 原厂枚举轮询次数
-#define QD_SCAN_INTERVAL_US  (200 * 1000)               // 原厂枚举轮询间隔
-#define QD_REBOOT_POLLS      100                        // 原厂旧 USB 节点消失轮询次数
-#define QD_REBOOT_INTERVAL_US (10 * 1000)               // 原厂旧节点轮询间隔
-#define QD_POST_FLASH_WAIT_S 150                        // 原厂刷写完成固定等待
-#define QD_AT_TIMEOUT_MS     1000                       // 原厂 AT 接收超时
-#define QD_LOCK_PATH         "/var/lock/linkg-qdloader.lock" // 本机升级互斥锁
-#define QD_AT_REVISION       "Revision: "               // ATI 版本行前缀
+#define QD_SCAN_POLLS         50                             // 原厂枚举轮询次数
+#define QD_SCAN_INTERVAL_US   (200 * 1000)                   // 原厂枚举轮询间隔
+#define QD_REBOOT_POLLS       100                            // 原厂旧 USB 节点消失轮询次数
+#define QD_REBOOT_INTERVAL_US (10 * 1000)                    // 原厂旧节点轮询间隔
+#define QD_POST_FLASH_MAX_MS  165000                         // 慢启动时的 USB 与 ATI 总等待预算
+#define QD_AT_RETRY_US        (500 * 1000)                   // 版本回读失败后的重试间隔
+#define QD_AT_TIMEOUT_MS      1000                           // 单次 AT 响应预算
+#define QD_LOCK_PATH          "/var/lock/linkg-qdloader.lock"  // 本机升级互斥锁
+#define QD_AT_REVISION        "Revision: "                   // ATI 版本行前缀
 
 /****************************** 全局上下文 ******************************/
 
@@ -99,46 +100,168 @@ static int qd_wait_usb(const char *port, int mode, qd_usb_device_t *device)
 }
 
 /**
- * @brief 按原厂 ATI 接收超时回读完整版本及 OK。
+ * @brief 读取单调时钟毫秒数，用于限制轮询和单次 AT 响应。
+ */
+static long long qd_now_ms(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
+}
+
+/**
+ * @brief 读到含完整 Revision 行的 ATI 终止 OK 后立即返回。
  */
 static int qd_read_revision(int fd, const char *expected)
 {
     const char command[] = "ATI\r";
     char line[256];
     char buffer[256];
+    char revision[256] = {0};
     size_t length = 0;
-    int matches = 0;
-    int ok = 0;
+    int overflow = 0;
 
     if (sendSync(fd, command, sizeof(command) - 1, 0) != sizeof(command) - 1)
     {
         return -EIO;
     }
 
-    int count;
-    while ((count = recvSync(fd, buffer, sizeof(buffer), QD_AT_TIMEOUT_MS)) > 0)
+    long long deadline = qd_now_ms() + QD_AT_TIMEOUT_MS;
+    long long remaining;
+    while ((remaining = deadline - qd_now_ms()) > 0)
     {
+        int count = recvSync(fd, buffer, sizeof(buffer), (unsigned)remaining);
+        if (count < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            return -errno;
+        }
+        if (count == 0)
+        {
+            break;
+        }
+
         for (int i = 0; i < count; i++)
         {
-            if (buffer[i] == '\r' || buffer[i] == '\n')
+            if (buffer[i] != '\r' && buffer[i] != '\n')
             {
-                line[length] = '\0';
-                if (strncmp(line, QD_AT_REVISION, sizeof(QD_AT_REVISION) - 1) == 0)
+                if (length < sizeof(line) - 1 && buffer[i] != '\0')
                 {
-                    const char *revision = line + sizeof(QD_AT_REVISION) - 1;
-                    qd_log("ATI Revision: %s\n", revision);
-                    matches = *revision != '\0' && (!expected || strcmp(revision, expected) == 0);
+                    line[length++] = buffer[i];
                 }
-                ok |= strcmp(line, "OK") == 0;
-                length = 0;
+                else
+                {
+                    overflow = 1;
+                }
+                continue;
             }
-            else if (length < sizeof(line) - 1)
+
+            line[length] = '\0';
+            if (!overflow && strncmp(line, QD_AT_REVISION, sizeof(QD_AT_REVISION) - 1) == 0)
             {
-                line[length++] = buffer[i];
+                strcpy(revision, line + sizeof(QD_AT_REVISION) - 1);
             }
+            else if (!overflow && strcmp(line, "OK") == 0)
+            {
+                if (!revision[0])
+                {
+                    return -ENODATA;
+                }
+                if (expected && strcmp(revision, expected) != 0)
+                {
+                    qd_log("ATI revision mismatch: got %s, expected %s\n", revision, expected);
+                    return -ESTALE;
+                }
+                qd_log("ATI Revision: %s\n", revision);
+                return 0;
+            }
+            else if (!overflow && (strcmp(line, "ERROR") == 0 ||
+                                   strncmp(line, "+CME ERROR:", 11) == 0))
+            {
+                return -EIO;
+            }
+            length = 0;
+            overflow = 0;
         }
     }
-    return matches && ok ? 0 : -EIO;
+    return -ETIMEDOUT;
+}
+
+/**
+ * @brief 等待同一物理端口的正常 USB、AT 回读和驱动恢复。
+ */
+static int qd_wait_post_flash(const char *port, const char *revision)
+{
+    long long deadline = qd_now_ms() + QD_POST_FLASH_MAX_MS;
+    qd_usb_device_t verified_device;
+    int verified = 0;
+    int enumerated = 0;
+    int last_error = -ENODEV;
+
+    qd_log("Waiting for normal USB and ATI (up to %u ms)\n", QD_POST_FLASH_MAX_MS);
+    while (qd_now_ms() < deadline)
+    {
+        qd_usb_device_t device;
+        int ret = qd_usb_scan(port, QD_USB_NORMAL, &device);
+        if (ret <= 0)
+        {
+            verified = 0;
+        }
+        else
+        {
+            if (!enumerated)
+            {
+                qd_log("Normal USB enumerated: %s %s\n", device.port, device.node);
+                enumerated = 1;
+                last_error = -EAGAIN;
+            }
+            if (verified && (device.bus != verified_device.bus ||
+                             device.address != verified_device.address))
+            {
+                verified = 0;
+            }
+            if (qd_usb_at_ready(&device))
+            {
+                if (verified)
+                {
+                    qd_log("AT tty ready on %s after ATI\n", device.port);
+                    return 0;
+                }
+
+                int fd = qd_usb_open(&device);
+                if (fd >= 0)
+                {
+                    ret = qd_read_revision(fd, revision);
+                    int close_ret = qd_usb_close(fd);
+                    if (close_ret < 0)
+                    {
+                        return close_ret;
+                    }
+                    if (ret == 0)
+                    {
+                        verified_device = device;
+                        verified = 1;
+                        last_error = -EAGAIN;
+                        continue;
+                    }
+                }
+                else
+                {
+                    ret = fd;
+                }
+                last_error = ret;
+                usleep(QD_AT_RETRY_US);
+                continue;
+            }
+        }
+        usleep(QD_SCAN_INTERVAL_US);
+    }
+
+    qd_log("Post-flash USB/ATI readiness timed out on %s: %s\n", port, strerror(-last_error));
+    return -ETIMEDOUT;
 }
 
 /**
@@ -268,25 +391,7 @@ static int qd_run(const char *port, const char *revision, int version_only)
         }
     } while (ret == 10);
 
-    qd_log("Waiting %d seconds before ATI\n", QD_POST_FLASH_WAIT_S);
-    sleep(QD_POST_FLASH_WAIT_S);
-
-    ret = qd_wait_usb(selected, QD_USB_NORMAL, &device);
-    if (ret < 0)
-    {
-        qd_log("Normal USB enumeration failed: %s\n", strerror(-ret));
-        return ret;
-    }
-    qd_log("Normal USB found after vendor wait: %s %s\n", selected, device.node);
-    int fd = qd_usb_open(&device);
-    if (fd < 0)
-    {
-        qd_log("Cannot reopen normal USB %s: %s\n", device.node, strerror(-fd));
-        return fd;
-    }
-    ret = qd_read_revision(fd, revision);
-    int close_ret = qd_usb_close(fd);
-    return ret == 0 ? close_ret : ret;
+    return qd_wait_post_flash(selected, revision);
 }
 
 /****************************** 生命周期 ******************************/
