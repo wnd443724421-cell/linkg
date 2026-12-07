@@ -780,6 +780,35 @@ int linkg_network_restart_wifi(void)
     return _linkg_network_wifi_restart();
 }
 
+/**
+ * @brief 请求AP通知组网成员切换工作模式后完整重启Wi-Fi。
+ *
+ * 仅提交异步请求，实际通知和重启由Network Manager执行。
+ */
+int linkg_network_restart_wifi_with_mode_change(linkg_wifi_work_mode_t mode)
+{
+    if (g_network.state == LINKG_NETWORK_STATE_UNINITIALIZED)
+    {
+        return -ENODEV;
+    }
+
+    return _linkg_network_manager_request_wifi_mode_restart(mode);
+}
+
+/**
+ * @brief 接收AP工作模式通知并提交STA异步切换请求。
+ *
+ * 由Switch Worker调用，不执行配置保存及Wi-Fi生命周期操作。
+ */
+int linkg_network_handle_wifi_mode_change(uint8_t peer_node_id, uint32_t peer_generation, uint32_t message_id, linkg_wifi_work_mode_t mode)
+{
+    if (g_network.state == LINKG_NETWORK_STATE_UNINITIALIZED)
+    {
+        return -ENODEV;
+    }
+
+    return _linkg_network_manager_request_sta_wifi_mode(peer_node_id, peer_generation, message_id, mode);
+}
 
 /**
  * @brief 请求Cellular完整重启。

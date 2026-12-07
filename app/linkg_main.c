@@ -293,6 +293,13 @@ static int _linkg_app_init(void)
 
     g_app.switch_initialized = true;
 
+    ret = linkg_switch_set_wifi_mode_handler(linkg_network_handle_wifi_mode_change);
+    if (ret != 0)
+    {
+        LINKG_LOG_ERROR("register switch Wi-Fi mode handler failed, error=%d", ret);
+        return ret;
+    }
+
     // Transport先初始化并在Link启动前注册Link Manager统一接收回调。
     ret = linkg_transport_init();
     if (ret != 0)

@@ -56,6 +56,11 @@
 #define LINKG_SWITCH_WIRE_MAINTENANCE_ACK_RESERVED1_OFFSET      (LINKG_SWITCH_WIRE_HEADER_SIZE + 2U)  // 维护确认保留字段1偏移
 #define LINKG_SWITCH_WIRE_MAINTENANCE_ACK_RESERVED2_OFFSET      (LINKG_SWITCH_WIRE_HEADER_SIZE + 3U)  // 维护确认保留字段2偏移
 
+#define LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_MODE_OFFSET          LINKG_SWITCH_WIRE_HEADER_SIZE         // Wi-Fi目标工作模式偏移
+#define LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_RESERVED0_OFFSET     (LINKG_SWITCH_WIRE_HEADER_SIZE + 1U)  // Wi-Fi模式通知保留字段0偏移
+#define LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_RESERVED1_OFFSET     (LINKG_SWITCH_WIRE_HEADER_SIZE + 2U)  // Wi-Fi模式通知保留字段1偏移
+#define LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_RESERVED2_OFFSET     (LINKG_SWITCH_WIRE_HEADER_SIZE + 3U)  // Wi-Fi模式通知保留字段2偏移
+
 _Static_assert(LINKG_SWITCH_WIRE_QUALITY_CELLULAR_UPLINK_CLASSES_OFFSET ==
                LINKG_SWITCH_WIRE_QUALITY_WIFI_UPLINK_CLASSES_OFFSET +
                LINKG_SWITCH_WIRE_QUALITY_LOSS_SIZE * LINKG_TRANSPORT_CLASS_COUNT,
@@ -221,6 +226,15 @@ static bool _linkg_switch_wire_maintenance_phase_valid(linkg_switch_wire_mainten
 {
     return phase > LINKG_SWITCH_WIRE_MAINTENANCE_PHASE_NONE &&
            phase < LINKG_SWITCH_WIRE_MAINTENANCE_PHASE_COUNT;
+}
+
+/**
+ * @brief 判断Wi-Fi工作模式是否合法。
+ */
+static bool _linkg_switch_wire_wifi_mode_valid(linkg_switch_wire_wifi_mode_t mode)
+{
+    return mode == LINKG_SWITCH_WIRE_WIFI_MODE_NARROW ||
+           mode == LINKG_SWITCH_WIRE_WIFI_MODE_WIDE;
 }
 
 /**
@@ -799,11 +813,8 @@ int linkg_switch_wire_encode_maintenance_ack(uint32_t message_id, const linkg_sw
     return 0;
 }
 
-/****************************** Wire解码 ******************************/
+/****************************** 成员展示状态 ******************************/
 
-/**
- * @brief 解码并严格校验一条Switch Wire消息。
- */
 /**
  * @brief 编码双向成员展示状态，不改变既有质量报告格式。
  */
@@ -847,6 +858,57 @@ int linkg_switch_wire_encode_member_status(uint32_t message_id, const linkg_swit
     return 0;
 }
 
+/****************************** Wi-Fi工作模式通知 ******************************/
+
+/**
+ * @brief 编码Wi-Fi工作模式通知消息。
+ */
+int linkg_switch_wire_encode_wifi_mode_change(uint32_t message_id, const linkg_switch_wire_wifi_mode_change_t *change, uint8_t *buffer, size_t capacity, size_t *length)
+{
+    int ret;
+
+    if (length == NULL)
+    {
+        return -EINVAL;
+    }
+
+    *length = 0U;
+
+    if (change == NULL || buffer == NULL)
+    {
+        return -EINVAL;
+    }
+
+    if (!_linkg_switch_wire_wifi_mode_valid(change->target_mode))
+    {
+        return -EINVAL;
+    }
+
+    ret = _linkg_switch_wire_encode_header(LINKG_SWITCH_WIRE_TYPE_WIFI_MODE_CHANGE,
+                                           LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_SIZE,
+                                           message_id,
+                                           buffer,
+                                           capacity);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    buffer[LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_MODE_OFFSET]      = (uint8_t)change->target_mode;
+    buffer[LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_RESERVED0_OFFSET] = 0U;
+    buffer[LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_RESERVED1_OFFSET] = 0U;
+    buffer[LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_RESERVED2_OFFSET] = 0U;
+
+    *length = LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_SIZE;
+
+    return 0;
+}
+
+/****************************** Wire解码 ******************************/
+
+/**
+ * @brief 解码并严格校验一条Switch Wire消息。
+ */
 int linkg_switch_wire_decode(const uint8_t *buffer, size_t length, linkg_switch_wire_message_t *message)
 {
     uint32_t                             class_index;
@@ -1064,6 +1126,31 @@ int linkg_switch_wire_decode(const uint8_t *buffer, size_t length, linkg_switch_
             if (ret != 0)
             {
                 return ret;
+            }
+
+            break;
+        }
+
+        case LINKG_SWITCH_WIRE_TYPE_WIFI_MODE_CHANGE:
+        {
+            if (length != LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_SIZE)
+            {
+                return -EMSGSIZE;
+            }
+
+            if (buffer[LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_RESERVED0_OFFSET] != 0U ||
+                buffer[LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_RESERVED1_OFFSET] != 0U ||
+                buffer[LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_RESERVED2_OFFSET] != 0U)
+            {
+                return -EINVAL;
+            }
+
+            message->payload.wifi_mode_change.target_mode =
+                (linkg_switch_wire_wifi_mode_t)buffer[LINKG_SWITCH_WIRE_WIFI_MODE_CHANGE_MODE_OFFSET];
+
+            if (!_linkg_switch_wire_wifi_mode_valid(message->payload.wifi_mode_change.target_mode))
+            {
+                return -EINVAL;
             }
 
             break;

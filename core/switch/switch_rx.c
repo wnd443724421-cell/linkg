@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "linkg_link.h"
+#include "linkg_node.h"
 #include "linkg_packet_pool.h"
 #include "linkg_system_resources.h"
 
@@ -184,6 +185,41 @@ static int _linkg_switch_rx_dispatch_maintenance_ack(uint8_t peer_node_id, const
 }
 
 /**
+ * @brief 将AP Wi-Fi工作模式通知转换为STA Worker内部事件。
+ */
+static int _linkg_switch_rx_dispatch_wifi_mode_change(linkg_device_role_t role, uint8_t peer_node_id, const linkg_switch_wire_message_t *message)
+{
+    linkg_node_peer_snapshot_t snapshot;
+    linkg_switch_event_t       event;
+    int                        ret;
+
+    if (role != LINKG_DEVICE_ROLE_STA)
+    {
+        return 0;
+    }
+
+    ret = linkg_node_get_peer_snapshot(peer_node_id, &snapshot);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    if (snapshot.info.role != LINKG_DEVICE_ROLE_AP)
+    {
+        return 0;
+    }
+
+    memset(&event, 0, sizeof(event));
+
+    event.type                     = LINKG_SWITCH_EVENT_WIFI_MODE_CHANGE_RX;
+    event.peer_node_id             = peer_node_id;
+    event.message_id               = message->header.message_id;
+    event.payload.wifi_mode_change = message->payload.wifi_mode_change;
+
+    return linkg_switch_event_post(&event);
+}
+
+/**
  * @brief 按Switch Wire消息类型分发到对应内部模块。
  */
 static int _linkg_switch_rx_dispatch(linkg_device_role_t role, uint8_t peer_node_id, const linkg_switch_wire_message_t *message)
@@ -223,6 +259,11 @@ static int _linkg_switch_rx_dispatch(linkg_device_role_t role, uint8_t peer_node
         case LINKG_SWITCH_WIRE_TYPE_MAINTENANCE_ACK:
         {
             return _linkg_switch_rx_dispatch_maintenance_ack(peer_node_id, message);
+        }
+
+        case LINKG_SWITCH_WIRE_TYPE_WIFI_MODE_CHANGE:
+        {
+            return _linkg_switch_rx_dispatch_wifi_mode_change(role, peer_node_id, message);
         }
 
         default:

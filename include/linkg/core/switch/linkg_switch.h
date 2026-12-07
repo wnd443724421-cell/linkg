@@ -15,6 +15,7 @@ extern "C" {
 
 #include "linkg_link.h"
 #include "linkg_transport_types.h"
+#include "linkg_wifi_config.h"
 
 /****************************** 发送模式 ******************************/
 
@@ -68,6 +69,14 @@ int linkg_switch_remove_plan(uint8_t peer_node_id);
 int  linkg_switch_begin_maintenance(linkg_link_access_t access);
 int  linkg_switch_end_maintenance(linkg_link_access_t access);
 bool linkg_switch_access_blocked(uint8_t peer_node_id, linkg_link_access_t access);
+
+/****************************** Wi-Fi工作模式通知 ******************************/
+
+typedef int (*linkg_switch_wifi_mode_handler_t)(uint8_t peer_node_id, uint32_t peer_generation, uint32_t message_id, linkg_wifi_work_mode_t mode);
+
+int  linkg_switch_notify_wifi_mode_change(linkg_wifi_work_mode_t mode);
+int  linkg_switch_set_wifi_mode_handler(linkg_switch_wifi_mode_handler_t handler);
+bool linkg_switch_wifi_mode_request_current(uint8_t peer_node_id, uint32_t peer_generation, uint32_t message_id);
 
 #ifdef __cplusplus
 }

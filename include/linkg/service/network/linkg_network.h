@@ -45,6 +45,11 @@ int linkg_network_set_wifi_narrow_config(linkg_wifi_narrow_mode_t mode, uint16_t
 /****************************** WiFi生命周期 ******************************/
 
 int linkg_network_restart_wifi(void);
+int linkg_network_restart_wifi_with_mode_change(linkg_wifi_work_mode_t mode);
+
+/****************************** WiFi工作模式通知 ******************************/
+
+int linkg_network_handle_wifi_mode_change(uint8_t peer_node_id, uint32_t peer_generation, uint32_t message_id, linkg_wifi_work_mode_t mode);
 
 /****************************** Cellular配置 ******************************/
 

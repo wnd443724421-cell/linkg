@@ -16,6 +16,7 @@
 #include "linkg_thread.h"
 #include "linkg_time.h"
 #include "linkg_wifi.h"
+#include "linkg_wifi_ops.h"
 
 #include "network_cellular.h"
 #include "network_internal.h"
@@ -28,11 +29,13 @@
 
 /****************************** 模块常量 ******************************/
 
-#define LINKG_NETWORK_MANAGER_THREAD_NAME  "network-mgr"  // Network管理线程名称
-#define LINKG_NETWORK_WIFI_THREAD_NAME     "network-wifi" // Wi-Fi Owner线程名称
-#define LINKG_NETWORK_CELLULAR_THREAD_NAME "network-cell" // Cellular Owner线程名称
+#define LINKG_NETWORK_MANAGER_THREAD_NAME        "network-mgr"  // Network管理线程名称
+#define LINKG_NETWORK_WIFI_THREAD_NAME           "network-wifi" // Wi-Fi Owner线程名称
+#define LINKG_NETWORK_CELLULAR_THREAD_NAME       "network-cell" // Cellular Owner线程名称
 
-#define LINKG_NETWORK_MANAGER_POLL_MS      1000           // Manager最长等待时间
+#define LINKG_NETWORK_MANAGER_POLL_MS            1000           // Manager最长等待时间
+#define LINKG_NETWORK_WIFI_MODE_GRACE_MS         200U           // Wi-Fi模式通知发送宽限时间
+#define LINKG_NETWORK_WIFI_MODE_POLL_MS          50             // Wi-Fi模式切换等待检查周期
 
 /****************************** 管理上下文 ******************************/
 
@@ -46,39 +49,53 @@ typedef enum
 
 typedef struct
 {
-    linkg_thread_t                    task_thread;                 // 独占任务线程，不阻塞蜂窝管理
-    linkg_network_wifi_task_run_t     task_run;                    // 调用方提供的任务函数
-    linkg_network_wifi_task_finish_t  task_finish;                 // 恢复结束后通知调用方
-    void                             *task_context;                // 调用方上下文，完成前必须有效
-    linkg_network_task_phase_t        task_phase;                  // Wi-Fi独占任务阶段
-    uint64_t                          task_ready_at;               // 提交响应的发送宽限时间
-    int                               task_error;                  // 独占操作结果
-    bool                              task_released;               // 任务是否已经释放无线资源
-    bool                              task_fault;                  // 资源未释放时禁止再次启动无线Owner
-    bool                              task_cancel;                 // 任务取消请求
+    linkg_wifi_work_mode_t mode;            // AP通知的目标工作模式，UNKNOWN表示无请求
+    uint8_t                peer_node_id;    // 通知来源AP节点编号
+    uint32_t               peer_generation; // 通知来源Peer运行代际
+    uint32_t               message_id;      // AP工作模式通知编号
+} linkg_network_sta_mode_request_t;
 
-    linkg_thread_t                    cell_task_thread;                 // 独占任务线程，不阻塞Wi-Fi管理
-    linkg_network_cellular_task_run_t cell_task_run;                    // 调用方提供的任务函数
-    linkg_network_cellular_task_finish_t cell_task_finish;                 // 恢复结束后通知调用方
-    void                             *cell_task_context;                // 调用方上下文，完成前必须有效
-    linkg_network_task_phase_t        cell_task_phase;                  // Cellular独占任务阶段
-    uint64_t                          cell_task_ready_at;               // 提交响应的发送宽限时间
-    int                               cell_task_error;                  // 独占操作结果
-    bool                              cell_task_released;               // 任务是否已经释放无线资源
-    bool                              cell_task_fault;                  // 资源未释放时禁止再次启动无线Owner
-    bool                              cell_task_cancel;                 // 任务取消请求
+typedef struct
+{
+    linkg_thread_t                       task_thread;                  // 独占任务线程，不阻塞蜂窝管理
+    linkg_network_wifi_task_run_t        task_run;                     // 调用方提供的任务函数
+    linkg_network_wifi_task_finish_t     task_finish;                  // 恢复结束后通知调用方
+    void                                *task_context;                 // 调用方上下文，完成前必须有效
+    linkg_network_task_phase_t           task_phase;                   // Wi-Fi独占任务阶段
+    uint64_t                             task_ready_at;                // 提交响应的发送宽限时间
+    int                                  task_error;                   // 独占操作结果
+    bool                                 task_released;                // 任务是否已经释放无线资源
+    bool                                 task_fault;                   // 资源未释放时禁止再次启动无线Owner
+    bool                                 task_cancel;                  // 任务取消请求
 
-    bool                              cell_task_restore;          // 任务前蜂窝配置是否启用
-    bool                              cell_task_preparing;        // 已进入停止原Owner阶段
-    bool                              cell_recovery_requested;    // 待完成的启动检查或显式请求的安全恢复
-    bool                              cell_recovery_retryable;    // RF任务资源未释放，允许单独重试安全恢复
-    bool                              cell_task_ready;            // 启动遗留FTM检查已完成
+    linkg_thread_t                       cell_task_thread;             // 独占任务线程，不阻塞Wi-Fi管理
+    linkg_network_cellular_task_run_t    cell_task_run;                // 调用方提供的任务函数
+    linkg_network_cellular_task_finish_t cell_task_finish;             // 恢复结束后通知调用方
+    void                                *cell_task_context;            // 调用方上下文，完成前必须有效
+    linkg_network_task_phase_t           cell_task_phase;              // Cellular独占任务阶段
+    uint64_t                             cell_task_ready_at;           // 提交响应的发送宽限时间
+    int                                  cell_task_error;              // 独占操作结果
+    bool                                 cell_task_released;           // 任务是否已经释放无线资源
+    bool                                 cell_task_fault;              // 资源未释放时禁止再次启动无线Owner
+    bool                                 cell_task_cancel;             // 任务取消请求
 
-    int                               shutdown_result;             // Manager最近一次退出清理结果
+    bool                                 cell_task_restore;            // 任务前蜂窝配置是否启用
+    bool                                 cell_task_preparing;          // 已进入停止原Owner阶段
+    bool                                 cell_recovery_requested;      // 待完成的启动检查或显式请求的安全恢复
+    bool                                 cell_recovery_retryable;      // RF任务资源未释放，允许单独重试安全恢复
+    bool                                 cell_task_ready;              // 启动遗留FTM检查已完成
 
-    bool                              wifi_restart_requested;      // Wi-Fi独立重启请求
-    bool                              cellular_restart_requested;  // Cellular独立重启请求
+    int                                  shutdown_result;              // Manager最近一次退出清理结果
 
+    bool                                 wifi_restart_requested;       // Wi-Fi独立重启请求
+    bool                                 cellular_restart_requested;   // Cellular独立重启请求
+
+    // AP工作模式通知
+    linkg_wifi_work_mode_t               wifi_mode_restart_target;     // 待通知的目标Wi-Fi工作模式
+    uint64_t                             wifi_mode_restart_ready_at;   // 模式通知后的重启时间
+
+    // STA工作模式切换请求
+    linkg_network_sta_mode_request_t     sta_wifi_mode_request;        // 待处理的AP工作模式通知
 } linkg_network_manager_context_t;
 
 /****************************** 全局上下文 ******************************/
@@ -1062,6 +1079,7 @@ static int _linkg_network_manager_wait(linkg_thread_t *thread)
 {
     struct pollfd descriptor;
     int           wakeup_fd;
+    int           timeout_ms;
     int           ret;
 
     wakeup_fd = linkg_thread_get_wakeup_fd(thread);
@@ -1075,9 +1093,18 @@ static int _linkg_network_manager_wait(linkg_thread_t *thread)
     descriptor.fd     = wakeup_fd;
     descriptor.events = POLLIN;
 
+    pthread_mutex_lock(&g_network.lock);
+
+    timeout_ms =
+        g_network_manager.wifi_mode_restart_target != LINKG_WIFI_WORK_MODE_UNKNOWN ?
+        LINKG_NETWORK_WIFI_MODE_POLL_MS :
+        LINKG_NETWORK_MANAGER_POLL_MS;
+
+    pthread_mutex_unlock(&g_network.lock);
+
     do
     {
-        ret = poll(&descriptor, 1U, LINKG_NETWORK_MANAGER_POLL_MS);
+        ret = poll(&descriptor, 1U, timeout_ms);
     }
     while (ret < 0 && errno == EINTR && linkg_thread_is_running(thread));
 
@@ -1102,6 +1129,219 @@ static int _linkg_network_manager_wait(linkg_thread_t *thread)
     }
 
     return 0;
+}
+
+/**
+ * @brief 处理AP模式通知及发送宽限，判断是否允许执行Wi-Fi重启。
+ *
+ * 返回true时持有配置事务，由Manager完成本轮重启处理后释放。
+ * 返回false时不持有配置事务，保留请求等待下一轮处理。
+ */
+static bool _linkg_network_manager_prepare_wifi_mode_restart(void)
+{
+    linkg_wifi_config_t    config;
+    linkg_wifi_work_mode_t mode;
+    uint64_t               ready_at;
+    int                    ret;
+
+    ret = linkg_config_transaction_begin();
+    if (ret != 0)
+    {
+        return false;
+    }
+
+    pthread_mutex_lock(&g_network.lock);
+
+    mode     = g_network_manager.wifi_mode_restart_target;
+    ready_at = g_network_manager.wifi_mode_restart_ready_at;
+
+    pthread_mutex_unlock(&g_network.lock);
+
+    if (mode == LINKG_WIFI_WORK_MODE_UNKNOWN)
+    {
+        linkg_config_transaction_end();
+        return false;
+    }
+
+    // 避免向组网成员发送已经失效的目标模式。
+    ret = linkg_config_get_wifi(&config);
+    if (ret != 0 || config.wideband.work_mode != mode)
+    {
+        LINKG_LOG_WARN("NETWORK: Wi-Fi mode notification skipped, mode=%d, error=%d",
+                       (int)mode,
+                       ret);
+
+        return true;
+    }
+
+    if (ready_at != 0U)
+    {
+        if (linkg_time_elapsed_ms() >= ready_at)
+        {
+            return true;
+        }
+
+        linkg_config_transaction_end();
+
+        return false;
+    }
+
+    // 通知仅尝试一次，发送失败不影响本机重启。
+    ret = linkg_switch_notify_wifi_mode_change(mode);
+    if (ret != 0)
+    {
+        LINKG_LOG_WARN("NETWORK: Wi-Fi mode notification failed, mode=%d, error=%d",
+                       (int)mode,
+                       ret);
+    }
+
+    pthread_mutex_lock(&g_network.lock);
+
+    g_network_manager.wifi_mode_restart_ready_at = linkg_time_elapsed_ms() + LINKG_NETWORK_WIFI_MODE_GRACE_MS;
+
+    pthread_mutex_unlock(&g_network.lock);
+
+    linkg_config_transaction_end();
+
+    return false;
+}
+
+/**
+ * @brief 修正STA未使用且与新工作模式不兼容的AP信道。
+ */
+static void _linkg_network_manager_normalize_sta_wifi_config(linkg_wifi_config_t *config)
+{
+    linkg_wifi_config_t defaults;
+
+    if (!linkg_wifi_channel_valid(config->wideband.work_mode, config->ap.channel) ||
+        (config->wideband.work_mode == LINKG_WIFI_WORK_MODE_WIDE &&
+         !linkg_wifi_wide_channel_bandwidth_valid(config->ap.channel, config->wideband.wide_params.ap_bandwidth)))
+    {
+        linkg_wifi_config_set_default(&defaults);
+
+        config->ap.channel = defaults.ap.channel;
+    }
+}
+
+/**
+ * @brief 应用AP通知的STA工作模式配置。
+ *
+ * 返回true时持有配置事务，由Manager完成本轮重启处理后释放。
+ * 返回false时不持有配置事务，不新增重启请求。
+ */
+static bool _linkg_network_manager_prepare_sta_wifi_mode_restart(const linkg_network_sta_mode_request_t *request)
+{
+    linkg_config_t old_config;
+    linkg_config_t new_config;
+    int            restore_ret;
+    int            ret;
+
+    if (request == NULL ||
+        (request->mode != LINKG_WIFI_WORK_MODE_NARROW &&
+         request->mode != LINKG_WIFI_WORK_MODE_WIDE))
+    {
+        return false;
+    }
+
+    ret = linkg_config_transaction_begin();
+    if (ret != 0)
+    {
+        LINKG_LOG_WARN("NETWORK: STA Wi-Fi mode transaction unavailable, error=%d", ret);
+
+        return false;
+    }
+
+    // 确认异步请求仍然对应当前AP及最新通知。
+    if (!linkg_switch_wifi_mode_request_current(request->peer_node_id, request->peer_generation, request->message_id))
+    {
+        ret = -ESTALE;
+        goto out;
+    }
+
+    ret = linkg_config_create_snapshot(&old_config);
+    if (ret != 0)
+    {
+        goto out;
+    }
+
+    // 已经处于目标工作模式，不重复保存及重启。
+    if (old_config.links.wifi.wideband.work_mode == request->mode)
+    {
+        ret = 0;
+        goto out;
+    }
+
+    new_config = old_config;
+
+    new_config.links.wifi.wideband.work_mode = request->mode;
+
+    _linkg_network_manager_normalize_sta_wifi_config(&new_config.links.wifi);
+
+    ret = linkg_wifi_config_validate(&new_config.links.wifi);
+    if (ret != 0)
+    {
+        goto out;
+    }
+
+    ret = linkg_config_save(&new_config);
+    if (ret != 0)
+    {
+        goto out;
+    }
+
+    // 保存期间可能收到更新的模式通知，提交前再次检查。
+    if (!linkg_switch_wifi_mode_request_current(request->peer_node_id, request->peer_generation, request->message_id))
+    {
+        ret = -ESTALE;
+        goto rollback;
+    }
+
+    ret = linkg_config_replace(&new_config);
+    if (ret != 0)
+    {
+        goto rollback;
+    }
+
+    ret = linkg_network_set_wifi_config(&new_config.links.wifi);
+    if (ret != 0)
+    {
+        goto rollback;
+    }
+
+    LINKG_LOG_INFO("NETWORK: STA Wi-Fi mode changed, peer=%u, id=%u, old=%d, new=%d",
+                   (unsigned int)request->peer_node_id,
+                   (unsigned int)request->message_id,
+                   (int)old_config.links.wifi.wideband.work_mode,
+                   (int)request->mode);
+
+    return true;
+
+rollback:
+    restore_ret = linkg_config_save(&old_config);
+    if (restore_ret != 0)
+    {
+        LINKG_LOG_ERROR("NETWORK: restore STA Wi-Fi config file failed, error=%d",
+                        restore_ret);
+    }
+
+    restore_ret = linkg_config_replace(&old_config);
+    if (restore_ret != 0)
+    {
+        LINKG_LOG_ERROR("NETWORK: restore STA Wi-Fi global config failed, error=%d",
+                        restore_ret);
+    }
+
+out:
+    if (ret != 0)
+    {
+        LINKG_LOG_WARN("NETWORK: apply STA Wi-Fi mode failed, mode=%d, error=%d",
+                       (int)request->mode,
+                       ret);
+    }
+
+    linkg_config_transaction_end();
+
+    return false;
 }
 
 /****************************** Manager线程 ******************************/
@@ -1185,6 +1425,11 @@ static void _linkg_network_manager_thread(linkg_thread_t *thread, void *user_dat
     bool health_transaction;
     int  first_error;
     int  ret;
+    bool wifi_mode_pending;
+    bool wifi_mode_ready;
+    bool wifi_deferred;
+    linkg_network_sta_mode_request_t sta_mode_request;
+    bool                             sta_mode_ready;
 
     (void)user_data;
 
@@ -1203,30 +1448,87 @@ static void _linkg_network_manager_thread(linkg_thread_t *thread, void *user_dat
          */
         pthread_mutex_lock(&g_network.lock);
 
-        task_active      = g_network_manager.task_phase != LINKG_NETWORK_TASK_IDLE;
-        cell_task_active = g_network_manager.cell_task_phase != LINKG_NETWORK_TASK_IDLE;
-        cell_recovering  = g_network_manager.cell_recovery_requested;
-        cell_task_fault  = g_network_manager.cell_task_fault;
-        wifi_enabled     = g_network.wifi_config.enabled;
-        cellular_enabled = g_network.cellular_config.enabled;
+        task_active       = g_network_manager.task_phase != LINKG_NETWORK_TASK_IDLE;
+        cell_task_active  = g_network_manager.cell_task_phase != LINKG_NETWORK_TASK_IDLE;
+        cell_recovering   = g_network_manager.cell_recovery_requested;
+        cell_task_fault   = g_network_manager.cell_task_fault;
+        wifi_enabled      = g_network.wifi_config.enabled;
+        cellular_enabled  = g_network.cellular_config.enabled;
 
-        wifi_restart     = g_network_manager.wifi_restart_requested;
-        cellular_restart = g_network_manager.cellular_restart_requested;
+        wifi_restart      = g_network_manager.wifi_restart_requested;
+        cellular_restart  = g_network_manager.cellular_restart_requested;
+        wifi_mode_pending = g_network_manager.wifi_mode_restart_target != LINKG_WIFI_WORK_MODE_UNKNOWN;
+        sta_mode_request  = g_network_manager.sta_wifi_mode_request;
 
-        g_network_manager.wifi_restart_requested     = false;
+        if (!wifi_mode_pending)
+        {
+            g_network_manager.wifi_restart_requested = false;
+        }
+
         g_network_manager.cellular_restart_requested = false;
 
         pthread_mutex_unlock(&g_network.lock);
 
-        health_restart = !task_active && !wifi_restart && wifi_enabled &&
-                         !g_network_manager.task_fault && linkg_wifi_ap_recovery_required();
+        wifi_mode_ready = false;
+        wifi_deferred   = false;
+
+        if (wifi_mode_pending)
+        {
+            wifi_mode_ready = _linkg_network_manager_prepare_wifi_mode_restart();
+            wifi_deferred   = !wifi_mode_ready;
+            wifi_restart    = wifi_mode_ready;
+
+            if (wifi_mode_ready)
+            {
+                pthread_mutex_lock(&g_network.lock);
+
+                g_network_manager.wifi_restart_requested = false;
+
+                pthread_mutex_unlock(&g_network.lock);
+            }
+        }
+
+        sta_mode_ready = false;
+
+        if (sta_mode_request.mode != LINKG_WIFI_WORK_MODE_UNKNOWN &&
+            !task_active &&
+            !g_network_manager.task_fault)
+        {
+            sta_mode_ready = _linkg_network_manager_prepare_sta_wifi_mode_restart(&sta_mode_request);
+
+            if (sta_mode_ready)
+            {
+                wifi_restart = true;
+            }
+        }
+
+        health_restart = !wifi_deferred && !task_active && !wifi_restart &&
+                 wifi_enabled && !g_network_manager.task_fault &&
+                 linkg_wifi_ap_recovery_required();
+
         health_transaction = false;
+
         if (health_restart && linkg_config_transaction_begin() == 0)
         {
-            // 等待配置事务完成，沿用原完整重启和Maintenance所有权。
             health_transaction = true;
-            wifi_restart = true;
-            LINKG_LOG_WARN("NETWORK: AP service unhealthy, requesting Wi-Fi maintenance restart");
+
+            pthread_mutex_lock(&g_network.lock);
+
+            if (g_network_manager.wifi_mode_restart_target != LINKG_WIFI_WORK_MODE_UNKNOWN)
+            {
+                wifi_deferred = true;
+            }
+            else
+            {
+                wifi_restart = true;
+            }
+
+            pthread_mutex_unlock(&g_network.lock);
+
+            if (wifi_restart)
+            {
+                LINKG_LOG_WARN("NETWORK: AP service unhealthy, requesting Wi-Fi maintenance restart");
+            }
         }
 
         processed = true;
@@ -1234,7 +1536,7 @@ static void _linkg_network_manager_thread(linkg_thread_t *thread, void *user_dat
         {
             _linkg_network_manager_process_task();
         }
-        else if (!g_network_manager.task_fault)
+        else if (!wifi_deferred && !g_network_manager.task_fault)
         {
             processed = _linkg_network_manager_process_worker(&g_network.wifi_worker, wifi_enabled, wifi_restart, LINKG_LINK_ACCESS_WIFI);
             if (processed)
@@ -1251,15 +1553,42 @@ static void _linkg_network_manager_thread(linkg_thread_t *thread, void *user_dat
          * 旧Owner尚未回收时，保留未完成的Wi-Fi重启请求。
          * 不覆盖处理期间新到达的请求。
          */
-        if (!processed && wifi_restart)
+        if (wifi_mode_ready ||
+            sta_mode_request.mode != LINKG_WIFI_WORK_MODE_UNKNOWN ||
+            (!processed && wifi_restart))
         {
             pthread_mutex_lock(&g_network.lock);
 
-            g_network_manager.wifi_restart_requested = true;
+            if (wifi_mode_ready)
+            {
+                // AP模式通知已消费，Owner回收重试不再重复通知。
+                g_network_manager.wifi_mode_restart_target   = LINKG_WIFI_WORK_MODE_UNKNOWN;
+                g_network_manager.wifi_mode_restart_ready_at = 0U;
+            }
+
+            if (sta_mode_request.mode != LINKG_WIFI_WORK_MODE_UNKNOWN &&
+                g_network_manager.sta_wifi_mode_request.peer_node_id == sta_mode_request.peer_node_id &&
+                g_network_manager.sta_wifi_mode_request.peer_generation == sta_mode_request.peer_generation &&
+                g_network_manager.sta_wifi_mode_request.message_id == sta_mode_request.message_id)
+            {
+                // 仅清除本轮已经处理的STA请求，保留处理期间到达的新通知。
+                memset(&g_network_manager.sta_wifi_mode_request,
+                    0,
+                    sizeof(g_network_manager.sta_wifi_mode_request));
+            }
+
+            if (!processed && wifi_restart)
+            {
+                g_network_manager.wifi_restart_requested = true;
+            }
 
             pthread_mutex_unlock(&g_network.lock);
         }
 
+        if (wifi_mode_ready || sta_mode_ready)
+        {
+            linkg_config_transaction_end();
+        }
         if (!linkg_thread_is_running(thread))
         {
             break;
@@ -1598,6 +1927,128 @@ int _linkg_network_manager_request_wifi_restart(void)
 }
 
 /**
+ * @brief 提交AP工作模式通知及完整重启请求。
+ *
+ * 调用方必须持有配置事务，并已完成新Wi-Fi配置更新。
+ */
+int _linkg_network_manager_request_wifi_mode_restart(linkg_wifi_work_mode_t mode)
+{
+    int ret;
+
+    if (mode != LINKG_WIFI_WORK_MODE_NARROW &&
+        mode != LINKG_WIFI_WORK_MODE_WIDE)
+    {
+        return -EINVAL;
+    }
+
+    pthread_mutex_lock(&g_network.lock);
+
+    if (g_network.state != LINKG_NETWORK_STATE_RUNNING ||
+        !linkg_thread_is_started(&g_network.manager_thread) ||
+        !linkg_thread_is_running(&g_network.manager_thread))
+    {
+        pthread_mutex_unlock(&g_network.lock);
+        return -ESHUTDOWN;
+    }
+
+    if (g_network.role != LINKG_DEVICE_ROLE_AP)
+    {
+        pthread_mutex_unlock(&g_network.lock);
+        return -EOPNOTSUPP;
+    }
+
+    if (g_network_manager.task_fault ||
+        g_network_manager.task_phase != LINKG_NETWORK_TASK_IDLE)
+    {
+        pthread_mutex_unlock(&g_network.lock);
+        return -EBUSY;
+    }
+
+    if (g_network.wifi_config.wideband.work_mode != mode)
+    {
+        pthread_mutex_unlock(&g_network.lock);
+        return -EINVAL;
+    }
+
+    ret = linkg_thread_wakeup(&g_network.manager_thread);
+    if (ret != 0)
+    {
+        pthread_mutex_unlock(&g_network.lock);
+        return ret;
+    }
+
+    if (g_network_manager.wifi_mode_restart_target != mode)
+    {
+        g_network_manager.wifi_mode_restart_target   = mode;
+        g_network_manager.wifi_mode_restart_ready_at = 0U;
+    }
+
+    g_network_manager.wifi_restart_requested = true;
+
+    pthread_mutex_unlock(&g_network.lock);
+
+    return 0;
+}
+
+/**
+ * @brief 提交STA工作模式切换请求并唤醒Manager。
+ *
+ * 由Switch Worker调用，仅保存请求，不执行配置事务。
+ */
+int _linkg_network_manager_request_sta_wifi_mode(uint8_t peer_node_id, uint32_t peer_generation, uint32_t message_id, linkg_wifi_work_mode_t mode)
+{
+    int ret;
+
+    if ((mode != LINKG_WIFI_WORK_MODE_NARROW &&
+         mode != LINKG_WIFI_WORK_MODE_WIDE) ||
+        peer_generation == 0U ||
+        message_id == 0U)
+    {
+        return -EINVAL;
+    }
+
+    pthread_mutex_lock(&g_network.lock);
+
+    if (g_network.state != LINKG_NETWORK_STATE_RUNNING ||
+        !linkg_thread_is_started(&g_network.manager_thread) ||
+        !linkg_thread_is_running(&g_network.manager_thread))
+    {
+        pthread_mutex_unlock(&g_network.lock);
+        return -ESHUTDOWN;
+    }
+
+    if (g_network.role != LINKG_DEVICE_ROLE_STA)
+    {
+        pthread_mutex_unlock(&g_network.lock);
+        return -EOPNOTSUPP;
+    }
+
+    if (g_network_manager.task_fault ||
+        g_network_manager.task_phase != LINKG_NETWORK_TASK_IDLE)
+    {
+        pthread_mutex_unlock(&g_network.lock);
+        return -EBUSY;
+    }
+
+    ret = linkg_thread_wakeup(&g_network.manager_thread);
+    if (ret != 0)
+    {
+        pthread_mutex_unlock(&g_network.lock);
+        return ret;
+    }
+
+    // 尚未处理的旧请求由最新收到的有效通知覆盖。
+    g_network_manager.sta_wifi_mode_request.mode            = mode;
+    g_network_manager.sta_wifi_mode_request.peer_node_id    = peer_node_id;
+    g_network_manager.sta_wifi_mode_request.peer_generation = peer_generation;
+    g_network_manager.sta_wifi_mode_request.message_id      = message_id;
+
+    pthread_mutex_unlock(&g_network.lock);
+
+    return 0;
+}
+
+/**
  * @brief 请求Cellular独立重启。
  */
 int _linkg_network_manager_request_cellular_restart(void)
@@ -1633,6 +2084,8 @@ int linkg_network_wifi_task_start(linkg_network_wifi_task_run_t run, linkg_netwo
     if (g_network_manager.task_fault || !g_network.wifi_config.enabled || !g_network.wifi_worker.start_succeeded ||
         !linkg_thread_is_running(&g_network.wifi_worker.thread) ||
         g_network_manager.wifi_restart_requested ||
+        g_network_manager.wifi_mode_restart_target != LINKG_WIFI_WORK_MODE_UNKNOWN ||
+        g_network_manager.sta_wifi_mode_request.mode != LINKG_WIFI_WORK_MODE_UNKNOWN ||
         g_network_manager.cell_task_phase != LINKG_NETWORK_TASK_IDLE ||
         g_network_manager.task_phase != LINKG_NETWORK_TASK_IDLE)
     {

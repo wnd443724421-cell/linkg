@@ -28,6 +28,7 @@
 #include "switch_maintenance.h"
 #include "switch_plan.h"
 #include "switch_rx.h"
+#include "switch_tx.h"
 #include "switch_wire.h"
 
 /****************************** 全局上下文 ******************************/
@@ -486,10 +487,11 @@ int linkg_switch_deinit(void)
         goto out;
     }
 
-    g_switch.initialized   = false;
-    g_switch.packet_pool   = NULL;
-    g_switch.role          = LINKG_DEVICE_ROLE_UNKNOWN;
-    g_switch.local_node_id = LINKG_RESOURCE_NODE_ID_INVALID;
+    g_switch.initialized       = false;
+    g_switch.packet_pool       = NULL;
+    g_switch.role              = LINKG_DEVICE_ROLE_UNKNOWN;
+    g_switch.local_node_id     = LINKG_RESOURCE_NODE_ID_INVALID;
+    g_switch.wifi_mode_handler = NULL;
 
     // Switch退出时不保留任何Peer业务状态；安全代际编号仍留在进程内。
     _linkg_switch_reset_runtime_locked();
@@ -620,4 +622,198 @@ int linkg_switch_wakeup(void)
     pthread_mutex_unlock(&g_switch.lock);
 
     return ret;
+}
+
+/****************************** Wi-Fi工作模式通知 ******************************/
+
+/**
+ * @brief 向全部有效直接Peer冗余发送Wi-Fi工作模式通知。
+ *
+ * 仅允许AP调用，每个Peer只提交一次，不等待确认、不重试。
+ * 调用方为外部控制线程，不允许从Switch Worker或接收回调调用。
+ */
+int linkg_switch_notify_wifi_mode_change(linkg_wifi_work_mode_t mode)
+{
+    linkg_switch_wire_wifi_mode_change_t change;
+    linkg_packet_pool_t                 *packet_pool;
+    uint8_t                              peer_node_ids[LINKG_SWITCH_PEER_MAX];
+    uint32_t                             peer_generations[LINKG_SWITCH_PEER_MAX];
+    uint32_t                             message_id;
+    uint32_t                             peer_count;
+    uint32_t                             index;
+    int                                  first_error;
+    int                                  ret;
+
+    switch (mode)
+    {
+        case LINKG_WIFI_WORK_MODE_NARROW:
+        {
+            change.target_mode = LINKG_SWITCH_WIRE_WIFI_MODE_NARROW;
+            break;
+        }
+
+        case LINKG_WIFI_WORK_MODE_WIDE:
+        {
+            change.target_mode = LINKG_SWITCH_WIRE_WIFI_MODE_WIDE;
+            break;
+        }
+
+        default:
+        {
+            return -EINVAL;
+        }
+    }
+
+    peer_count  = 0U;
+    first_error = 0;
+
+    ret = pthread_mutex_trylock(&g_switch_lifecycle_lock);
+    if (ret != 0)
+    {
+        return -ret;
+    }
+
+    pthread_mutex_lock(&g_switch.lock);
+
+    if (!g_switch.initialized || g_switch.packet_pool == NULL)
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        pthread_mutex_unlock(&g_switch_lifecycle_lock);
+        return -ENODEV;
+    }
+
+    if (!g_switch.running)
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        pthread_mutex_unlock(&g_switch_lifecycle_lock);
+        return -ESHUTDOWN;
+    }
+
+    if (g_switch.role != LINKG_DEVICE_ROLE_AP)
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        pthread_mutex_unlock(&g_switch_lifecycle_lock);
+        return -EOPNOTSUPP;
+    }
+
+    packet_pool = g_switch.packet_pool;
+    message_id  = ++g_switch.next_wifi_mode_message_id;
+
+    if (message_id == LINKG_SWITCH_WIRE_MESSAGE_ID_INVALID)
+    {
+        message_id = ++g_switch.next_wifi_mode_message_id;
+    }
+
+    // 获取当前全部有效直接Peer的运行快照。
+    for (index = 0U; index < LINKG_SWITCH_PEER_MAX; index++)
+    {
+        if (!g_switch.peers[index].used)
+        {
+            continue;
+        }
+
+        peer_node_ids[peer_count]    = g_switch.peers[index].peer_node_id;
+        peer_generations[peer_count] = g_switch.peers[index].generation;
+
+        peer_count++;
+    }
+
+    pthread_mutex_unlock(&g_switch.lock);
+
+    // Switch状态锁外执行发送，避免与Scheduler产生锁嵌套。
+    for (index = 0U; index < peer_count; index++)
+    {
+        if (!linkg_switch_peer_generation_current(peer_node_ids[index], peer_generations[index]))
+        {
+            continue;
+        }
+
+        ret = linkg_switch_tx_send_wifi_mode_change(packet_pool, peer_node_ids[index], message_id, &change);
+        if (ret != 0)
+        {
+            LINKG_LOG_WARN("SWITCH: send Wi-Fi mode change failed, peer=%u, id=%u, error=%d",
+                           (unsigned int)peer_node_ids[index],
+                           (unsigned int)message_id,
+                           ret);
+
+            if (first_error == 0)
+            {
+                first_error = ret;
+            }
+        }
+    }
+
+    pthread_mutex_unlock(&g_switch_lifecycle_lock);
+
+    LINKG_LOG_INFO("SWITCH: Wi-Fi mode change notified, mode=%d, id=%u, peers=%u",
+                   (int)mode,
+                   (unsigned int)message_id,
+                   (unsigned int)peer_count);
+
+    return first_error;
+}
+
+/**
+ * @brief 设置STA工作模式通知处理回调。
+ *
+ * 仅允许在Switch初始化完成且Worker尚未运行时设置。
+ * 回调仅提交异步请求，不执行配置保存及Wi-Fi生命周期操作。
+ */
+int linkg_switch_set_wifi_mode_handler(linkg_switch_wifi_mode_handler_t handler)
+{
+    int ret;
+
+    pthread_mutex_lock(&g_switch_lifecycle_lock);
+    pthread_mutex_lock(&g_switch.lock);
+
+    ret = 0;
+
+    if (!g_switch.initialized)
+    {
+        ret = -ENODEV;
+    }
+    else if (g_switch.running ||
+             g_switch.handler_registered ||
+             linkg_thread_is_started(&g_switch.thread))
+    {
+        ret = -EBUSY;
+    }
+    else
+    {
+        g_switch.wifi_mode_handler = handler;
+    }
+
+    pthread_mutex_unlock(&g_switch.lock);
+    pthread_mutex_unlock(&g_switch_lifecycle_lock);
+
+    return ret;
+}
+
+/**
+ * @brief 判断STA模式切换请求是否仍对应当前Peer及最新通知。
+ */
+bool linkg_switch_wifi_mode_request_current(uint8_t peer_node_id, uint32_t peer_generation, uint32_t message_id)
+{
+    linkg_switch_peer_runtime_t *peer;
+    bool                         current;
+
+    current = false;
+
+    pthread_mutex_lock(&g_switch.lock);
+
+    if (g_switch.initialized &&
+        g_switch.running &&
+        g_switch.role == LINKG_DEVICE_ROLE_STA &&
+        message_id != LINKG_SWITCH_WIRE_MESSAGE_ID_INVALID)
+    {
+        peer = linkg_switch_find_peer_generation_locked(peer_node_id, peer_generation);
+        if (peer != NULL)
+        {
+            current = peer->role.sta.remote_wifi_mode_message_id == message_id;
+        }
+    }
+
+    pthread_mutex_unlock(&g_switch.lock);
+
+    return current;
 }

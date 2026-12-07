@@ -29,6 +29,10 @@
 #include "switch_member_status.h"
 #include "switch_plan_reconcile.h"
 
+/****************************** 模块常量 ******************************/
+
+#define LINKG_SWITCH_WIFI_MODE_MESSAGE_ID_HALF_RANGE 0x80000000U // 32位模式通知编号前后关系半区间
+
 /****************************** 内部辅助 ******************************/
 
 /**
@@ -58,6 +62,90 @@ static void _linkg_switch_runtime_log_error(const char *task, int error)
 }
 
 /**
+ * @brief 处理AP工作模式通知，过滤重复及过期消息后提交异步请求。
+ */
+static int _linkg_switch_runtime_process_wifi_mode_change(const linkg_switch_event_t *event)
+{
+    linkg_switch_peer_runtime_t     *peer;
+    linkg_switch_wifi_mode_handler_t handler;
+    linkg_wifi_work_mode_t           mode;
+    uint32_t                         current_id;
+    uint32_t                         delta;
+
+    if (event == NULL ||
+        event->message_id == LINKG_SWITCH_WIRE_MESSAGE_ID_INVALID)
+    {
+        return -EINVAL;
+    }
+
+    switch (event->payload.wifi_mode_change.target_mode)
+    {
+        case LINKG_SWITCH_WIRE_WIFI_MODE_NARROW:
+        {
+            mode = LINKG_WIFI_WORK_MODE_NARROW;
+            break;
+        }
+
+        case LINKG_SWITCH_WIRE_WIFI_MODE_WIDE:
+        {
+            mode = LINKG_WIFI_WORK_MODE_WIDE;
+            break;
+        }
+
+        default:
+        {
+            return -EINVAL;
+        }
+    }
+
+    pthread_mutex_lock(&g_switch.lock);
+
+    if (!g_switch.initialized || !g_switch.running)
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        return -ESHUTDOWN;
+    }
+
+    if (g_switch.role != LINKG_DEVICE_ROLE_STA)
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        return 0;
+    }
+
+    peer = linkg_switch_find_peer_generation_locked(event->peer_node_id, event->peer_generation);
+    if (peer == NULL)
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        return -ESTALE;
+    }
+
+    current_id = peer->role.sta.remote_wifi_mode_message_id;
+    delta      = event->message_id - current_id;
+
+    // 过滤重复及乱序到达的旧通知，支持32位消息编号回绕。
+    if (current_id != LINKG_SWITCH_WIRE_MESSAGE_ID_INVALID &&
+        (delta == 0U || delta >= LINKG_SWITCH_WIFI_MODE_MESSAGE_ID_HALF_RANGE))
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        return 0;
+    }
+
+    handler = g_switch.wifi_mode_handler;
+    if (handler == NULL)
+    {
+        pthread_mutex_unlock(&g_switch.lock);
+        return -ENOSYS;
+    }
+
+    peer->role.sta.remote_wifi_mode_message_id = event->message_id;
+
+    pthread_mutex_unlock(&g_switch.lock);
+
+    // Switch状态锁外通知上层，避免跨模块锁嵌套。
+    return handler(event->peer_node_id, event->peer_generation, event->message_id, mode);
+}
+
+/**
  * @brief 将单个Switch内部事件分发到对应业务模块。
  */
 static int _linkg_switch_runtime_process_event(const linkg_switch_event_t *event, uint64_t now_us)
@@ -79,6 +167,11 @@ static int _linkg_switch_runtime_process_event(const linkg_switch_event_t *event
         case LINKG_SWITCH_EVENT_MAINTENANCE_ACK_RX:
         {
             return linkg_switch_maintenance_process_event(event, now_us);
+        }
+
+        case LINKG_SWITCH_EVENT_WIFI_MODE_CHANGE_RX:
+        {
+            return _linkg_switch_runtime_process_wifi_mode_change(event);
         }
 
         default:

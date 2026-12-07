@@ -332,3 +332,41 @@ int linkg_switch_tx_send_member_status(linkg_packet_pool_t *pool, uint8_t peer_n
 
     return ret;
 }
+
+/**
+ * @brief 向指定STA冗余发送Wi-Fi工作模式通知。
+ */
+int linkg_switch_tx_send_wifi_mode_change(linkg_packet_pool_t *pool, uint8_t peer_node_id, uint32_t message_id, const linkg_switch_wire_wifi_mode_change_t *change)
+{
+    linkg_packet_t *packet;
+    size_t          wire_length;
+    int             ret;
+
+    if (change == NULL)
+    {
+        return -EINVAL;
+    }
+
+    packet      = NULL;
+    wire_length = 0U;
+
+    ret = _linkg_switch_tx_create_packet(pool, &packet);
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    ret = linkg_switch_wire_encode_wifi_mode_change(message_id,
+                                                    change,
+                                                    linkg_packet_data(packet),
+                                                    linkg_packet_capacity(packet),
+                                                    &wire_length);
+    if (ret == 0)
+    {
+        ret = _linkg_switch_tx_submit(peer_node_id, packet, wire_length);
+    }
+
+    linkg_packet_release(packet);
+
+    return ret;
+}

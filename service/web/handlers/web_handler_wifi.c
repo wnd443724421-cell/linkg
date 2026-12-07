@@ -349,8 +349,20 @@ int _linkg_web_handler_wifi_config_set(const cJSON *param, char **response)
             error_message = "更新Network WiFi配置失败";
             goto rollback;
         }
+
         restore_network = true;
-        ret = linkg_network_restart_wifi();
+
+        // AP宽窄带工作模式变化时，通知组网成员后再重启Wi-Fi。
+        if (running_role == LINKG_DEVICE_ROLE_AP &&
+            old_config.links.wifi.wideband.work_mode != new_config.links.wifi.wideband.work_mode)
+        {
+            ret = linkg_network_restart_wifi_with_mode_change(new_config.links.wifi.wideband.work_mode);
+        }
+        else
+        {
+            ret = linkg_network_restart_wifi();
+        }
+
         if (ret != 0)
         {
             error_message = "请求WiFi重启失败";
