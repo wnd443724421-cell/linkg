@@ -23,6 +23,7 @@ typedef struct
 } qd_usb_device_t;
 
 int qd_usb_scan(const char *port, int mode, qd_usb_device_t *device);
+int qd_usb_is_onboard(const qd_usb_device_t *device);
 int qd_usb_at_ready(const qd_usb_device_t *device);
 int qd_usb_open(const qd_usb_device_t *device);
 int qd_usb_close(int fd);

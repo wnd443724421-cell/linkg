@@ -14,9 +14,9 @@ third_party/qdloader/build.sh third_party/qdloader/out/arm
 
 | 指标 | 原厂全平台 `-O1 -s` | LinkG RG255AA-CN |
 | --- | ---: | ---: |
-| ELF 文件，字节 | 120,944 | 26,120 |
-| TEXT，字节 | 117,893 | 22,669 |
-| DATA，字节 | 1,040 | 456 |
+| ELF 文件，字节 | 120,944 | 26,128 |
+| TEXT，字节 | 117,893 | 23,198 |
+| DATA，字节 | 1,040 | 464 |
 | BSS，字节 | 1,541,832 | 17,280 |
 
 测量使用同一套 Tina ARM GCC 8.3.0 工具链及 ARMv7-A hard-float 目标参数。当前候选产物为 ARM EABI5 hard-float，解释器为 `/lib/ld-linux-armhf.so.3`，唯一的动态库依赖是 `libc.so.6`，最高符号版本为 GLIBC_2.17。LinkG 测试板为 glibc 2.29，已实机启动。产物经 strip，没有 `.symtab` 和调试段。两个独立输出目录构建结果字节一致。
@@ -29,7 +29,7 @@ third_party/qdloader/build.sh third_party/qdloader/out/arm
 ./qdloader -V
 ./qdloader -c -f RG255AACNAAR02A06M16_fbf.bin
 ./qdloader -q -s 1-1
-./qdloader -s 1-1 -f RG255AACNAAR02A06M16_fbf.bin -t RG255AACNAAR02A06M16
+./qdloader -f RG255AACNAAR02A06M16_fbf.bin -t RG255AACNAAR02A06M16
 ```
 
 `-c` 校验容器结构、型号、平台和整片擦除标志，不访问 USB。`-q` 通过正常态 AT 接口查询 ATI，结束时释放接口并恢复之前的驱动。烧录时传入 `-t` 可要求重启后的 `ATI Revision` 字段精确匹配预期。运行日志以单调时钟标注阶段。
@@ -46,7 +46,7 @@ Flash 状态在接受首个 bootloader 镜像前进入未知状态。此后发�
 
 实板在 Flash 写入约 20% 时断电后，重新上电枚举 `2ecc:3002`，GETVERSION 返回 `LAPW / 5002 / 04252024`。该特征进入现有 ROM TIM/DKB 接力路径，不作为 Flash Loader 识别；其他未知处理器仍拒绝。新增模拟握手测试，完整掉电救援链路仍需实板复验。
 
-正常态默认要求找到唯一的 `2c7c:600b` 且 USB product 是 `RG255AA-CN`。`-s` 可传 USB 物理端口名或完整的 `/sys/bus/usb/devices/...` 路径。进入下载模式后锁定选中的物理端口。对于已经处于 `2ecc:3002` 的救援设备，需要传明确的 `-s` 并由操作者核实该端口上的实物型号，下载态 USB ID 可被其他 ASR 设备共用。
+升级命令默认自动发现唯一的正常态或下载态目标。正常态要求 `2c7c:600b` 且 USB product 为 `RG255AA-CN`。下载态的 `2ecc:3002` 可由其他 ASR 设备共用，自动选中后还要验证目标接在 LinkG 的 T113 USB1 控制器根端口 1 上，USB 总线号可以变化。发现多个候选时拒绝升级。`-q` 只查正常态。`-s` 可用来显式指定已核实的物理端口名或完整的 `/sys/bus/usb/devices/...` 路径。烧录过程中锁定已选的物理端口。
 若操作开始时已经处于下载态，退出码 1 同样不证明旧固件完整。上层应维持蜂窝独占，直到同一物理端口恢复正常 USB、AT 驱动及 ATI 回读，或转入人工救援。
 
 ## 原厂路径与裁剪差异

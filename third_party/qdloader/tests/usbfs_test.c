@@ -22,6 +22,17 @@ static int is_case(const char *name)
     return strcmp(test_name, name) == 0;
 }
 
+char *__wrap_realpath(const char *path, char *resolved)
+{
+    assert(strcmp(path, "/sys/bus/usb/devices/7-1/../..") == 0);
+    const char *name = is_case("topology-ehci") ? "4200000.ehci1-controller" :
+                       is_case("topology-ohci") ? "4200400.ohci1-controller" :
+                                                 "4101000.ehci0-controller";
+    strcpy(resolved, "/sys/devices/platform/soc@3000000/");
+    strcat(resolved, name);
+    return resolved;
+}
+
 void qd_log(const char *format, ...)
 {
     (void)format;
@@ -113,6 +124,17 @@ int main(int argc, char **argv)
 {
     assert(argc == 2);
     test_name = argv[1];
+    if (strncmp(test_name, "topology-", 9) == 0)
+    {
+        qd_usb_device_t target = { .port = "7-1", .bus = 7 };
+        if (is_case("topology-downstream"))
+        {
+            strcpy(target.port, "7-1.1");
+        }
+        assert(qd_usb_is_onboard(&target) == (is_case("topology-ehci") || is_case("topology-ohci")));
+        return 0;
+    }
+
     const qd_usb_device_t device = { .node = "/dev/bus/usb/001/002", .mode = QD_USB_NORMAL };
     int fd = qd_usb_open(&device);
 

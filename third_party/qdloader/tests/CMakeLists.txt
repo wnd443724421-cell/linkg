@@ -14,7 +14,7 @@ target_compile_definitions(qdloader_wtp_fixture PRIVATE
 add_executable(qdloader_exit_test exit_test.c ../upgrade.c $<TARGET_OBJECTS:qdloader_wtp_fixture>)
 add_executable(qdloader_fbf_test fbf_test.c)
 add_executable(qdloader_usbfs_test usbfs_test.c ../usbfs/usbfs.c)
-target_link_options(qdloader_usbfs_test PRIVATE -Wl,--wrap=open,--wrap=read,--wrap=close,--wrap=ioctl)
+target_link_options(qdloader_usbfs_test PRIVATE -Wl,--wrap=open,--wrap=read,--wrap=close,--wrap=ioctl,--wrap=realpath)
 target_link_options(qdloader_exit_test PRIVATE -Wl,--wrap=open)
 target_compile_definitions(qdloader_exit_test PRIVATE
     clock_gettime=mock_clock_gettime
@@ -50,13 +50,15 @@ foreach(test
     flash-timeout flash-error flash-io
     usb-not-recovered wrong-version close-after-flash no-target
     rom-handoff rom-handoff-timeout rom-repeat switch-flood query-driver-missing
+    auto-normal auto-download auto-other-port auto-multiple auto-query-download manual-other-port
 )
     add_test(NAME qdloader.exit.${test} COMMAND qdloader_exit_test ${test})
     set_tests_properties(qdloader.exit.${test} PROPERTIES TIMEOUT 10)
 endforeach()
 
 
-foreach(test restore-unbound claim-failed-restore restore-failed already-restored)
+foreach(test restore-unbound claim-failed-restore restore-failed already-restored
+    topology-ehci topology-ohci topology-other topology-downstream)
     add_test(NAME qdloader.usbfs.${test} COMMAND qdloader_usbfs_test ${test})
     set_tests_properties(qdloader.usbfs.${test} PROPERTIES TIMEOUT 10)
 endforeach()

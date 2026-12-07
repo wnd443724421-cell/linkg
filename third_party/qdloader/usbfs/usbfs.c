@@ -16,6 +16,7 @@
 #include <endian.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/usb/ch9.h>
 #include <linux/usbdevice_fs.h>
 #include <stdint.h>
@@ -29,9 +30,12 @@
 
 /****************************** 模块常量 ******************************/
 
-#define QD_USB_ROOT       "/sys/bus/usb/devices" // USB 设备的 sysfs 目录
-#define QD_USB_BULK_BYTES (16 * 1024)           // 原厂单次接收上限
-#define QD_USB_AT_IFACE   3                    // RG255AA-CN 正常 AT 接口号
+#define QD_USB_ROOT         "/sys/bus/usb/devices"    // USB 设备的 sysfs 目录
+#define QD_USB_BULK_BYTES   (16 * 1024)               // 原厂单次接收上限
+#define QD_USB_AT_IFACE     3                         // RG255AA-CN 正常 AT 接口号
+#define QD_LINKG_USB_PORT   1                         // 板载模组接 T113 USB1 根端口 1
+#define QD_LINKG_USB_EHCI   "4200000.ehci1-controller" // 高速控制器的 sysfs 名称
+#define QD_LINKG_USB_OHCI   "4200400.ohci1-controller" // 同一物理接口的全速伴随控制器
 
 /****************************** 全局上下文 ******************************/
 
@@ -208,6 +212,32 @@ int qd_usb_scan(const char *port, int mode, qd_usb_device_t *device)
     }
     closedir(dir);
     return found ? found : mismatch;
+}
+
+/**
+ * @brief 按 T113 USB1 控制器和根端口识别 LinkG 板载模组。
+ */
+int qd_usb_is_onboard(const qd_usb_device_t *device)
+{
+    char root_port[sizeof(device->port)];
+    char sysfs[128];
+    char resolved[PATH_MAX];
+
+    snprintf(root_port, sizeof(root_port), "%u-%u", device->bus, QD_LINKG_USB_PORT);
+    if (strcmp(device->port, root_port) != 0)
+    {
+        return 0;
+    }
+
+    snprintf(sysfs, sizeof(sysfs), QD_USB_ROOT "/%.63s/../..", device->port);
+    if (realpath(sysfs, resolved) == NULL)
+    {
+        return 0;
+    }
+
+    const char *controller = strrchr(resolved, '/');
+    return controller && (strcmp(controller + 1, QD_LINKG_USB_EHCI) == 0 ||
+                          strcmp(controller + 1, QD_LINKG_USB_OHCI) == 0);
 }
 
 /**

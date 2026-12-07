@@ -383,13 +383,20 @@ static int qd_switch_download(int fd, const char *node)
 static int qd_run(const char *port, const char *revision, int version_only, qd_flash_state_t *flash_state)
 {
     qd_usb_device_t device;
-    int mode = (version_only || port == NULL) ? QD_USB_NORMAL : -1;
+    int mode = version_only ? QD_USB_NORMAL : -1;
     int ret = qd_wait_usb(port, mode, &device);
     if (ret < 0)
     {
         qd_log("RG255AA-CN scan: %s\n", strerror(-ret));
         return ret;
     }
+    if (port == NULL && device.mode == QD_USB_DOWNLOAD && !qd_usb_is_onboard(&device))
+    {
+        qd_log("Download USB at %s is outside the LinkG modem port; verify the device and pass -s\n",
+               device.port);
+        return -ENODEV;
+    }
+
     char selected[sizeof(device.port)];
     memcpy(selected, device.port, sizeof(selected));
     qd_log("Selected USB port %s at %s\n", selected, device.node);
