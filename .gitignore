@@ -21,3 +21,4 @@ output/bin/
 /build-native/
 **/__pycache__/
 /output/bin/arm/linkg
+/output/
