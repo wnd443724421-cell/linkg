@@ -15,7 +15,7 @@ third_party/qdloader/build.sh third_party/qdloader/out/arm
 | 指标 | 原厂全平台 `-O1 -s` | LinkG RG255AA-CN |
 | --- | ---: | ---: |
 | ELF 文件，字节 | 120,944 | 22,028 |
-| TEXT，字节 | 117,893 | 18,991 |
+| TEXT，字节 | 117,893 | 19,879 |
 | DATA，字节 | 1,040 | 460 |
 | BSS，字节 | 1,541,832 | 16,604 |
 
@@ -43,6 +43,10 @@ third_party/qdloader/build.sh third_party/qdloader/out/arm
 3. `fbfdownloader_main → WtptpDownLoad_GetDeviceBootType → WtptpDownLoad_DownloadImage` 保留 PREAMBLE、MESSAGE、GETVERSION、SELECTIMAGE、VERIFYIMAGE、DATAHEADER、DATA、DONE 和 DISCONNECT。若进入 ROM，按请求发送 DKB TIM 与 DKB，再重新枚举。正常软件切入的下载态实测直接报告 `NZA3 / 3311 / 06012014`，发送 Flash TIM 和三段式 FBFD。USB Bulk 发送超时 3000 ms、WTP 接收超时 5000 ms、协商数据块、原厂普通包大小及 500 ms Flash 轮询间隔保留。
 4. 原厂 `PlatformReady` 或 `PlatformDisconnect` 结束写入轮询。旧下载节点退出后，工具在同一物理 USB 端口等待正常态和 AT 字符设备。每次 ATI 只在收到完整版本行及终止 OK 后才判为有效，指定 `-t` 时还要求版本完全一致。释放 USBFS 并确认同一 USB 实例的 AT 字符设备恢复后退出成功。USB 和 ATI 共用约 165 秒的慢启动轮询预算。超时报告错误，烧录操作不重试。
 5. 移除 Unisoc PAC/FDL/NV 读写与合并、Aboot、MTK ADB、其他 USB 模组表、Android/厂商诊断开关及闲置接口。现有 RG255AA-CN FBF 容器已自带目标端的擦写配置与数据，主机原流程没有 NV 备份或重写命令。保留 FBF 内容原样及量产/校准相关区段的原厂处理，检查量产身份时以板测 IMEI 前后摘要为准。包里包含 `ReliableData`、RF 镜像等，主机没有把这些区段改写、跳过或改为全片擦除。
+
+普通 WTP 回包校验实际头部长度、声明的载荷长度和响应命令。PREAMBLE 握手保留短回包格式，DATA 在 ROM 和 bootloader 路径都检查 ACK。收到设备 WTP 错误报告时记录原始错误码并停止，主机无法据此确认固件写入成功。
+
+Flash 完成轮询使用独立的 300 秒单调时钟截止时间。这是 LinkG 的主机侧异常上限，参考原厂代码中 12 MB/120 秒的进度估算注释和本板约 45 秒的写入实测留出余量。截止时间约束轮询及剩余 USB 收发时间，正常收到完成通知后立即继续。到期报告 Flash 最终状态未知，不发出复位或自动重刷命令。烧录成功后的 USB 与 ATI 仍共用原有的 165 秒就绪预算。
 
 第一阶段固定等待的实板基线见 [BOARD_VALIDATION.md](BOARD_VALIDATION.md)。
 

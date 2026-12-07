@@ -26,6 +26,7 @@ int qd_usb_scan(const char *port, int mode, qd_usb_device_t *device);
 int qd_usb_at_ready(const qd_usb_device_t *device);
 int qd_usb_open(const qd_usb_device_t *device);
 int qd_usb_close(int fd);
+int qd_usb_send(int fd, const void *data, size_t length, unsigned timeout_ms);
 int sendSync(int fd, const void *data, size_t length, int need_zlp);
 int recvSync(int fd, void *data, size_t length, unsigned timeout_ms);
 

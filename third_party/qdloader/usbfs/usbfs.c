@@ -345,20 +345,15 @@ int qd_usb_close(int fd)
 /****************************** 数据发送 ******************************/
 
 /**
- * @brief 以原厂 3000 ms 参数发送 Bulk，WTP 和 RG255 AT 均不拆包。
+ * @brief 按调用方给出的超时发送一个完整的 Bulk 请求。
  */
-int sendSync(int fd, const void *data, size_t length, int need_zlp)
+int qd_usb_send(int fd, const void *data, size_t length, unsigned timeout_ms)
 {
-    if (need_zlp)
-    {
-        errno = EINVAL;
-        return -1;
-    }
     struct usbdevfs_bulktransfer bulk =
     {
         .ep = g_qd_usb_out,
         .len = length,
-        .timeout = 3000,
+        .timeout = timeout_ms,
         .data = (void *)data,
     };
     int ret = ioctl(fd, USBDEVFS_BULK, &bulk);
@@ -369,6 +364,19 @@ int sendSync(int fd, const void *data, size_t length, int need_zlp)
         errno = error;
     }
     return ret;
+}
+
+/**
+ * @brief 按原厂 3000 ms 超时发送 Bulk。
+ */
+int sendSync(int fd, const void *data, size_t length, int need_zlp)
+{
+    if (need_zlp)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    return qd_usb_send(fd, data, length, 3000);
 }
 
 /****************************** 数据接收 ******************************/
