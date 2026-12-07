@@ -518,12 +518,17 @@ int WtptpDownLoad_GetDeviceBootType(struct CBinFileWtp *me, qd_flash_state_t *fl
                 status->Data[3], status->Data[2], status->Data[1], status->Data[0],
                 le32toh(*(uint32_t *)&status->Data[4]),
                 status->Data[11], status->Data[10], status->Data[9], status->Data[8]);
-        if (memcmp(&status->Data[8], "3AZN", 4) != 0)
+        // 正常烧录使用NZA3 Loader；实板掉电救援的BootROM回报LAPW/5002/04252024。
+        int nezha = memcmp(&status->Data[8], "3AZN", 4) == 0;
+        int rom   = memcmp(&status->Data[8], "WPAL", 4) == 0 &&
+                    memcmp(status->Data, "2005", 4) == 0 &&
+                    le32toh(*(uint32_t *)&status->Data[4]) == 0x04252024;
+        if (!nezha && !rom)
         {
-            dprintf("Unexpected WTP processor for RG255AA-CN\n");
+            dprintf("Unexpected WTP processor or BootROM signature for RG255AA-CN\n");
             return -1;
         }
-        int loader = memcmp(status->Data, "1133", 4) == 0 &&
+        int loader = nezha && memcmp(status->Data, "1133", 4) == 0 &&
                      le32toh(*(uint32_t *)&status->Data[4]) == 0x06012014;
         if (i && loader != bootloader)
         {

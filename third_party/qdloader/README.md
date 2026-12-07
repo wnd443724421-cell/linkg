@@ -44,6 +44,8 @@ third_party/qdloader/build.sh third_party/qdloader/out/arm
 
 Flash 状态在接受首个 bootloader 镜像前进入未知状态。此后发生设备错误报告、传输失败或完成超时，都按退出码 3 处理。LinkG 的正式调用需传目标版本，并在启动工具前取得蜂窝独占。
 
+实板在 Flash 写入约 20% 时断电后，重新上电枚举 `2ecc:3002`，GETVERSION 返回 `LAPW / 5002 / 04252024`。该特征进入现有 ROM TIM/DKB 接力路径，不作为 Flash Loader 识别；其他未知处理器仍拒绝。新增模拟握手测试，完整掉电救援链路仍需实板复验。
+
 正常态默认要求找到唯一的 `2c7c:600b` 且 USB product 是 `RG255AA-CN`。`-s` 可传 USB 物理端口名或完整的 `/sys/bus/usb/devices/...` 路径。进入下载模式后锁定选中的物理端口。对于已经处于 `2ecc:3002` 的救援设备，需要传明确的 `-s` 并由操作者核实该端口上的实物型号，下载态 USB ID 可被其他 ASR 设备共用。
 
 ## 原厂路径与裁剪差异

@@ -125,6 +125,13 @@ int recvSync(int fd, void *data, size_t length, unsigned timeout_ms)
             memcpy(status->Data, rom ? "0000" : "1133", 4);
             value(status, 4, 0x06012014);
             memcpy(status->Data + 8, "3AZN", 4);
+            if (is_case("rom-lapw") || is_case("rom-lapw-invalid"))
+            {
+                memcpy(status->Data, "2005", 4);
+                value(status, 4, is_case("rom-lapw") ? 0x04252024 : 0x04252025);
+                memcpy(status->Data + 8, "WPAL", 4);
+            }
+            if (is_case("rom-unknown-processor")) memcpy(status->Data + 8, "UNKN", 4);
             if (is_case("truncated-payload")) return header + 11;
             break;
         case SELECTIMAGE:
@@ -193,7 +200,7 @@ int main(int argc, char **argv)
         assert(ret == 0 && flash_state == QD_FLASH_COMPLETED && disconnects == 1);
         assert(flash_messages == (is_case("ready-first") ? 1 : 2));
     }
-    else if (is_case("rom-normal") || is_case("rom-reverse-order"))
+    else if (is_case("rom-normal") || is_case("rom-reverse-order") || is_case("rom-lapw"))
     {
         assert(ret == 10 && flash_state == QD_FLASH_NOT_STARTED && disconnects == 1 && flash_messages == 0 && data_replies == 4);
     }
@@ -209,6 +216,8 @@ int main(int argc, char **argv)
         {
             assert(flash_state == QD_FLASH_UNKNOWN);
         }
+        if (is_case("rom-lapw-invalid") || is_case("rom-unknown-processor"))
+            assert(image_count == 0 && flash_messages == 0 && data_replies == 0);
         if (is_case("repeat-tim") || is_case("repeat-fbf") ||
             is_case("rom-repeat-tim") || is_case("rom-repeat-dkb"))
         {

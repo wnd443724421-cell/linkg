@@ -17,6 +17,7 @@ endforeach()
 
 foreach(test
     normal ready-first disconnect-loss rom-normal
+    rom-lapw rom-lapw-invalid rom-unknown-processor
     error-handshake error-first error-later error-length
     short-header truncated-payload verify-nack
     rom-nack rom-wrong-command fast-nack
