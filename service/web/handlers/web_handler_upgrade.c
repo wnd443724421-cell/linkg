@@ -61,7 +61,7 @@ int _linkg_web_handler_upgrade_status_get(const cJSON *param, char **response)
     int                   ret;
 
     (void)param;
-    path = linkg_release_path("LINKG_OTA_TEST_STATE", "/app/version_state.json");
+    path = linkg_release_path("LINKG_OTA_TEST_STATE", LINKG_VERSION_STATE_PATH);
     ret = linkg_release_load(path, &state);
     if (ret != 0)
     {

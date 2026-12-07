@@ -7,7 +7,10 @@ Supervisor不安装 OTA 包或刷写 Kernel；这些由 LinkG Upgrade Worker 负
 ## 文件与启动
 
 ~~~text
-/app/version_state.json
+/app/version/version_state.json
+/app/version/version_state.json.lock
+/app/version/version_state.json.ota.lock
+/app/version/upgrade_failure.json（按需生成）
 /app/releases/v1/bin/linkg
 /app/releases/v2/bin/linkg
 /app/current -> /app/releases/v1 或 /app/releases/v2
@@ -16,6 +19,8 @@ Supervisor不安装 OTA 包或刷写 Kernel；这些由 LinkG Upgrade Worker 负
 /www/current -> /www/releases/v1 或 /www/releases/v2
 /var/run/linkg-supervisor.lock
 ~~~
+
+出厂部署必须在 Supervisor 启动前创建 `/app/version/` 并安装有效的 `version_state.json`；锁文件由程序创建。不读取旧目录下的状态文件。LinkG、Supervisor 及 SDK 出厂文件必须使用同一路径。
 
 版本 JSON 只有以下结构，空对象表示未安装，不能启动；兼容旧版缺少 upgrade_state 时按 idle 读取：
 
@@ -43,7 +48,7 @@ LinkG与Supervisor共用严格解析器及原子保存。运行期通过 version
 ~~~bash
 /usr/sbin/linkg-supervisor \
     --lock-file /var/run/linkg-supervisor.lock \
-    --state-file /app/version_state.json \
+    --state-file /app/version/version_state.json \
     --app-root /app \
     --web-root /www
 ~~~

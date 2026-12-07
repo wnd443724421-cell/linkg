@@ -2,7 +2,7 @@
 
 入口：`#/system/upgrade`。上传接口为 `POST /cgi-bin/upgrade` 原始文件字节流，Content-Length 最大 64 MiB，不能使用 multipart/form-data。CGI 成功只表示上传到 `/tmp/upgrade.tar.gz`。
 
-WebCmd 1021 需参数 `{"confirm":true}`，返回 accepted 只表示任务已接收。1022 每次读取 `/app/version_state.json` 的 upgrade_state；文件损坏或不可读返回明确错误，不使用内存 idle 冒充结果。
+WebCmd 1021 需参数 `{"confirm":true}`，返回 accepted 只表示任务已接收。1022 每次读取 `/app/version/version_state.json` 的 upgrade_state；文件损坏或不可读返回明确错误，不使用内存 idle 冒充结果。
 
 ## 后台顺序
 

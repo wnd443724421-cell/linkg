@@ -7,12 +7,13 @@
 #define SUPERVISOR_CONFIG_H
 
 #include "linkg_boot_env.h"
+#include "linkg_release_state.h"
 
 /****************************** 模块常量 ******************************/
 
 #define SUPERVISOR_DEFAULT_PROGRAM    "/app/current/bin/linkg"         // 当前版本可执行文件
 #define SUPERVISOR_DEFAULT_LOCK_FILE  "/var/run/linkg-supervisor.lock" // Tina运行目录中的进程锁
-#define SUPERVISOR_DEFAULT_STATE_FILE "/app/version_state.json"        // LinkG和Supervisor共用的版本状态
+#define SUPERVISOR_DEFAULT_STATE_FILE LINKG_VERSION_STATE_PATH         // LinkG和Supervisor共用的版本状态
 #define SUPERVISOR_DEFAULT_APP_ROOT   "/app"                           // App版本目录根路径
 #define SUPERVISOR_DEFAULT_WEB_ROOT   "/www"                           // Web版本目录根路径
 #define SUPERVISOR_ENV_LOCK_FILE      LINKG_BOOT_ENV_LOCK_FILE         // ENV事务锁，写入工具继承持有

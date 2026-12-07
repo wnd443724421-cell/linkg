@@ -58,7 +58,7 @@ static int _upgrade_commit_kernel(const linkg_release_state_t *state)
  */
 const char *upgrade_commit_state_path(void)
 {
-    return linkg_release_path("LINKG_OTA_TEST_STATE", "/app/version_state.json");
+    return linkg_release_path("LINKG_OTA_TEST_STATE", LINKG_VERSION_STATE_PATH);
 }
 
 /**

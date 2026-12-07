@@ -32,7 +32,7 @@
 
 /****************************** 模块常量 ******************************/
 
-#define UPGRADE_INSTALL_STATE_PATH      linkg_release_path("LINKG_OTA_TEST_STATE", "/app/version_state.json") // Supervisor版本状态，只读
+#define UPGRADE_INSTALL_STATE_PATH      linkg_release_path("LINKG_OTA_TEST_STATE", LINKG_VERSION_STATE_PATH)  // Supervisor版本状态，只读
 #define UPGRADE_INSTALL_APP_ROOT        linkg_release_path("LINKG_OTA_TEST_APP_ROOT", "/app")                 // App安装根目录
 #define UPGRADE_INSTALL_WEB_ROOT        linkg_release_path("LINKG_OTA_TEST_WEB_ROOT", "/www")                 // Web安装根目录
 #define UPGRADE_INSTALL_COPY_PROGRAM    "/bin/cp"                                                             // BusyBox cp可执行路径

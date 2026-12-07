@@ -11,6 +11,9 @@
 
 /****************************** 模块常量 ******************************/
 
+#define LINKG_VERSION_DIR        "/app/version"                           // 持久化版本信息目录
+#define LINKG_VERSION_STATE_PATH LINKG_VERSION_DIR "/version_state.json"  // LinkG和Supervisor共用版本状态
+
 #define LINKG_RELEASE_FAILURE_STAGE_MAX   40U  // 失败阶段名称容量
 #define LINKG_RELEASE_FAILURE_CHECK_MAX   40U  // 失败检查项名称容量
 #define LINKG_RELEASE_FAILURE_TIME_MAX    32U  // UTC时间字符串容量
