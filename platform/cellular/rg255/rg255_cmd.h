@@ -70,6 +70,7 @@ int rg255_cmd_test(at_channel_t *channel);
 int rg255_cmd_set_echo(at_channel_t *channel, bool enable);
 int rg255_cmd_enable_cmee(at_channel_t *channel);
 int rg255_cmd_disable_sleep(at_channel_t *channel);
+int rg255_cmd_query_firmware_version(at_channel_t *channel, char *response, int response_size);
 
 /****************************** SIM接口 ******************************/
 

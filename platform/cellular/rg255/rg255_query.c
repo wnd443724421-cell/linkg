@@ -1738,6 +1738,56 @@ static rg255_pdp_type_t _rg255_query_map_pdp_type(const char *text)
     return RG255_PDP_TYPE_UNKNOWN;
 }
 
+/****************************** 固件版本查询 ******************************/
+
+/**
+ * @brief 查询并校验RG255固件版本字符串。
+ */
+int rg255_query_firmware_version(at_channel_t *channel, char *version, size_t capacity)
+{
+    char  response[RG255_QUERY_RESPONSE_SIZE];
+    char *text;
+    char *cursor;
+    int   ret;
+
+    if (version == NULL || capacity == 0U)
+    {
+        return -EINVAL;
+    }
+
+    version[0] = '\0';
+
+    if (channel == NULL)
+    {
+        return -EINVAL;
+    }
+
+    response[0] = '\0';
+
+    ret = rg255_cmd_query_firmware_version(channel, response, sizeof(response));
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    text = _rg255_query_trim(response);
+    if (*text == '\0')
+    {
+        return -EBADMSG;
+    }
+
+    // 版本号为单行可打印文本，拒绝多行或控制字符。
+    for (cursor = text; *cursor != '\0'; cursor++)
+    {
+        if (!isprint((unsigned char)*cursor))
+        {
+            return -EBADMSG;
+        }
+    }
+
+    return _rg255_query_copy_text(version, capacity, text);
+}
+
 /****************************** SIM查询 ******************************/
 
 /**

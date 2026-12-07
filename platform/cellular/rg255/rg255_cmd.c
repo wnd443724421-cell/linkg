@@ -374,6 +374,14 @@ int rg255_cmd_disable_sleep(at_channel_t *channel)
     return _rg255_cmd_exec(channel, "AT+QSCLK=0", RG255_CMD_TIMEOUT_DEFAULT_MS);
 }
 
+/**
+ * @brief 查询RG255固件版本原始文本。
+ */
+int rg255_cmd_query_firmware_version(at_channel_t *channel, char *response, int response_size)
+{
+    return _rg255_cmd_exec_plain_text(channel, "AT+GMR", RG255_CMD_TIMEOUT_QUERY_MS, response, response_size);
+}
+
 /****************************** SIM接口 ******************************/
 
 /**

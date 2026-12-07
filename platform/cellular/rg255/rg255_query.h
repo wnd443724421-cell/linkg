@@ -120,6 +120,10 @@ typedef struct
     rg255_sim_insert_state_t state;   // 当前SIM插入检测状态
 } rg255_sim_status_urc_t;
 
+/****************************** 固件版本查询 ******************************/
+
+int rg255_query_firmware_version(at_channel_t *channel, char *version, size_t capacity);
+
 /****************************** SIM查询 ******************************/
 
 int rg255_query_sim_state(at_channel_t *channel, linkg_cellular_sim_state_t *state);
