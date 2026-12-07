@@ -44,7 +44,8 @@ typedef enum
     LINKG_UPGRADE_STAGE_KERNEL_WRITE,           // 写入非稳定Kernel槽位
     LINKG_UPGRADE_STAGE_KERNEL_VERIFY,          // 读回校验Kernel镜像
     LINKG_UPGRADE_STAGE_SYSTEM_INSTALL,         // 根据可选声明替换系统文件
-    LINKG_UPGRADE_STAGE_SUPERVISOR_PREPARE      // 提交候选JSON与ENV
+    LINKG_UPGRADE_STAGE_SUPERVISOR_PREPARE,     // 提交候选JSON与ENV
+    LINKG_UPGRADE_STAGE_CELLULAR_CHECK          // 校验可选5G固件包
 } linkg_upgrade_stage_t;
 
 /****************************** 状态快照 ******************************/

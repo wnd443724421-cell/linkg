@@ -34,6 +34,7 @@
 
 #include "upgrade_archive.h"
 #include "upgrade_manifest.h"
+#include "upgrade_cellular.h"
 #include "upgrade_install.h"
 #include "upgrade_kernel.h"
 #include "upgrade_system.h"
@@ -281,7 +282,7 @@ static void _linkg_upgrade_record_failure(linkg_upgrade_stage_t stage, int error
 {
     const char *const stages[] = {"none", "archive_verify", "manifest_verify", "target_prepare", "app_install",
                                   "web_install", "kernel_compare", "kernel_write", "kernel_verify", "system_install",
-                                  "supervisor_prepare"};
+                                  "supervisor_prepare", "cellular_check"};
     linkg_release_failure_t failure;
     int                     ret;
 
@@ -309,6 +310,7 @@ static void _linkg_upgrade_record_failure(linkg_upgrade_stage_t stage, int error
  */
 static void _linkg_upgrade_process_package(const char *task_path)
 {
+    upgrade_cellular_package_t cellular_package;
     char                  expected_release[3];
     char                  installed_release[3];
     const char           *stable_kernel;
@@ -350,6 +352,20 @@ static void _linkg_upgrade_process_package(const char *task_path)
     ret = upgrade_manifest_verify(LINKG_UPGRADE_EXTRACT_PATH);
     if (ret != 0)
     {
+        goto finish;
+    }
+
+    failure_stage = LINKG_UPGRADE_STAGE_CELLULAR_CHECK;
+    ret = upgrade_cellular_package_read(LINKG_UPGRADE_EXTRACT_PATH, &cellular_package);
+    if (ret != 0)
+    {
+        goto finish;
+    }
+
+    // 烧录执行尚未接入，禁止携带5G固件的升级包绕过前置升级。
+    if (cellular_package.present)
+    {
+        ret = -EOPNOTSUPP;
         goto finish;
     }
 

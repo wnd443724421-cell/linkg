@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -78,8 +79,17 @@ static bool _upgrade_manifest_valid_path(const char *path)
         part = p + 1;
     }
 
-    return strncmp(path, "app/", 4U) == 0 || strncmp(path, "www/", 4U) == 0 ||
-           strcmp(path, "kernel/boot.img") == 0 || strcmp(path, "system_install.json") == 0;
+    if (strncmp(path, "app/", 4U) == 0 || strncmp(path, "www/", 4U) == 0)
+    {
+        length = strlen(path);
+        return length < sizeof("_fbf.bin") - 1U ||
+               strcasecmp(path + length - (sizeof("_fbf.bin") - 1U), "_fbf.bin") != 0;
+    }
+
+    return strcmp(path, "kernel/boot.img") == 0 ||
+           strcmp(path, "cellular/firmware_fbf.bin") == 0 ||
+           strcmp(path, "cellular/firmware.json") == 0 ||
+           strcmp(path, "system_install.json") == 0;
 }
 
 /**
@@ -350,7 +360,8 @@ static int _upgrade_manifest_check_entry(const char *root, char *line, char **na
         return -errno;
     }
 
-    if (!regular_file && (strcmp(entry_path, "app/bin/linkg") == 0 ||
+    if (!regular_file && (strncmp(entry_path, "cellular/", 9U) == 0 ||
+                          strcmp(entry_path, "app/bin/linkg") == 0 ||
                           strcmp(entry_path, "www/index.html") == 0 ||
                           strcmp(entry_path, "www/cgi-bin/cmain") == 0 ||
                           strcmp(entry_path, "www/cgi-bin/upgrade") == 0 ||
@@ -492,7 +503,8 @@ static int _upgrade_manifest_scan(const char *root, const char *relative, char *
         if (S_ISDIR(info.st_mode))
         {
             if (!(strcmp(name, "app") == 0 || strcmp(name, "www") == 0 ||
-                  strcmp(name, "kernel") == 0 || _upgrade_manifest_valid_path(name)))
+                  strcmp(name, "kernel") == 0 || strcmp(name, "cellular") == 0 ||
+                  (strncmp(name, "cellular/", 9U) != 0 && _upgrade_manifest_valid_path(name))))
             {
                 ret = -EBADMSG;
                 break;
@@ -651,6 +663,22 @@ int upgrade_manifest_verify(const char *upgrade_dir)
         if (ret == 0 && seen != count)
         {
             ret = -EBADMSG;
+        }
+        if (ret == 0)
+        {
+            const char *firmware = "cellular/firmware_fbf.bin";
+            const char *metadata = "cellular/firmware.json";
+            const char *tool     = "app/bin/qdloader";
+            bool        has_firmware;
+            bool        has_metadata;
+
+            has_firmware = bsearch(&firmware, names, count, sizeof(*names), _upgrade_manifest_compare) != NULL;
+            has_metadata = bsearch(&metadata, names, count, sizeof(*names), _upgrade_manifest_compare) != NULL;
+            if (has_firmware != has_metadata ||
+                (has_firmware && bsearch(&tool, names, count, sizeof(*names), _upgrade_manifest_compare) == NULL))
+            {
+                ret = -EBADMSG;
+            }
         }
     }
 

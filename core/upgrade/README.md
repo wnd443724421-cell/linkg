@@ -59,3 +59,9 @@ python3 test/upgrade/test_system_install.py
 ```
 
 测试目标固定放在 build-native/ota。使用普通文件模拟 Flash，链接包装限制系统安装根目录，原有 ENV 替身及重启标记模拟持久化与复位；不触及真实开发板。
+
+## 5G 固件接入（包校验阶段）
+
+可选 cellular 目录只允许 firmware_fbf.bin 和 firmware.json，二者必须同时出现并通过 FILES.txt 完整性校验，且携带配套 app/bin/qdloader。设备端读取型号和目标 ATI 版本，不将 BIN 复制到 App Release。普通不带 cellular 的包走原有升级流程。
+
+当前阶段尚未接入蜂窝独占和实际烧录，携带 5G 固件的包在安装任何其他组件之前返回 -EOPNOTSUPP，禁止无声跳过。下一阶段实现 QDloader 执行和恢复保护后再解除该限制。
