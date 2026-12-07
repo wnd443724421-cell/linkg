@@ -315,9 +315,7 @@
             field("ErrorCode").textContent = Number.isInteger(errorCode) && errorCode !== 0 ?
                 "错误码：" + errorCode : "";
             field("ErrorDetail").textContent = failure ?
-                "候选槽位：" + (failure.candidate_release || "—") +
-                " · 回滚槽位：" + (failure.rollback_release || "—") +
-                " · 失败阶段：" + (failure.failed_stage || "—") +
+                "失败阶段：" + (failure.failed_stage || "—") +
                 " · 检查项：" + (failure.failed_check || "—") +
                 " · 时间：" + (failure.failure_time || "—") :
                 (data.failure_record_error ? "失败诊断文件读取异常：" + data.failure_record_error : "暂无持久化失败详情");
@@ -339,8 +337,6 @@
             (kind === "success" ? " is-success" :
              kind === "error" ? " is-error" :
              kind === "warning" ? " is-warning" : "");
-        field("TargetSlot").textContent = data.release_partition || "—";
-        field("StableSlot").textContent = data.stable_release_partition || "—";
 
         setNotice(
             data.failure && typeof data.failure.failure_reason === "string" && data.failure.failure_reason ?

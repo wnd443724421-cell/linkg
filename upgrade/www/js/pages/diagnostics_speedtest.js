@@ -500,8 +500,8 @@
         field("speedtestCurrent").textContent = hasSamples ? formatMbps(status.current_mbps) : "—";
         field("speedtestRateHint").textContent = server ?
             (!running ? "服务端已停止，保留最近会话统计" :
-                status.server_connected ? "客户端已接入，展示本机每秒区间统计" : "等待组网客户端连接") :
-            (status.rate_is_sender ? "本机每秒发送统计，非远端实时接收速率" : "每秒更新本机接收区间统计");
+                status.server_connected ? "客户端已接入" : "等待组网客户端连接") :
+            (status.rate_is_sender ? "本机发送速率，非远端接收速率" : "本机接收速率");
         field("speedtestProgressText").textContent = seconds + " / " + totalDuration + " 秒";
         field("speedtestProgressBar").style.width = (status.state === "completed" ? 100 : progress) + "%";
         field("speedtestProgress").setAttribute("aria-valuenow", String(status.state === "completed" ? 100 : progress));

@@ -40,7 +40,7 @@
 .upgrade-notice.is-success { color: var(--linkg-color-success); background: #ecfdf3; }
 .upgrade-notice.is-warning { color: var(--linkg-color-warning); background: #fffaeb; }
 .upgrade-notice.is-error { color: var(--linkg-color-danger); background: #fef3f2; }
-.upgrade-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.upgrade-facts { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; }
 .upgrade-facts > div { min-width: 0; padding: 14px 13px; border: 1px solid var(--linkg-color-border-light); border-radius: 6px; background: #fafbfc; }
 .upgrade-facts dt { margin-bottom: 8px;  font-size: 13px; color: var(--linkg-color-label); font-weight: var(--linkg-weight-label); }
 .upgrade-facts dd { overflow-wrap: anywhere;  font-size: 18px;  font-variant-numeric: tabular-nums; color: var(--linkg-color-value); font-weight: var(--linkg-weight-normal); }
@@ -139,7 +139,6 @@
 
 @media (max-width: 900px) {
     .upgrade-summary { grid-template-columns: 1fr; }
-    .upgrade-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .upgrade-install-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 700px) {

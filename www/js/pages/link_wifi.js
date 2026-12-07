@@ -83,7 +83,6 @@
         setText("wifiStatusEmptyText", description);
         setHidden("wifiStatusEmpty", false);
         setHidden("wifiStatusBody", true);
-        setText("wifiLocalAge", "约每 2 秒更新");
     }
 
     /****************************** 本机状态 ******************************/
@@ -159,9 +158,6 @@
                 (narrow != null && narrow.current_rate_valid === true &&
                  Number.isInteger(narrow.current_rate_level) ?
                  "档位 " + narrow.current_rate_level : "--") : "不适用");
-        setText("wifiLocalAge", Number.isFinite(local.updated_ms) &&
-                local.updated_ms > 0 ? "已更新 · 约每 2 秒更新" : "等待状态更新");
-
     }
 
     /****************************** 配置表单 ******************************/
