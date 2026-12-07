@@ -60,14 +60,18 @@ python3 test/upgrade/test_system_install.py
 
 测试目标固定放在 build-native/ota。使用普通文件模拟 Flash，链接包装限制系统安装根目录，原有 ENV 替身及重启标记模拟持久化与复位；不触及真实开发板。
 
-## 5G 固件接入（包校验阶段）
+## 5G 固件接入
 
 所有升级包必须携带 app/bin/qdloader，必须为非空、权限 0755 的普通文件，并通过 FILES.txt 完整性校验。缺少该工具的旧包不再接受。可选 cellular 目录只允许 firmware_fbf.bin 和 firmware.json，二者必须同时出现并通过 FILES.txt 完整性校验。设备端读取型号和目标 ATI 版本，不将 BIN 复制到 App Release。普通不带 cellular 的包在通过校验后走原有升级流程。
 
-当前阶段尚未接入蜂窝独占和实际烧录，携带 5G 固件的包在安装任何其他组件之前返回 -EOPNOTSUPP，禁止无声跳过。下一阶段实现 QDloader 执行和恢复保护后再解除该限制。
+携带固件时先执行包内 app/bin/qdloader -c -f 进行 FBF 预检，然后取得蜂窝独占权限。检测唯一匹配的 USB 设备：2c7c:600b 且 product 为 RG255AA-CN 时执行 -q 读取实时 ATI Revision（不使用持久化版本缓存），版本完全相同则不烧录；2ecc:3002 下载态不查询版本，直接进入烧录。正常态版本不同与下载态共用 app/bin/qdloader -f firmware_fbf.bin -t <目标版本>，不传 -s，不硬编码 USB 总线号。此自动选择基于产品仅有一个板载目标模组的约束，多个候选或身份异常拒绝升级。包内工具必须支持无 -s 下载态自动识别；该能力须由 QDloader 另行验证。
+
+版本查询通过独占维护避免与正常 AT Owner 竞争，版本一致也会短暂停止并恢复蜂窝。-q 必须正常退出且输出唯一有效的 ATI Revision 行。只有烧录返回 0 才继续 App/Web/Kernel 更新。错误退出、信号终止和未知返回码均不重刷、不自动复位；烧录失败保持蜂窝保护，用户断电重新上电后再上传完整升级包。无固件包不进入该流程。
 
 ### 5G 掉电恢复和蜂窝独占接入约定
 
 5G 固件处理必须发生在备用 App/Web 安装和 Kernel 写入之前。若此阶段整机掉电，Supervisor 将中断的 verifying 状态恢复为 failed，仍以原稳定 Release/Kernel 启动；/tmp 中的升级包随 tmpfs 清空。用户使用原有 Web 重新上传完整升级包即可，不要求新增救援页面。前提是原稳定版本已经支持5G升级接入，且可通过以太网或Wi-Fi访问。
 
-通用蜂窝维护使用 linkg_network_cellular_task_start_ex，复用 Owner 停止、反初始化和恢复流程，不调用 RF 专属的就绪检查或遗留 FTM 恢复；未释放资源时保持故障保护。RF 旧接口行为保留。后续烧录接入仍须解决实时 USB/ATI 检查、受控下载态救援、子进程生命周期及同一次开机中进程异常退出后的保护。当前仍拒绝携带5G固件的安装请求，不开放未验证的烧录路径。
+通用蜂窝维护使用 linkg_network_cellular_task_start_ex，复用 Owner 停止、反初始化和恢复流程，不调用 RF 专属的驻网、公网就绪检查或遗留 FTM 恢复；未确认安全恢复时保持故障保护。RF 旧接口行为保留。升级线程等待维护完成回调，烧录子进程不经过 shell、同步 waitpid 回收，不因取消请求强制终止烧录。工作区及任务包仅在任务结束后清理。整机掉电与应用进程单独被强制杀死不同：后者可能遗留子进程和 /tmp 工作区，本阶段不提供同一次开机内的自动接管或续传，异常时应断电后重新上传，正式发布前仍需验证该边界。
+
+主机回归：python3 test/upgrade/test_cellular_install.py。真实正常升级、降级、掉电救援及目标工具无 -s 自动识别须在实板验证后才可发布。

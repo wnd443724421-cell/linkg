@@ -26,4 +26,8 @@ typedef struct
 
 int upgrade_cellular_package_read(const char *upgrade_dir, upgrade_cellular_package_t *package);
 
+/****************************** 固件升级 ******************************/
+
+int upgrade_cellular_install(const char *upgrade_dir, const upgrade_cellular_package_t *package);
+
 #endif // UPGRADE_CELLULAR_H

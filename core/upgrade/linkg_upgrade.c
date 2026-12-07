@@ -282,7 +282,7 @@ static void _linkg_upgrade_record_failure(linkg_upgrade_stage_t stage, int error
 {
     const char *const stages[] = {"none", "archive_verify", "manifest_verify", "target_prepare", "app_install",
                                   "web_install", "kernel_compare", "kernel_write", "kernel_verify", "system_install",
-                                  "supervisor_prepare", "cellular_check"};
+                                  "supervisor_prepare", "cellular_check", "cellular_install"};
     linkg_release_failure_t failure;
     int                     ret;
 
@@ -362,11 +362,15 @@ static void _linkg_upgrade_process_package(const char *task_path)
         goto finish;
     }
 
-    // 烧录执行尚未接入，禁止携带5G固件的升级包绕过前置升级。
     if (cellular_package.present)
     {
-        ret = -EOPNOTSUPP;
-        goto finish;
+        failure_stage = LINKG_UPGRADE_STAGE_CELLULAR_INSTALL;
+        _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 20U, "正在检查并按需更新5G固件，请勿断电");
+        ret = upgrade_cellular_install(LINKG_UPGRADE_EXTRACT_PATH, &cellular_package);
+        if (ret != 0)
+        {
+            goto finish;
+        }
     }
 
     failure_stage = LINKG_UPGRADE_STAGE_TARGET_PREPARE;
@@ -449,7 +453,8 @@ finish:
     pthread_mutex_lock(&g_upgrade.lock);
     if (ret != 0)
     {
-        _linkg_upgrade_set_failed_locked(failure_stage, ret, "升级安装或事务提交失败");
+        _linkg_upgrade_set_failed_locked(failure_stage, ret,
+            failure_stage == LINKG_UPGRADE_STAGE_CELLULAR_INSTALL ? "5G固件处理失败，烧录中断后请断电重启再上传升级包" : "升级安装或事务提交失败");
     }
 
     g_upgrade.package_path[0] = '\0';
