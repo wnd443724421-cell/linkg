@@ -71,6 +71,8 @@ typedef struct
     linkg_thread_t                       cell_task_thread;             // 独占任务线程，不阻塞Wi-Fi管理
     linkg_network_cellular_task_run_t    cell_task_run;                // 调用方提供的任务函数
     linkg_network_cellular_task_finish_t cell_task_finish;             // 恢复结束后通知调用方
+    linkg_network_cellular_task_ready_t  cell_task_ready_check;        // 可选业务恢复检查
+    bool                                 cell_task_rf_recovery;        // 仅RF任务允许遗留FTM恢复
     void                                *cell_task_context;            // 调用方上下文，完成前必须有效
     linkg_network_task_phase_t           cell_task_phase;              // Cellular独占任务阶段
     uint64_t                             cell_task_ready_at;           // 提交响应的发送宽限时间
@@ -889,6 +891,8 @@ static void _linkg_network_cell_task_finish(int task_error, int restore_error)
     g_network_manager.cell_task_phase = LINKG_NETWORK_TASK_IDLE;
     g_network_manager.cell_task_run = NULL;
     g_network_manager.cell_task_finish = NULL;
+    g_network_manager.cell_task_ready_check = NULL;
+    g_network_manager.cell_task_rf_recovery = false;
     g_network_manager.cell_task_context = NULL;
     pthread_mutex_unlock(&g_network.lock);
 
@@ -1016,7 +1020,7 @@ static void _linkg_network_manager_process_cell_task(bool restart)
         }
         else
         {
-            g_network_manager.cell_recovery_retryable = true;
+            g_network_manager.cell_recovery_retryable = g_network_manager.cell_task_rf_recovery;
         }
         pthread_mutex_unlock(&g_network.lock);
         if (!released)
@@ -1044,13 +1048,13 @@ static void _linkg_network_manager_process_cell_task(bool restart)
         pthread_mutex_lock(&g_network.lock);
         restored = worker->start_succeeded;
         pthread_mutex_unlock(&g_network.lock);
-        ret = linkg_rf_test_restore_ready();
+        ret = g_network_manager.cell_task_ready_check != NULL ? g_network_manager.cell_task_ready_check() : 0;
         if (restored && linkg_thread_is_running(&worker->thread))
         {
             _linkg_network_manager_sync_cellular_discovery(true);
             if (ret == 0)
             {
-                LINKG_LOG_INFO("RF-TEST: Cellular network readiness verified");
+                LINKG_LOG_INFO("NETWORK: Cellular maintenance recovery completed");
                 _linkg_network_cell_task_finish(task_error, 0);
             }
             else if (ret != -EINPROGRESS)
@@ -2154,7 +2158,7 @@ bool linkg_network_wifi_task_active(void)
  * run仅在原Owner完整停止和反初始化后执行，且必须报告资源是否释放。
  * finish在恢复原Owner后调用；恢复成功表示服务启动成功，不表示已经驻网。
  */
-int linkg_network_cellular_task_start(linkg_network_cellular_task_run_t run, linkg_network_cellular_task_finish_t finish, void *context)
+static int _linkg_network_cellular_task_submit(linkg_network_cellular_task_run_t run, linkg_network_cellular_task_finish_t finish, linkg_network_cellular_task_ready_t ready, bool rf_recovery, void *context)
 {
     if (run == NULL || finish == NULL)
     {
@@ -2189,6 +2193,8 @@ int linkg_network_cellular_task_start(linkg_network_cellular_task_run_t run, lin
     g_network_manager.cell_task_restore = g_network.cellular_config.enabled;
     g_network_manager.cell_task_run = run;
     g_network_manager.cell_task_finish = finish;
+    g_network_manager.cell_task_ready_check = ready;
+    g_network_manager.cell_task_rf_recovery = rf_recovery;
     g_network_manager.cell_task_context = context;
     g_network_manager.cell_task_ready_at = linkg_time_elapsed_ms() + 1000U;
     g_network_manager.cell_task_error = 0;
@@ -2198,6 +2204,24 @@ int linkg_network_cellular_task_start(linkg_network_cellular_task_run_t run, lin
     pthread_mutex_unlock(&g_network.lock);
     (void)linkg_thread_wakeup(&g_network.manager_thread);
     return 0;
+}
+
+/**
+ * @brief 提交原有RF独占维护，保留FTM恢复和网络就绪检查。
+ */
+int linkg_network_cellular_task_start(linkg_network_cellular_task_run_t run, linkg_network_cellular_task_finish_t finish, void *context)
+{
+    return _linkg_network_cellular_task_submit(run, finish, linkg_rf_test_restore_ready, true, context);
+}
+
+/**
+ * @brief 提交通用蜂窝维护，按调用方检查恢复；NULL仅等待Owner启动。
+ *
+ * 通用任务未释放资源时禁止以RF恢复逻辑解除故障。
+ */
+int linkg_network_cellular_task_start_ex(linkg_network_cellular_task_run_t run, linkg_network_cellular_task_finish_t finish, linkg_network_cellular_task_ready_t ready, void *context)
+{
+    return _linkg_network_cellular_task_submit(run, finish, ready, false, context);
 }
 
 /**

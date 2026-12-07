@@ -65,3 +65,9 @@ python3 test/upgrade/test_system_install.py
 所有升级包必须携带 app/bin/qdloader，必须为非空、权限 0755 的普通文件，并通过 FILES.txt 完整性校验。缺少该工具的旧包不再接受。可选 cellular 目录只允许 firmware_fbf.bin 和 firmware.json，二者必须同时出现并通过 FILES.txt 完整性校验。设备端读取型号和目标 ATI 版本，不将 BIN 复制到 App Release。普通不带 cellular 的包在通过校验后走原有升级流程。
 
 当前阶段尚未接入蜂窝独占和实际烧录，携带 5G 固件的包在安装任何其他组件之前返回 -EOPNOTSUPP，禁止无声跳过。下一阶段实现 QDloader 执行和恢复保护后再解除该限制。
+
+### 5G 掉电恢复和蜂窝独占接入约定
+
+5G 固件处理必须发生在备用 App/Web 安装和 Kernel 写入之前。若此阶段整机掉电，Supervisor 将中断的 verifying 状态恢复为 failed，仍以原稳定 Release/Kernel 启动；/tmp 中的升级包随 tmpfs 清空。用户使用原有 Web 重新上传完整升级包即可，不要求新增救援页面。前提是原稳定版本已经支持5G升级接入，且可通过以太网或Wi-Fi访问。
+
+通用蜂窝维护使用 linkg_network_cellular_task_start_ex，复用 Owner 停止、反初始化和恢复流程，不调用 RF 专属的就绪检查或遗留 FTM 恢复；未释放资源时保持故障保护。RF 旧接口行为保留。后续烧录接入仍须解决实时 USB/ATI 检查、受控下载态救援、子进程生命周期及同一次开机中进程异常退出后的保护。当前仍拒绝携带5G固件的安装请求，不开放未验证的烧录路径。
