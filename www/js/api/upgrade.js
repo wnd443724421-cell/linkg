@@ -103,57 +103,137 @@
         });
     }
 
-    const RELEASE_URL = "https://dl.amovlab.cn/LinkG/linkg_release.json";
+    const RELEASE_URL = "https://dl.amovlab.cn/LinkG/linkg_release.js";
     const RELEASE_TIMEOUT_MS = 5000;
+    const RELEASE_MESSAGE = "linkg-release";
 
     /**
-     * 由管理浏览器读取公开版本信息，不依赖设备公网连接。
+     * 校验隔离脚本返回的版本信息，只允许公司的 LinkG 固件下载地址。
      */
-    async function latest(signal)
+    function validateRelease(data)
     {
-        const controller = new AbortController();
-        const abort = function () { controller.abort(); };
-        if (signal)
+        if (!data || typeof data.version !== "string" ||
+            !/^v?\d+\.\d+\.\d+$/i.test(data.version) || data.version.length > 40 ||
+            typeof data.download_url !== "string" || data.download_url.length > 2048)
         {
-            if (signal.aborted) { abort(); }
-            else { signal.addEventListener("abort", abort, {once: true}); }
+            throw new Error("版本信息格式无效");
         }
-        const timer = setTimeout(abort, RELEASE_TIMEOUT_MS);
-        try
+
+        let url = "";
+        if (data.download_url)
         {
-            const response = await fetch(RELEASE_URL, {
-                cache: "no-store",
-                credentials: "omit",
-                redirect: "error",
-                signal: controller.signal
-            });
-            if (!response.ok) { throw new Error("版本信息不可用"); }
-            const data = await response.json();
-            if (!data || typeof data.version !== "string" ||
-                !/^v?\d+\.\d+\.\d+$/i.test(data.version) || data.version.length > 40 ||
-                typeof data.download_url !== "string")
+            const parsed = new URL(data.download_url);
+            if (parsed.origin !== new URL(RELEASE_URL).origin ||
+                parsed.username || parsed.password ||
+                !parsed.pathname.startsWith("/LinkG/") || !/\.tar\.gz$/i.test(parsed.pathname))
             {
-                throw new Error("版本信息格式无效");
+                throw new Error("固件下载地址无效");
             }
-            let url = "";
-            if (data.download_url)
+            url = parsed.href;
+        }
+        return {version: data.version, download_url: url};
+    }
+
+    /**
+     * 在不共享管理页面源的沙箱中加载公开版本脚本。
+     * 主页面仅接收并校验消息，不执行远程脚本。
+     */
+    function latest(signal)
+    {
+        return new Promise(function (resolve, reject) {
+            const frame = document.createElement("iframe");
+            let timer = null;
+            let settled = false;
+
+            function finish(error, data)
             {
-                const parsed = new URL(data.download_url);
-                if (parsed.origin !== new URL(RELEASE_URL).origin ||
-                    parsed.username || parsed.password ||
-                    !parsed.pathname.startsWith("/LinkG/") || !/\.tar\.gz$/i.test(parsed.pathname))
+                if (settled) { return; }
+                settled = true;
+                clearTimeout(timer);
+                window.removeEventListener("message", receive);
+                if (signal) { signal.removeEventListener("abort", abort); }
+                frame.remove();
+                if (error) { reject(error); }
+                else { resolve(data); }
+            }
+
+            function abort()
+            {
+                finish(new Error("版本查询已取消"));
+            }
+
+            function receive(event)
+            {
+                if (!frame.contentWindow || event.source !== frame.contentWindow ||
+                    event.origin !== "null" || !event.data || event.data.type !== RELEASE_MESSAGE)
                 {
-                    throw new Error("固件下载地址无效");
+                    return;
                 }
-                url = parsed.href;
+                if (event.data.error)
+                {
+                    finish(new Error("版本脚本加载失败"));
+                    return;
+                }
+                try
+                {
+                    finish(null, validateRelease(event.data.release));
+                }
+                catch (error)
+                {
+                    finish(error);
+                }
             }
-            return {version: data.version, download_url: url};
-        }
-        finally
-        {
-            clearTimeout(timer);
-            if (signal) { signal.removeEventListener("abort", abort); }
-        }
+
+            if (signal && signal.aborted)
+            {
+                abort();
+                return;
+            }
+
+            // 不添加 allow-same-origin、allow-popups 或 allow-top-navigation。
+            frame.setAttribute("sandbox", "allow-scripts");
+            frame.setAttribute("referrerpolicy", "no-referrer");
+            frame.setAttribute("aria-hidden", "true");
+            frame.hidden = true;
+
+            const url = RELEASE_URL + "?t=" + Date.now();
+            const origin = JSON.stringify(window.location.origin);
+            const type = JSON.stringify(RELEASE_MESSAGE);
+            const bootstrap =
+                "let sent = false;" +
+                "function send(release, error) {" +
+                "if (sent) return; sent = true;" +
+                "parent.postMessage({type:" + type + ",release:release,error:error}," + origin + ");" +
+                "}" +
+                "window.LinkGRelease = function(data) { send(data, false); };" +
+                "const script = document.createElement('script');" +
+                "script.src = " + JSON.stringify(url) + ";" +
+                "script.referrerPolicy = 'no-referrer';" +
+                "script.onerror = function() { send(null, true); };" +
+                "script.onload = function() { if (!sent) send(null, true); };" +
+                "document.head.appendChild(script);";
+
+            // 沙箱阻止访问父页面；CSP 进一步限制子页面的网络及资源加载。
+            frame.srcdoc = '<!doctype html><html><head>' +
+                '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; ' +
+                'script-src \'unsafe-inline\' ' + RELEASE_URL + '; base-uri \'none\'; form-action \'none\'">' +
+                '<script>' + bootstrap + '</script></head><body></body></html>';
+
+            window.addEventListener("message", receive);
+            if (signal) { signal.addEventListener("abort", abort, {once: true}); }
+            timer = setTimeout(function () {
+                finish(new Error("版本查询超时"));
+            }, RELEASE_TIMEOUT_MS);
+
+            try
+            {
+                document.body.appendChild(frame);
+            }
+            catch (error)
+            {
+                finish(error);
+            }
+        });
     }
 
     window.LinkGUpgradeApi = {
