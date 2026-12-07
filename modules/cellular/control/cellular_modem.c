@@ -8,12 +8,16 @@
 
 #include "cellular_modem.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
+#include "linkg_atomic_file.h"
+#include "linkg_cellular.h"
+#include "linkg_release_state.h"
 #include "linkg_system_resources.h"
 #include "linkg_time.h"
 #include "linkg_uart.h"
@@ -26,10 +30,11 @@
 
 /****************************** 模块常量 ******************************/
 
-#define CELLULAR_MODEM_AT_BAUDRATE          115200          // RG255 AT串口波特率
-#define CELLULAR_MODEM_AT_READY_TIMEOUT_MS  30000U          // AT通道整体就绪等待时间
-#define CELLULAR_MODEM_AT_READY_RETRY_MS    500U            // AT通道就绪失败重试间隔
-#define CELLULAR_MODEM_RESTART_SETTLE_MS    2000U           // CFUN重启后首次重新探测等待时间
+#define CELLULAR_MODEM_AT_BAUDRATE           115200                                // RG255 AT串口波特率
+#define CELLULAR_MODEM_AT_READY_TIMEOUT_MS   30000U                                // AT通道整体就绪等待时间
+#define CELLULAR_MODEM_AT_READY_RETRY_MS     500U                                  // AT通道就绪失败重试间隔
+#define CELLULAR_MODEM_RESTART_SETTLE_MS     2000U                                 // CFUN重启后首次重新探测等待时间
+#define CELLULAR_MODEM_FIRMWARE_VERSION_PATH LINKG_VERSION_DIR "/cellular_version" // 5G模组固件版本持久化文件
 
 /****************************** 全局上下文 ******************************/
 
@@ -429,6 +434,93 @@ static int _cellular_modem_prepare_persistent_config(at_channel_t **channel, con
     return 0;
 }
 
+/****************************** 固件版本 ******************************/
+
+/**
+ * @brief 读取已持久化的RG255固件版本，不依赖AT通道生命周期。
+ */
+int cellular_modem_get_firmware_version(char *version, size_t capacity)
+{
+    char   saved[LINKG_CELLULAR_FIRMWARE_VERSION_MAX + 1U];
+    size_t length;
+    size_t index;
+    int    ret;
+
+    if (version == NULL || capacity == 0U)
+    {
+        return -EINVAL;
+    }
+
+    version[0] = '\0';
+
+    ret = linkg_atomic_read(CELLULAR_MODEM_FIRMWARE_VERSION_PATH, saved, sizeof(saved));
+    if (ret != 0)
+    {
+        return ret;
+    }
+
+    length = strlen(saved);
+    if (length == 0U)
+    {
+        return -EBADMSG;
+    }
+
+    if (length >= LINKG_CELLULAR_FIRMWARE_VERSION_MAX || length >= capacity)
+    {
+        return -EMSGSIZE;
+    }
+
+    if (isspace((unsigned char)saved[0]) || isspace((unsigned char)saved[length - 1U]))
+    {
+        return -EBADMSG;
+    }
+
+    for (index = 0U; index < length; index++)
+    {
+        if (!isprint((unsigned char)saved[index]))
+        {
+            return -EBADMSG;
+        }
+    }
+
+    memcpy(version, saved, length + 1U);
+    return 0;
+}
+
+/**
+ * @brief 查询实际固件版本，仅在文件缺失、无效或版本变化时原子保存。
+ *
+ * @note 仅由Owner在最终AT通道就绪后调用，失败不影响模组启动。
+ */
+static void _cellular_modem_update_firmware_version(at_channel_t *channel)
+{
+    char version[LINKG_CELLULAR_FIRMWARE_VERSION_MAX];
+    char saved[LINKG_CELLULAR_FIRMWARE_VERSION_MAX];
+    int  ret;
+
+    ret = rg255_query_firmware_version(channel, version, sizeof(version));
+    if (ret != 0)
+    {
+        CELLULAR_WARN("firmware version query failed, error=%d", ret);
+        return;
+    }
+
+    ret = cellular_modem_get_firmware_version(saved, sizeof(saved));
+    if (ret == 0 && strcmp(saved, version) == 0)
+    {
+        return;
+    }
+
+    ret = linkg_atomic_write(CELLULAR_MODEM_FIRMWARE_VERSION_PATH, version, strlen(version));
+    if (ret != 0)
+    {
+        CELLULAR_WARN("firmware version save failed, error=%d", ret);
+        return;
+    }
+
+    CELLULAR_INFO("firmware version saved, version=%s", version);
+}
+
 /****************************** 生命周期 ******************************/
 
 /**
@@ -474,6 +566,8 @@ int cellular_modem_start(const linkg_cellular_config_t *config)
     {
         return -EIO;
     }
+
+    _cellular_modem_update_firmware_version(g_cellular_modem_channel);
 
     return 0;
 }

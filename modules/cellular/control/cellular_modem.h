@@ -8,6 +8,8 @@
 #ifndef CELLULAR_MODEM_H
 #define CELLULAR_MODEM_H
 
+#include <stddef.h>
+
 #include "linkg_cellular_config.h"
 
 #include "at_channel.h"
@@ -28,6 +30,10 @@ int cellular_modem_enable_runtime_urcs(void);
 /****************************** 通道查询 ******************************/
 
 at_channel_t *cellular_modem_get_channel(void);
+
+/****************************** 固件版本 ******************************/
+
+int cellular_modem_get_firmware_version(char *version, size_t capacity);
 
 #ifdef __cplusplus
 }

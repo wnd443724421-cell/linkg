@@ -87,6 +87,7 @@
         setInfo("HardwareVersion", hardware.value, hardware.kind);
         setInfo("SoftwareVersion", device.software_version || "—");
         setInfo("BuildDate", device.build_date || "—");
+        setInfo("CellularFirmwareVersion", typeof device.cellular_firmware_version === "string" ? device.cellular_firmware_version : "");
     }
 
     async function load()

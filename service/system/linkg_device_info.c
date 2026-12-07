@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "linkg_build_info.h"
+#include "linkg_cellular.h"
 #include "linkg_config.h"
 #include "linkg_file.h"
 #include "linkg_gpio_manager.h"
@@ -285,6 +286,9 @@ int linkg_device_info_get(linkg_device_info_t *out)
     out->hardware_state = g_device_info.hardware_state;
 
     pthread_mutex_unlock(&g_device_info.lock);
+
+    // 固件版本未获取或文件读取失败时保持空字符串，不影响其他设备信息。
+    (void)linkg_cellular_get_firmware_version(out->cellular_firmware_version, sizeof(out->cellular_firmware_version));
 
     out->role      = LINKG_DEVICE_ROLE_UNKNOWN;
     out->wifi_type = LINKG_WIFI_HARDWARE_UNKNOWN;

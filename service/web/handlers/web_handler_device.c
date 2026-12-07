@@ -267,6 +267,7 @@ int _linkg_web_handler_device_info_get(const cJSON *param, char **response)
         linkg_json_add_string(device, "model", info.model) != 0 ||
         linkg_json_add_string(device, "software_version", info.software_version) != 0 ||
         linkg_json_add_string(device, "build_date", info.build_date) != 0 ||
+        linkg_json_add_string(device, "cellular_firmware_version", info.cellular_firmware_version) != 0 ||
         linkg_json_add_string(device, "wifi_hardware", linkg_wifi_hardware_type_string(info.wifi_type)) != 0 ||
         linkg_json_add_string(device, "role", _linkg_web_device_role_string(g_web_device_running_role)) != 0 ||
         linkg_json_add_string(device, "serial_state", _linkg_web_device_field_state_string(info.serial_state)) != 0 ||

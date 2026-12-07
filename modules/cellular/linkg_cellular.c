@@ -1090,6 +1090,14 @@ int linkg_cellular_deinit(void)
 /****************************** 状态读取 ******************************/
 
 /**
+ * @brief 读取最近成功持久化的蜂窝模组固件版本，不依赖模块启停状态。
+ */
+int linkg_cellular_get_firmware_version(char *version, size_t capacity)
+{
+    return cellular_modem_get_firmware_version(version, capacity);
+}
+
+/**
  * @brief 获取最新有效的统一蜂窝网络状态快照。
  */
 int linkg_cellular_get_status(linkg_cellular_status_snapshot_t *snapshot)

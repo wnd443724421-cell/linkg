@@ -7,6 +7,7 @@
 #define LINKG_CELLULAR_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "linkg_cellular_config.h"
 #include "linkg_packet_pool.h"
@@ -16,6 +17,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/****************************** 模块常量 ******************************/
+
+#define LINKG_CELLULAR_FIRMWARE_VERSION_MAX 128U // 固件版本字符串缓冲区长度
 
 /****************************** 可用性类型 ******************************/
 
@@ -37,6 +42,7 @@ int linkg_cellular_deinit(void);
 /****************************** 状态读取 ******************************/
 
 int linkg_cellular_get_status(linkg_cellular_status_snapshot_t *snapshot);
+int linkg_cellular_get_firmware_version(char *version, size_t capacity);
 int linkg_cellular_get_internet_available(linkg_cellular_available_type_t type, bool *available);
 
 #ifdef __cplusplus
