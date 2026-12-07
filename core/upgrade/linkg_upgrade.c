@@ -90,6 +90,7 @@ static void _linkg_upgrade_set_failed_locked(linkg_upgrade_stage_t stage, int er
     g_upgrade.status.stage      = stage;
     g_upgrade.status.error_code = error_code;
     g_upgrade.status.progress   = 0U;
+    g_upgrade.status.progress_indeterminate = false;
 
     (void)snprintf(g_upgrade.status.message, sizeof(g_upgrade.status.message), "%s", message);
 }
@@ -103,9 +104,60 @@ static void _linkg_upgrade_set_progress(linkg_upgrade_state_t state, linkg_upgra
     g_upgrade.status.state      = state;
     g_upgrade.status.stage      = stage;
     g_upgrade.status.progress   = progress;
+    g_upgrade.status.progress_indeterminate = true;
     g_upgrade.status.error_code = 0;
     (void)snprintf(g_upgrade.status.message, sizeof(g_upgrade.status.message), "%s", message);
     pthread_mutex_unlock(&g_upgrade.lock);
+}
+
+/**
+ * @brief 将子阶段百分比映射到整体区间，只允许当前任务进度前进。
+ */
+static void _linkg_upgrade_report(unsigned int percent, bool indeterminate, const char *message, unsigned int begin, unsigned int end)
+{
+    unsigned int overall;
+
+    if (percent > 100U)
+    {
+        return;
+    }
+    overall = begin + percent * (end - begin) / 100U;
+
+    pthread_mutex_lock(&g_upgrade.lock);
+    if (g_upgrade.task_active && overall >= g_upgrade.status.progress)
+    {
+        g_upgrade.status.progress = (uint8_t)overall;
+        g_upgrade.status.progress_indeterminate = indeterminate;
+        (void)snprintf(g_upgrade.status.message, sizeof(g_upgrade.status.message), "%s", message);
+    }
+    pthread_mutex_unlock(&g_upgrade.lock);
+}
+
+/**
+ * @brief 映射5G烧录工具反馈，保留独占维护结束前的最后区间。
+ */
+static void _linkg_upgrade_cellular_progress(unsigned int percent, bool indeterminate, const char *message, void *context)
+{
+    (void)context;
+    _linkg_upgrade_report(percent, indeterminate, message, 15U, 49U);
+}
+
+/**
+ * @brief 映射App和Web安装阶段反馈。
+ */
+static void _linkg_upgrade_install_progress(unsigned int percent, bool indeterminate, const char *message, void *context)
+{
+    (void)context;
+    _linkg_upgrade_report(percent, indeterminate, message, 50U, 70U);
+}
+
+/**
+ * @brief 映射备用Kernel比较、擦除、写入与读回反馈。
+ */
+static void _linkg_upgrade_kernel_progress(unsigned int percent, bool indeterminate, const char *message, void *context)
+{
+    (void)context;
+    _linkg_upgrade_report(percent, indeterminate, message, 70U, 94U);
 }
 
 /**
@@ -341,6 +393,7 @@ static void _linkg_upgrade_process_package(const char *task_path)
     }
 
     workspace_owned = true;
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 0U, "正在解压升级包");
     ret = upgrade_archive_extract(task_path, LINKG_UPGRADE_EXTRACT_ROOT);
     if (ret != 0)
     {
@@ -348,7 +401,7 @@ static void _linkg_upgrade_process_package(const char *task_path)
     }
 
     failure_stage = LINKG_UPGRADE_STAGE_MANIFEST_VERIFY;
-    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 15U, "正在校验FILES.txt和SHA-256");
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 5U, "正在校验升级包");
     ret = upgrade_manifest_verify(LINKG_UPGRADE_EXTRACT_PATH);
     if (ret != 0)
     {
@@ -365,8 +418,8 @@ static void _linkg_upgrade_process_package(const char *task_path)
     if (cellular_package.present)
     {
         failure_stage = LINKG_UPGRADE_STAGE_CELLULAR_INSTALL;
-        _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 20U, "正在检查并按需更新5G固件，请勿断电");
-        ret = upgrade_cellular_install(LINKG_UPGRADE_EXTRACT_PATH, &cellular_package);
+        _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 15U, "正在检查5G固件");
+        ret = upgrade_cellular_install_ex(LINKG_UPGRADE_EXTRACT_PATH, &cellular_package, _linkg_upgrade_cellular_progress, NULL);
         if (ret != 0)
         {
             goto finish;
@@ -374,7 +427,7 @@ static void _linkg_upgrade_process_package(const char *task_path)
     }
 
     failure_stage = LINKG_UPGRADE_STAGE_TARGET_PREPARE;
-    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 30U, "正在确认稳定Release和Kernel槽位");
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 50U, "正在准备安装");
     stable_kernel = linkg_release_kernel_name(g_upgrade.transaction.state.kernel[g_upgrade.transaction.state.stable]);
     (void)snprintf(expected_release, sizeof(expected_release), "%s", linkg_release_name(1U - g_upgrade.transaction.state.stable));
     ret = upgrade_commit_stage(&g_upgrade.transaction, LINKG_UPGRADE_PHASE_INSTALLING);
@@ -384,8 +437,8 @@ static void _linkg_upgrade_process_package(const char *task_path)
     }
 
     failure_stage = LINKG_UPGRADE_STAGE_APP_INSTALL;
-    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 40U, "正在安装非稳定Release的App和Web");
-    ret = upgrade_install_release(LINKG_UPGRADE_EXTRACT_PATH, installed_release, sizeof(installed_release));
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 50U, "正在安装软件");
+    ret = upgrade_install_release_ex(LINKG_UPGRADE_EXTRACT_PATH, installed_release, sizeof(installed_release), _linkg_upgrade_install_progress, NULL);
     if (ret != 0)
     {
         goto finish;
@@ -397,15 +450,15 @@ static void _linkg_upgrade_process_package(const char *task_path)
     }
 
     failure_stage = LINKG_UPGRADE_STAGE_KERNEL_COMPARE;
-    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 65U, "正在比较Kernel并按需刷写备用分区");
-    ret = upgrade_kernel_prepare_ex(LINKG_UPGRADE_EXTRACT_PATH, stable_kernel, target_kernel, sizeof(target_kernel), _linkg_upgrade_before_flash, &g_upgrade.transaction);
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 70U, "正在检查系统镜像");
+    ret = upgrade_kernel_prepare_progress(LINKG_UPGRADE_EXTRACT_PATH, stable_kernel, target_kernel, sizeof(target_kernel), _linkg_upgrade_before_flash, &g_upgrade.transaction, _linkg_upgrade_kernel_progress);
     if (ret != 0)
     {
         goto finish;
     }
 
     failure_stage = LINKG_UPGRADE_STAGE_SYSTEM_INSTALL;
-    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 85U, "正在处理可选的系统文件替换");
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_INSTALLING, failure_stage, 94U, "正在更新系统文件");
     ret = upgrade_commit_stage(&g_upgrade.transaction, LINKG_UPGRADE_PHASE_INSTALLING);
     if (ret == 0)
     {
@@ -417,7 +470,7 @@ static void _linkg_upgrade_process_package(const char *task_path)
     }
 
     failure_stage = LINKG_UPGRADE_STAGE_SUPERVISOR_PREPARE;
-    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_PREPARING, failure_stage, 95U, "正在提交候选JSON和ENV");
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_PREPARING, failure_stage, 97U, "正在完成安装");
     ret = upgrade_commit_candidate(&g_upgrade.transaction, strcmp(target_kernel, "boot_a") == 0 ? LINKG_KERNEL_A : LINKG_KERNEL_B);
     committed = ret == 0;
 
@@ -757,6 +810,7 @@ int linkg_upgrade_request_install(void)
     g_upgrade.status.state      = LINKG_UPGRADE_STATE_PENDING;
     g_upgrade.status.stage      = LINKG_UPGRADE_STAGE_NONE;
     g_upgrade.status.progress   = 0U;
+    g_upgrade.status.progress_indeterminate = true;
     g_upgrade.status.error_code = 0;
     (void)snprintf(g_upgrade.status.message, sizeof(g_upgrade.status.message), "%s", "等待升级线程处理");
     (void)snprintf(g_upgrade.package_path, sizeof(g_upgrade.package_path), "%s", task_path);

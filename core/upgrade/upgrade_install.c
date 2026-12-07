@@ -537,7 +537,7 @@ static int _upgrade_install_check_source(const char *upgrade_dir, const char *na
  * 调用前必须已经通过upgrade_manifest_verify()校验。
  * current链接和Supervisor版本状态由Supervisor管理，本函数只读不写。
  */
-int upgrade_install_release(const char *upgrade_dir, char *installed_release, size_t release_size)
+int upgrade_install_release_ex(const char *upgrade_dir, char *installed_release, size_t release_size, upgrade_progress_t progress, void *context)
 {
     const char *stable = NULL;
     const char *target = NULL;
@@ -642,6 +642,11 @@ int upgrade_install_release(const char *upgrade_dir, char *installed_release, si
         goto finish;
     }
 
+    if (progress != NULL)
+    {
+        progress(0U, true, "正在检查安装文件", context);
+    }
+    
     // 两个目录组必须在任何清理操作前完成比较。
     ret = _upgrade_install_group_equal(upgrade_dir, "app/bin/", group_source, group_destination, &bin_same, &bin_source_exists);
     if (ret != 0)
@@ -669,6 +674,11 @@ int upgrade_install_release(const char *upgrade_dir, char *installed_release, si
         goto finish;
     }
 
+    if (progress != NULL)
+    {
+        progress(10U, true, "正在准备安装空间", context);
+    }
+    
     // App清理时保留bin和modules，由后续目录组逻辑分别决定是否替换。
     ret = _upgrade_install_clear_release(app_destination, true);
     if (ret != 0)
@@ -676,6 +686,11 @@ int upgrade_install_release(const char *upgrade_dir, char *installed_release, si
         goto finish;
     }
 
+    if (progress != NULL)
+    {
+        progress(15U, true, "正在准备安装空间", context);
+    }
+    
     // Web保持原有完整清理行为。
     ret = _upgrade_install_clear_release(web_destination, false);
     if (ret != 0)
@@ -683,6 +698,11 @@ int upgrade_install_release(const char *upgrade_dir, char *installed_release, si
         goto finish;
     }
 
+    if (progress != NULL)
+    {
+        progress(20U, true, "正在安装软件", context);
+    }
+    
     // 复制App中除bin和modules以外的全部顶层内容。
     ret = _upgrade_install_copy_app(app_source, app_destination);
     if (ret != 0)
@@ -690,6 +710,11 @@ int upgrade_install_release(const char *upgrade_dir, char *installed_release, si
         goto finish;
     }
 
+    if (progress != NULL)
+    {
+        progress(35U, true, "正在安装软件", context);
+    }
+    
     // 仅替换不一致的目录组，完全一致时不删除也不复制。
     if (!bin_same)
     {
@@ -714,6 +739,11 @@ int upgrade_install_release(const char *upgrade_dir, char *installed_release, si
         }
     }
 
+    if (progress != NULL)
+    {
+        progress(55U, true, "正在安装驱动", context);
+    }
+    
     if (!modules_same)
     {
         ret = snprintf(group_source, sizeof(group_source), "%s/modules", app_source);
@@ -737,6 +767,11 @@ int upgrade_install_release(const char *upgrade_dir, char *installed_release, si
         }
     }
 
+    if (progress != NULL)
+    {
+        progress(80U, true, "正在安装管理页面", context);
+    }
+    
     // Web继续完整复制，不参与目录组跳过优化。
     ret = _upgrade_install_copy(web_source, web_destination);
     if (ret != 0)
@@ -744,6 +779,11 @@ int upgrade_install_release(const char *upgrade_dir, char *installed_release, si
         goto finish;
     }
 
+    if (progress != NULL)
+    {
+        progress(95U, true, "正在保存安装文件", context);
+    }
+    
     // syncfs会提交对应文件系统上的文件数据和目录元数据。
     for (index = 0; index < 2; index++)
     {
@@ -756,6 +796,10 @@ int upgrade_install_release(const char *upgrade_dir, char *installed_release, si
 
     (void)snprintf(installed_release, release_size, "%s", target);
     ret = 0;
+    if (progress != NULL)
+    {
+        progress(100U, false, "软件安装完成", context);
+    }
 
 finish:
     for (index = 0; index < 2; index++)
@@ -767,4 +811,13 @@ finish:
     }
 
     return ret;
+}
+
+
+/**
+ * @brief 保留不需要进度反馈的独立安装接口。
+ */
+int upgrade_install_release(const char *upgrade_dir, char *installed_release, size_t release_size)
+{
+    return upgrade_install_release_ex(upgrade_dir, installed_release, release_size, NULL, NULL);
 }

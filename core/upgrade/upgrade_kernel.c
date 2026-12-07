@@ -32,6 +32,7 @@
 #define UPGRADE_KERNEL_MTD_TABLE_PATH      linkg_release_path("LINKG_OTA_TEST_MTD_TABLE", "/proc/mtd")   // 当前系统实际MTD分区表
 #define UPGRADE_KERNEL_CMDLINE_PATH        linkg_release_path("LINKG_OTA_TEST_CMDLINE", "/proc/cmdline") // 当前运行Kernel的实际槽位
 #define UPGRADE_KERNEL_IO_BYTES            16384U                                                        // 分块哈希与Flash写入缓冲区大小
+#define UPGRADE_KERNEL_ERASE_BATCH_BYTES   (256U * 1024U)                                               // 单次NOR擦除目标长度，向擦除块对齐
 #define UPGRADE_KERNEL_SHA256_BYTES        32U                                                           // SHA-256摘要长度
 
 /****************************** 内部类型 ******************************/
@@ -195,7 +196,8 @@ static void _upgrade_kernel_sha256_finish(upgrade_kernel_sha256_t *context, uint
 /**
  * @brief 计算镜像或MTD的SHA-256；镜像不足分区的尾部按已擦除0xFF填充。
  */
-static int _upgrade_kernel_hash(int descriptor, uint64_t length, uint64_t padding, uint8_t digest[UPGRADE_KERNEL_SHA256_BYTES])
+static int _upgrade_kernel_hash(int descriptor, uint64_t length, uint64_t padding, uint8_t digest[UPGRADE_KERNEL_SHA256_BYTES],
+                                upgrade_progress_t progress, void *context, unsigned int begin, unsigned int end, const char *message)
 {
     upgrade_kernel_sha256_t context;
     uint8_t                 buffer[UPGRADE_KERNEL_IO_BYTES];
@@ -220,6 +222,10 @@ static int _upgrade_kernel_hash(int descriptor, uint64_t length, uint64_t paddin
 
         _upgrade_kernel_sha256_update(&context, buffer, (size_t)count);
         offset += (uint64_t)count;
+        if (progress != NULL)
+        {
+            progress(begin + (unsigned int)(offset * (end - begin) / (length + padding)), false, message, context);
+        }
     }
 
     memset(buffer, 0xFF, sizeof(buffer));
@@ -231,6 +237,10 @@ static int _upgrade_kernel_hash(int descriptor, uint64_t length, uint64_t paddin
     }
 
     _upgrade_kernel_sha256_finish(&context, digest);
+    if (progress != NULL)
+    {
+        progress(end, false, message, context);
+    }
     return 0;
 }
 
@@ -392,7 +402,8 @@ static int _upgrade_kernel_open_mtd(const char *name, bool writable, mtd_info_t 
 /**
  * @brief 擦除备用NOR分区并从/tmp中的镜像逐块写入，不创建中间副本。
  */
-static int _upgrade_kernel_flash(int source_fd, int target_fd, uint64_t length, uint32_t partition_size)
+static int _upgrade_kernel_flash(int source_fd, int target_fd, uint64_t length, const mtd_info_t *information,
+                                 upgrade_progress_t progress, void *context)
 {
     struct erase_info_user erase;
     uint8_t                buffer[UPGRADE_KERNEL_IO_BYTES];
@@ -401,13 +412,46 @@ static int _upgrade_kernel_flash(int source_fd, int target_fd, uint64_t length, 
     size_t                 done;
     ssize_t                count;
 
-    erase.start  = 0U;
-    erase.length = partition_size;
-    if (ioctl(target_fd, MEMERASE, &erase) != 0)
+    uint32_t batch = UPGRADE_KERNEL_ERASE_BATCH_BYTES;
+
+    // 已检查NOR类型、分区大小及擦除块对齐，分批擦除范围仍为完整备用分区。
+    if (batch < information->erasesize)
     {
-        return -errno;
+        batch = information->erasesize;
+    }
+    else
+    {
+        batch -= batch % information->erasesize;
     }
 
+    if (progress != NULL)
+    {
+        progress(15U, false, "正在擦除系统镜像", context);
+    }
+    erase.start = 0U;
+    while (erase.start < information->size)
+    {
+        erase.length = information->size - erase.start;
+        if (erase.length > batch)
+        {
+            erase.length = batch;
+        }
+        if (ioctl(target_fd, MEMERASE, &erase) != 0)
+        {
+            return -errno;
+        }
+        erase.start += erase.length;
+        if (progress != NULL)
+        {
+            progress(15U + (unsigned int)((uint64_t)erase.start * 40U / information->size),
+                     false, "正在擦除系统镜像", context);
+        }
+    }
+
+    if (progress != NULL)
+    {
+        progress(55U, false, "正在写入系统镜像", context);
+    }
     offset = 0U;
     while (offset < length)
     {
@@ -437,6 +481,10 @@ static int _upgrade_kernel_flash(int source_fd, int target_fd, uint64_t length, 
             done += (size_t)written;
         }
         offset += (uint64_t)count;
+        if (progress != NULL)
+        {
+            progress(55U + (unsigned int)(offset * 30U / length), false, "正在写入系统镜像", context);
+        }
     }
 
     // NOR写入同步完成；mtdchar不支持fsync，调用方关闭设备触发mtd_sync后重新读回校验。
@@ -450,7 +498,7 @@ static int _upgrade_kernel_flash(int source_fd, int target_fd, uint64_t length, 
  *
  * 升级包必须已通过Manifest校验；不写入/app、不修改JSON或ENV。
  */
-int upgrade_kernel_prepare_ex(const char *upgrade_dir, const char *stable_kernel_slot, char *target_kernel_slot, size_t slot_size, upgrade_kernel_before_write_t before_write, void *context)
+int upgrade_kernel_prepare_progress(const char *upgrade_dir, const char *stable_kernel_slot, char *target_kernel_slot, size_t slot_size, upgrade_kernel_before_write_t before_write, void *context, upgrade_progress_t progress)
 {
     uint8_t     image_hash[UPGRADE_KERNEL_SHA256_BYTES];
     uint8_t     flash_hash[UPGRADE_KERNEL_SHA256_BYTES];
@@ -532,10 +580,11 @@ int upgrade_kernel_prepare_ex(const char *upgrade_dir, const char *stable_kernel
     }
 
     ret = image_stat.st_size > (off_t)stable_info.size ? -EFBIG :
-          _upgrade_kernel_hash(image_fd, (uint64_t)image_stat.st_size, stable_info.size - (uint64_t)image_stat.st_size, image_hash);
+          _upgrade_kernel_hash(image_fd, (uint64_t)image_stat.st_size, stable_info.size - (uint64_t)image_stat.st_size,
+                               image_hash, progress, context, 0U, 6U, "正在检查系统镜像");
     if (ret == 0)
     {
-        ret = _upgrade_kernel_hash(stable_fd, stable_info.size, 0U, flash_hash);
+        ret = _upgrade_kernel_hash(stable_fd, stable_info.size, 0U, flash_hash, progress, context, 6U, 15U, "正在检查系统镜像");
     }
     close(stable_fd);
     if (ret != 0)
@@ -568,7 +617,7 @@ int upgrade_kernel_prepare_ex(const char *upgrade_dir, const char *stable_kernel
         ret = before_write == NULL ? 0 : before_write(context);
         if (ret == 0)
         {
-            ret = _upgrade_kernel_flash(image_fd, target_fd, (uint64_t)image_stat.st_size, target_info.size);
+            ret = _upgrade_kernel_flash(image_fd, target_fd, (uint64_t)image_stat.st_size, &target_info, progress, context);
         }
     }
     close(image_fd);
@@ -587,7 +636,11 @@ int upgrade_kernel_prepare_ex(const char *upgrade_dir, const char *stable_kernel
     {
         return target_fd;
     }
-    ret = _upgrade_kernel_hash(target_fd, target_info.size, 0U, flash_hash);
+    if (progress != NULL)
+    {
+        progress(85U, false, "正在校验系统镜像", context);
+    }
+    ret = _upgrade_kernel_hash(target_fd, target_info.size, 0U, flash_hash, progress, context, 85U, 99U, "正在校验系统镜像");
     close(target_fd);
     if (ret != 0)
     {
@@ -599,7 +652,19 @@ int upgrade_kernel_prepare_ex(const char *upgrade_dir, const char *stable_kernel
     }
 
     strcpy(target_kernel_slot, opposite);
+    if (progress != NULL)
+    {
+        progress(100U, false, "系统镜像处理完成", context);
+    }
     return 0;
+}
+
+/**
+ * @brief 保留既有写入前回调接口，不要求进度回调。
+ */
+int upgrade_kernel_prepare_ex(const char *upgrade_dir, const char *stable_kernel_slot, char *target_kernel_slot, size_t slot_size, upgrade_kernel_before_write_t before_write, void *context)
+{
+    return upgrade_kernel_prepare_progress(upgrade_dir, stable_kernel_slot, target_kernel_slot, slot_size, before_write, context, NULL);
 }
 
 /**

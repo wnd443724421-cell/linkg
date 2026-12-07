@@ -82,6 +82,7 @@ int _linkg_web_handler_upgrade_status_get(const cJSON *param, char **response)
     {
         if (cJSON_AddNumberToObject(data, "task_id", worker.task_id) == NULL ||
             cJSON_AddNumberToObject(data, "progress", worker.progress) == NULL ||
+            cJSON_AddBoolToObject(data, "progress_indeterminate", worker.progress_indeterminate) == NULL ||
             cJSON_AddNumberToObject(data, "error_code", worker.error_code) == NULL ||
             cJSON_AddStringToObject(data, "message", worker.message) == NULL)
         {

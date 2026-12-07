@@ -7,6 +7,7 @@
 #ifndef LINKG_UPGRADE_H
 #define LINKG_UPGRADE_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -57,6 +58,7 @@ typedef struct
     linkg_upgrade_stage_t stage;                              // 当前处理阶段，失败时保留失败阶段
     uint32_t              task_id;                            // 本进程内的任务编号，0表示尚无任务
     uint8_t               progress;                           // 本地安装进度0至100，不包含候选试运行
+    bool                  progress_indeterminate;             // 当前操作无可用的精确进度，保留已完成进度
     int                   error_code;                         // 安装失败错误码，非失败状态为0
     char                  message[LINKG_UPGRADE_MESSAGE_MAX]; // 状态描述或错误信息，以\0结束
 } linkg_upgrade_status_t;

@@ -9,6 +9,8 @@
 #include <stdbool.h>
 #include <limits.h>
 
+#include "upgrade_progress.h"
+
 /****************************** 模块常量 ******************************/
 
 #define UPGRADE_CELLULAR_VERSION_MAX 129U // 目标版本容量，包含字符串结束符
@@ -28,6 +30,7 @@ int upgrade_cellular_package_read(const char *upgrade_dir, upgrade_cellular_pack
 
 /****************************** 固件升级 ******************************/
 
+int upgrade_cellular_install_ex(const char *upgrade_dir, const upgrade_cellular_package_t *package, upgrade_progress_t progress, void *context);
 int upgrade_cellular_install(const char *upgrade_dir, const upgrade_cellular_package_t *package);
 
 #endif // UPGRADE_CELLULAR_H

@@ -8,12 +8,15 @@
 
 #include <stddef.h>
 
+#include "upgrade_progress.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /****************************** 安装接口 ******************************/
 
+int upgrade_install_release_ex(const char *upgrade_dir, char *installed_release, size_t release_size, upgrade_progress_t progress, void *context);
 int upgrade_install_release(const char *upgrade_dir, char *installed_release, size_t release_size);
 
 #ifdef __cplusplus

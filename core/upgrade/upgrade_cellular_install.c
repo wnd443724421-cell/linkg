@@ -48,6 +48,8 @@ typedef struct
     pthread_cond_t                    condition;        // 升级线程等待独占任务结束
     const upgrade_cellular_package_t *package;          // 调用方持有，完成通知前有效
     char                              tool[PATH_MAX];   // 本次已校验的包内QDloader
+    upgrade_progress_t                progress;         // 可选的进度回调，任务结束前有效
+    void                             *progress_context; // 进度回调借用的上下文
     int                               result;           // 独占任务最终结果
     bool                              done;             // 完成通知已发布
 } upgrade_cellular_task_t;
@@ -214,13 +216,50 @@ static int _upgrade_cellular_exit_status(int status)
 }
 
 /**
- * @brief 执行包内QDloader并回收真实子进程；仅查询操作捕获标准输出。
+ * @brief 解析完整QDloader日志行，只将可识别的烧录进度转发给上层。
+ */
+static void _upgrade_cellular_report_line(const char *line, upgrade_progress_t progress, void *context)
+{
+    const char   *text = line;
+    unsigned int percent;
+    int          consumed = 0;
+
+    if (line[0] == '[')
+    {
+        text = strchr(line, ']');
+        if (text == NULL || text[1] != ' ')
+        {
+            return;
+        }
+        text += 2;
+    }
+
+    if (sscanf(text, "Flash progress: %u%%%n", &percent, &consumed) == 1 &&
+        consumed > 0 && text[consumed] == '\0' && percent <= 100U)
+    {
+        // QDloader的烧录百分比含估算成分，预留重枚举和ATI验证区间。
+        progress(percent * 90U / 100U, false, "正在烧录5G固件（预计进度）", context);
+    }
+    else if (strncmp(text, "Flash completed: module reported ready/disconnect",
+                     sizeof("Flash completed: module reported ready/disconnect") - 1U) == 0 ||
+             strncmp(text, "Waiting for normal USB and ATI", sizeof("Waiting for normal USB and ATI") - 1U) == 0)
+    {
+        progress(92U, true, "正在等待5G模组恢复", context);
+    }
+}
+
+/**
+ * @brief 执行包内QDloader并回收真实子进程，查询捕获输出，烧录按需转发进度。
  *
  * 不中途杀死烧录子进程，读取失败时仍回收子进程后才返回。
  */
-static int _upgrade_cellular_execute(char *const arguments[], char *output, size_t capacity)
+static int _upgrade_cellular_execute(char *const arguments[], char *output, size_t capacity, upgrade_progress_t progress, void *context)
 {
     char    buffer[256];
+    char    line[512];
+    size_t  line_used = 0U;
+    bool    line_invalid = false;
+    bool    capture = output != NULL || progress != NULL;
     int     descriptors[2] = {-1, -1};
     size_t  used;
     size_t  copy;
@@ -237,17 +276,17 @@ static int _upgrade_cellular_execute(char *const arguments[], char *output, size
             return -EINVAL;
         }
         output[0] = '\0';
-        if (pipe2(descriptors, O_CLOEXEC) != 0)
-        {
-            return -errno;
-        }
+    }
+    if (capture && pipe2(descriptors, O_CLOEXEC) != 0)
+    {
+        return -errno;
     }
 
     child = fork();
     if (child < 0)
     {
         ret = -errno;
-        if (output != NULL)
+        if (capture)
         {
             close(descriptors[0]);
             close(descriptors[1]);
@@ -257,7 +296,7 @@ static int _upgrade_cellular_execute(char *const arguments[], char *output, size
 
     if (child == 0)
     {
-        if (output != NULL)
+        if (capture)
         {
             close(descriptors[0]);
             if (descriptors[1] == STDOUT_FILENO)
@@ -282,7 +321,7 @@ static int _upgrade_cellular_execute(char *const arguments[], char *output, size
 
     ret = 0;
     used = 0U;
-    if (output != NULL)
+    if (capture)
     {
         close(descriptors[1]);
         for (;;)
@@ -301,21 +340,58 @@ static int _upgrade_cellular_execute(char *const arguments[], char *output, size
                 break;
             }
 
-            copy = (size_t)count;
-            if (copy > capacity - 1U - used)
+            if (output != NULL)
             {
-                copy = capacity - 1U - used;
-                ret = -EOVERFLOW;
+                copy = (size_t)count;
+                if (copy > capacity - 1U - used)
+                {
+                    copy = capacity - 1U - used;
+                    ret = -EOVERFLOW;
+                }
+                memcpy(output + used, buffer, copy);
+                used += copy;
             }
-            memcpy(output + used, buffer, copy);
-            used += copy;
+            if (progress != NULL)
+            {
+                // 保留原始日志；不因日志解析失败改变烧录返回值。
+                (void)fwrite(buffer, 1U, (size_t)count, stdout);
+                (void)fflush(stdout);
+                for (size_t index = 0U; index < (size_t)count; index++)
+                {
+                    if (buffer[index] == '\n')
+                    {
+                        if (!line_invalid)
+                        {
+                            if (line_used > 0U && line[line_used - 1U] == '\r')
+                            {
+                                line_used--;
+                            }
+                            line[line_used] = '\0';
+                            _upgrade_cellular_report_line(line, progress, context);
+                        }
+                        line_used = 0U;
+                        line_invalid = false;
+                    }
+                    else if (buffer[index] == '\0' || line_used >= sizeof(line) - 1U)
+                    {
+                        line_invalid = true;
+                    }
+                    else if (!line_invalid)
+                    {
+                        line[line_used++] = buffer[index];
+                    }
+                }
+            }
         }
         close(descriptors[0]);
-        if (memchr(output, '\0', used) != NULL)
+        if (output != NULL)
         {
-            ret = -EBADMSG;
+            if (memchr(output, '\0', used) != NULL)
+            {
+                ret = -EBADMSG;
+            }
+            output[used] = '\0';
         }
-        output[used] = '\0';
     }
 
     do
@@ -346,7 +422,7 @@ static int _upgrade_cellular_read_version(char *tool, char *version)
     bool        found;
     int         ret;
 
-    ret = _upgrade_cellular_execute(arguments, output, sizeof(output));
+    ret = _upgrade_cellular_execute(arguments, output, sizeof(output), NULL, NULL);
     if (ret != 0)
     {
         return ret;
@@ -456,10 +532,18 @@ static int _upgrade_cellular_run(linkg_thread_t *thread, void *context, bool *re
     }
 
     *released = false;
-    ret = _upgrade_cellular_execute(arguments, NULL, 0U);
+    if (task->progress != NULL)
+    {
+        task->progress(0U, true, "正在准备5G固件烧录", task->progress_context);
+    }
+    ret = _upgrade_cellular_execute(arguments, NULL, 0U, task->progress, task->progress_context);
     if (ret == 0)
     {
         *released = true;
+        if (task->progress != NULL)
+        {
+            task->progress(98U, true, "正在恢复5G服务", task->progress_context);
+        }
     }
     return ret;
 }
@@ -489,13 +573,15 @@ static void _upgrade_cellular_finish(void *context, int task_error, int restore_
  *
  * 等待完成通知前不释放package、任务上下文或解压工作区。
  */
-int upgrade_cellular_install(const char *upgrade_dir, const upgrade_cellular_package_t *package)
+int upgrade_cellular_install_ex(const char *upgrade_dir, const upgrade_cellular_package_t *package, upgrade_progress_t progress, void *context)
 {
     upgrade_cellular_task_t task =
     {
         .lock      = PTHREAD_MUTEX_INITIALIZER,  // 完成通知锁
         .condition = PTHREAD_COND_INITIALIZER,   // 完成通知条件
         .package   = package,                    // 借用本次固件包
+        .progress  = progress,                   // 可选进度回调
+        .progress_context = context,             // 借用回调上下文
         .result    = 0,                          // 初始无错误
         .done      = false                       // 尚未完成
     };
@@ -519,7 +605,7 @@ int upgrade_cellular_install(const char *upgrade_dir, const upgrade_cellular_pac
     }
 
     arguments[3] = (char *)package->firmware_path;
-    ret = _upgrade_cellular_execute(arguments, NULL, 0U);
+    ret = _upgrade_cellular_execute(arguments, NULL, 0U, NULL, NULL);
     if (ret == 0)
     {
         ret = linkg_network_cellular_task_start_ex(_upgrade_cellular_run, _upgrade_cellular_finish, NULL, &task);
@@ -538,4 +624,13 @@ int upgrade_cellular_install(const char *upgrade_dir, const upgrade_cellular_pac
     pthread_cond_destroy(&task.condition);
     pthread_mutex_destroy(&task.lock);
     return ret;
+}
+
+
+/**
+ * @brief 保留不需要进度反馈的独立安装接口。
+ */
+int upgrade_cellular_install(const char *upgrade_dir, const upgrade_cellular_package_t *package)
+{
+    return upgrade_cellular_install_ex(upgrade_dir, package, NULL, NULL);
 }
