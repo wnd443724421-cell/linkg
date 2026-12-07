@@ -132,6 +132,13 @@ int recvSync(int fd, void *data, size_t length, unsigned timeout_ms)
                 memcpy(status->Data + 8, "WPAL", 4);
             }
             if (is_case("rom-unknown-processor")) memcpy(status->Data + 8, "UNKN", 4);
+            if (is_case("ddr-variant") || is_case("ddr-no-match"))
+            {
+                status->DLEN = 24;
+                status->Data[12] = '8';
+                status->Data[13] = '0';
+                status->Data[16] = 0x55;
+            }
             if (is_case("truncated-payload")) return header + 11;
             break;
         case SELECTIMAGE:
@@ -144,6 +151,10 @@ int recvSync(int fd, void *data, size_t length, unsigned timeout_ms)
             else if (is_case("repeat-fbf") || is_case("rom-repeat-dkb"))
             {
                 value(status, 0, rom ? DKBI : FBFD);
+            }
+            else if (is_case("multi-image"))
+            {
+                value(status, 0, image_count == 1 ? TIMH : image_count == 2 ? PART : FBFD);
             }
             else if (is_case("reverse-order") || is_case("rom-reverse-order"))
             {
@@ -160,7 +171,7 @@ int recvSync(int fd, void *data, size_t length, unsigned timeout_ms)
             break;
         case DATAHEADER:
             status->DLEN = 4;
-            value(status, 0, 64);
+            value(status, 0, is_case("oversized-buffer") ? QD_WTP_MAX_CHUNK + 1 : 64);
             break;
         case DATA:
             ++data_replies;
@@ -180,25 +191,86 @@ int recvSync(int fd, void *data, size_t length, unsigned timeout_ms)
 
 size_t qd_fbf_read(struct CBinFileWtp *me, unsigned image, uint32_t offset, void *buffer, size_t size)
 {
-    assert(me && image < QD_FBF_IMAGES && offset + size <= me->images[image].size);
+    assert(me && image < me->image_count && offset + size <= me->images[image].size);
+    if (is_case("ddr-variant"))
+    {
+        assert(image == 4 || image == 5);
+    }
+    if (is_case("multi-image") && me->images[image].id == PART && size == 64)
+    {
+        assert(offset == 0);
+    }
     memset(buffer, 0, size);
     return size;
 }
 
+/**
+ * @brief 在模拟 USB 端点上运行一次真实 WTP 传输阶段。
+ */
+int qd_wtp_test_stage(const char *name, qd_flash_state_t *flash_state)
+{
+    case_name = name;
+    elapsed = 0;
+    image_count = 0;
+    flash_messages = 0;
+    disconnects = 0;
+    data_replies = 0;
+    command = 0;
+    flash_stage = 0;
+    short_timeout_seen = 0;
+    rom = strstr(case_name, "rom-") == case_name;
+
+    struct CBinFileWtp me = { .usbfd = 7, .image_count = QD_FBF_IMAGES };
+    const uint32_t ids[] = { TIMH, DKBI, TIMH, FBFD };
+    for (unsigned i = 0; i < QD_FBF_IMAGES; ++i)
+    {
+        me.images[i] = (struct qd_fbf_image){ .size = 96, .id = ids[i], .ddr = QD_FBF_DDR_ANY, .kind = i };
+    }
+    if (is_case("oversized-buffer"))
+    {
+        me.images[QD_FBF_FLASH_TIM].size = QD_WTP_MAX_CHUNK + 1;
+    }
+    if (is_case("ddr-variant"))
+    {
+        me.images[4] = me.images[QD_FBF_FLASH_TIM];
+        me.images[5] = me.images[QD_FBF_FLASH];
+        me.images[4].ddr = me.images[5].ddr = 0x0855;
+        me.images[6] = me.images[QD_FBF_FLASH_TIM];
+        me.images[7] = me.images[QD_FBF_FLASH];
+        me.images[6].ddr = me.images[7].ddr = 0x0955;
+        me.image_count = 8;
+    }
+    else if (is_case("ddr-no-match"))
+    {
+        me.images[QD_FBF_FLASH_TIM].ddr = me.images[QD_FBF_FLASH].ddr = 0x0955;
+    }
+    else if (is_case("multi-image"))
+    {
+        me.images[4] = (struct qd_fbf_image){ .size = 96, .id = PART, .ddr = QD_FBF_DDR_ANY, .kind = QD_FBF_FLASH };
+        me.image_count = 5;
+    }
+    return WtptpDownLoad_GetDeviceBootType(&me, flash_state);
+}
+
+#ifndef QD_WTP_FIXTURE_ONLY
 int main(int argc, char **argv)
 {
     assert(argc == 2);
-    case_name = argv[1];
-    rom = strstr(case_name, "rom-") == case_name;
-    struct CBinFileWtp me = { .usbfd = 7 };
-    for (unsigned i = 0; i < QD_FBF_IMAGES; ++i) me.images[i].size = 96;
     qd_flash_state_t flash_state = QD_FLASH_NOT_STARTED;
-    int ret = WtptpDownLoad_GetDeviceBootType(&me, &flash_state);
+    int ret = qd_wtp_test_stage(argv[1], &flash_state);
     if (is_case("normal") || is_case("disconnect-loss") || is_case("ready-first") ||
-        is_case("reverse-order") || is_case("preamble-unanswered"))
+        is_case("reverse-order") || is_case("preamble-unanswered") || is_case("ddr-variant"))
     {
         assert(ret == 0 && flash_state == QD_FLASH_COMPLETED && disconnects == 1);
         assert(flash_messages == (is_case("ready-first") ? 1 : 2));
+    }
+    else if (is_case("multi-image"))
+    {
+        assert(ret == 0 && flash_state == QD_FLASH_COMPLETED && image_count == 3 && flash_messages >= 4);
+    }
+    else if (is_case("ddr-no-match"))
+    {
+        assert(ret == -EPROTO && flash_state == QD_FLASH_NOT_STARTED && image_count == 0);
     }
     else if (is_case("rom-normal") || is_case("rom-reverse-order") || is_case("rom-lapw"))
     {
@@ -230,9 +302,14 @@ int main(int argc, char **argv)
         }
         if (is_case("error-first") || is_case("error-later") || is_case("error-handshake"))
             assert(ret == -EREMOTEIO);
+        if (is_case("oversized-buffer"))
+        {
+            assert(ret == -EMSGSIZE && image_count == 1 && data_replies == 0);
+        }
         if (is_case("error-length")) assert(ret == -EPROTO);
     }
     printf("%s: PASS (rc=%d, flash_state=%d, flash_messages=%u, disconnect=%u)\n",
            case_name, ret, flash_state, flash_messages, disconnects);
 }
 
+#endif

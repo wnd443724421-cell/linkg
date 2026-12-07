@@ -25,7 +25,9 @@
 // Image ID definitions
 #define TIMH 0x54494D48
 #define DKBI 0x444B4249
+#define FBFI 0x46424649
 #define FBFD 0x46424644
+#define PART 0x50415254
 
 // Protocol command definitions
 #define PREAMBLE 0x00

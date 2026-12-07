@@ -99,28 +99,34 @@ typedef struct
 
 #pragma pack()
 
+#define QD_FBF_MAX_IMAGES 20       // 原厂 FBF 索引容量
+#define QD_FBF_DDR_ANY    UINT32_MAX // 不含 DDR 前缀的目录条目
+
 enum
 {
-    QD_FBF_ROM_TIM,   // ROM TIM 镜像
-    QD_FBF_ROM,       // ROM DKB 镜像
-    QD_FBF_FLASH_TIM, // Flash TIM 镜像
-    QD_FBF_FLASH,     // 三段式 Flash 镜像
-    QD_FBF_IMAGES,
+    QD_FBF_ROM_TIM,   // ROM TIM 固定槽位
+    QD_FBF_ROM,       // ROM DKB 固定槽位
+    QD_FBF_FLASH_TIM, // Flash TIM 目录类型
+    QD_FBF_FLASH,     // Flash 数据目录类型
+    QD_FBF_IMAGES,    // 最简单的单组包包含四条目录记录
 };
 
 struct qd_fbf_image
 {
     uint32_t range[6]; // 最多三组物理起止偏移
-    uint32_t end;      // 目录中的末尾偏移
     uint32_t size;     // 由区段组合得到的逻辑长度
+    uint32_t id;       // 目标请求的 WTP 镜像标识
+    uint32_t ddr;      // 目录给出的 DDR 限定
+    unsigned kind;    // ROM 或 Flash 目录类型
 };
 
 struct CBinFileWtp
 {
-    FILE *file;                            // 已验证的 FBF
-    struct qd_fbf_image images[QD_FBF_IMAGES]; // 四种 WTP 镜像
-    int usbfd;                             // 当前 USBFS 下载接口
-    uint8_t m_iSequence;                   // WTP 命令序号
+    FILE *file;                                  // 已验证的 FBF
+    struct qd_fbf_image images[QD_FBF_MAX_IMAGES]; // 经过预检的镜像索引
+    unsigned image_count;                        // 索引中的镜像数
+    int usbfd;                                   // 当前 USBFS 下载接口
+    uint8_t m_iSequence;                         // WTP 命令序号
 };
 
 typedef enum

@@ -35,10 +35,10 @@
 
 /****************************** 全局上下文 ******************************/
 
-static unsigned g_qd_usb_in;          // 当前 IN 端点
-static unsigned g_qd_usb_out;         // 当前 OUT 端点
-static unsigned g_qd_usb_interface;   // 当前占用的 USB 接口
-static int      g_qd_usb_detached;    // 接口原先有内核驱动
+static unsigned g_qd_usb_in;             // 当前 IN 端点
+static unsigned g_qd_usb_out;            // 当前 OUT 端点
+static unsigned g_qd_usb_interface;      // 当前占用的 USB 接口
+static int      g_qd_usb_restore_driver; // 关闭时是否应恢复内核驱动
 
 /****************************** 内部辅助 ******************************/
 
@@ -291,7 +291,7 @@ int qd_usb_open(const qd_usb_device_t *device)
     struct usbdevfs_getdriver driver = { .interface = interface };
     struct usbdevfs_ioctl request = { .ifno = (int)interface, .ioctl_code = USBDEVFS_DISCONNECT };
     g_qd_usb_interface = interface;
-    g_qd_usb_detached = 0;
+    g_qd_usb_restore_driver = 0;
     if (ioctl(fd, USBDEVFS_GETDRIVER, &driver) == 0)
     {
         if (ioctl(fd, USBDEVFS_IOCTL, &request) < 0)
@@ -300,7 +300,7 @@ int qd_usb_open(const qd_usb_device_t *device)
             close(fd);
             return ret;
         }
-        g_qd_usb_detached = 1;
+        g_qd_usb_restore_driver = 1;
     }
     else if (errno != ENODATA)
     {
@@ -308,6 +308,12 @@ int qd_usb_open(const qd_usb_device_t *device)
         close(fd);
         return ret;
     }
+    else if (device->mode == QD_USB_NORMAL)
+    {
+        // 上次工具异常退出后，正常态 AT 接口可能仍处于解绑状态。
+        g_qd_usb_restore_driver = 1;
+    }
+
     if (ioctl(fd, USBDEVFS_CLAIMINTERFACE, &interface) < 0)
     {
         ret = -errno;
@@ -323,22 +329,40 @@ int qd_usb_open(const qd_usb_device_t *device)
 int qd_usb_close(int fd)
 {
     int ret = 0;
-    if (g_qd_usb_detached)
+    if (g_qd_usb_restore_driver)
     {
         struct usbdevfs_ioctl request =
         {
             .ifno = (int)g_qd_usb_interface,
             .ioctl_code = USBDEVFS_CONNECT,
         };
-        ioctl(fd, USBDEVFS_RELEASEINTERFACE, &g_qd_usb_interface);
-        if (ioctl(fd, USBDEVFS_IOCTL, &request) < 0 && errno != ENODEV)
+        int result;
+        do
+        {
+            result = ioctl(fd, USBDEVFS_RELEASEINTERFACE, &g_qd_usb_interface);
+        } while (result < 0 && errno == EINTR);
+
+        do
+        {
+            result = ioctl(fd, USBDEVFS_IOCTL, &request);
+        } while (result < 0 && errno == EINTR);
+
+        if (result < 0 && errno != ENODEV && errno != ESHUTDOWN)
         {
             ret = -errno;
-            qd_log("Cannot restore USB driver: %s\n", strerror(errno));
+            struct usbdevfs_getdriver driver = { .interface = g_qd_usb_interface };
+            if (ioctl(fd, USBDEVFS_GETDRIVER, &driver) == 0)
+            {
+                ret = 0;
+            }
+            else
+            {
+                qd_log("Cannot restore USB driver: %s\n", strerror(-ret));
+            }
         }
     }
     close(fd);
-    g_qd_usb_detached = 0;
+    g_qd_usb_restore_driver = 0;
     return ret;
 }
 

@@ -20,10 +20,14 @@
 #include "main.c"
 #undef main
 
+int qd_wtp_test_stage(const char *name, qd_flash_state_t *flash_state);
+
 static const char *test_name;
 static long long elapsed_ms;
 static unsigned upgrades;
 static unsigned queries;
+static unsigned download_sends;
+static unsigned loader_scans;
 
 static int is_case(const char *name)
 {
@@ -71,8 +75,17 @@ int fbfdownloader_read_map(FILE *image)
 
 int fbfdownloader_main(int fd, qd_flash_state_t *state)
 {
-    assert(fd == 7 && *state == QD_FLASH_NOT_STARTED);
+    assert(*state == QD_FLASH_NOT_STARTED);
     ++upgrades;
+    if (is_case("rom-handoff") || is_case("rom-handoff-timeout") || is_case("rom-repeat"))
+    {
+        assert(fd == (upgrades == 1 ? 7 : 9));
+        return qd_wtp_test_stage(upgrades == 1 || is_case("rom-repeat") ? "rom-lapw" : "normal", state);
+    }
+    else
+    {
+        assert(fd == 7);
+    }
     if (is_case("early-io"))
     {
         return -ETIMEDOUT;
@@ -91,7 +104,27 @@ int qd_usb_scan(const char *port, int mode, qd_usb_device_t *device)
     assert(port != NULL && strcmp(port, "1-1") == 0);
     if (mode == -1)
     {
-        *device = (qd_usb_device_t){ .port = "1-1", .node = "/dev/null/nonexistent", .mode = QD_USB_DOWNLOAD };
+        if (is_case("switch-flood"))
+        {
+            *device = (qd_usb_device_t){ .port = "1-1", .node = "/dev/null",
+                                        .bus = 1, .address = 2, .mode = QD_USB_NORMAL };
+            return 1;
+        }
+        *device = (qd_usb_device_t){ .port = "1-1", .node = "/dev/null/nonexistent",
+                                    .bus = 1, .address = 2, .mode = QD_USB_DOWNLOAD };
+        return 1;
+    }
+    if (mode == QD_USB_DOWNLOAD)
+    {
+        ++loader_scans;
+        assert(upgrades == 1);
+        if (!is_case("rom-handoff-timeout") && elapsed_ms >= 2400 && elapsed_ms < 2800)
+        {
+            return 0;
+        }
+        unsigned address = !is_case("rom-handoff-timeout") && elapsed_ms >= 2800 ? 3 : 2;
+        *device = (qd_usb_device_t){ .port = "1-1", .node = "/dev/null/nonexistent",
+                                    .bus = 1, .address = address, .mode = QD_USB_DOWNLOAD };
         return 1;
     }
     assert(mode == QD_USB_NORMAL);
@@ -107,34 +140,61 @@ int qd_usb_scan(const char *port, int mode, qd_usb_device_t *device)
 int qd_usb_at_ready(const qd_usb_device_t *device)
 {
     assert(device->mode == QD_USB_NORMAL);
-    return 1;
+    return !is_case("query-driver-missing");
 }
 
 int qd_usb_open(const qd_usb_device_t *device)
 {
     if (device->mode == QD_USB_DOWNLOAD)
     {
-        return is_case("open-failed") ? -EACCES : 7;
+        if (is_case("open-failed"))
+        {
+            return -EACCES;
+        }
+        return device->address == 3 ? 9 : 7;
     }
     return 8;
 }
 
 int qd_usb_close(int fd)
 {
-    assert(fd == 7 || fd == 8);
+    assert(fd == 7 || fd == 8 || fd == 9);
     return fd == 7 && is_case("close-after-flash") ? -EIO : 0;
 }
 
 int sendSync(int fd, const void *data, size_t length, int zlp)
 {
-    assert(fd == 8 && length == 4 && memcmp(data, "ATI\r", 4) == 0 && !zlp);
+    assert(fd == 8 && !zlp);
+    if (is_case("switch-flood"))
+    {
+        assert((length == 4 && memcmp(data, "ATI\r", 4) == 0) ||
+               (length == 12 && memcmp(data, "AT+EGMR=0,", 10) == 0));
+        return (int)length;
+    }
+    assert(length == 4 && memcmp(data, "ATI\r", 4) == 0);
     ++queries;
+    return (int)length;
+}
+
+int qd_usb_send(int fd, const void *data, size_t length, unsigned timeout_ms)
+{
+    const char command[] = "AT+QDownLOAD=1\r";
+    assert(is_case("switch-flood") && fd == 8 && timeout_ms > 0 && timeout_ms <= 3000);
+    assert(length == sizeof(command) - 1 && memcmp(data, command, length) == 0);
+    ++download_sends;
     return (int)length;
 }
 
 int recvSync(int fd, void *buffer, size_t size, unsigned timeout_ms)
 {
     assert(fd == 8 && timeout_ms > 0);
+    if (is_case("switch-flood"))
+    {
+        assert(timeout_ms <= 1000 && elapsed_ms + timeout_ms <= 50000);
+        elapsed_ms += timeout_ms < 100 ? timeout_ms : 100;
+        ((char *)buffer)[0] = '+';
+        return 1;
+    }
     const char *response = is_case("wrong-version") || is_case("no-target")
         ? "Revision: OTHER\r\nOK\r\n"
         : "Revision: TARGET\r\nOK\r\n";
@@ -161,6 +221,12 @@ int main(int argc, char **argv)
         arg_count = 5;
         args[5] = NULL;
     }
+    else if (is_case("query-driver-missing"))
+    {
+        arg_count = 4;
+        args[3] = "-q";
+        args[4] = NULL;
+    }
 
     int result = qdloader_entry(arg_count, args);
     if (is_case("usage"))
@@ -170,6 +236,26 @@ int main(int argc, char **argv)
     else if (is_case("invalid-image") || is_case("open-failed") || is_case("early-io"))
     {
         assert(result == 1 && queries == 0);
+    }
+    else if (is_case("rom-handoff"))
+    {
+        assert(result == 0 && upgrades == 2 && queries == 1 && loader_scans > 10);
+    }
+    else if (is_case("rom-handoff-timeout"))
+    {
+        assert(result == 1 && upgrades == 1 && queries == 0 && elapsed_ms == 11000);
+    }
+    else if (is_case("rom-repeat"))
+    {
+        assert(result == 1 && upgrades == 2 && queries == 0);
+    }
+    else if (is_case("switch-flood"))
+    {
+        assert(result == 1 && upgrades == 0 && download_sends == 1 && elapsed_ms == 50000);
+    }
+    else if (is_case("query-driver-missing"))
+    {
+        assert(result == 1 && upgrades == 0 && queries == 1 && elapsed_ms == 2000);
     }
     else if (is_case("flash-timeout") || is_case("flash-error") || is_case("flash-io"))
     {

@@ -31,7 +31,7 @@
 #define UPGRADE_CELLULAR_USB_ROOT       "/sys/bus/usb/devices" // USB设备枚举目录
 #endif
 #define UPGRADE_CELLULAR_QUERY_BYTES    4096U                  // ATI查询输出容量
-#define UPGRADE_CELLULAR_REVISION       "ATI Revision: "      // QDloader版本输出
+#define UPGRADE_CELLULAR_REVISION       "ATI Revision: "       // QDloader版本输出
 #define UPGRADE_CELLULAR_VERSION_PREFIX "RG255AACN"            // 当前模组版本前缀
 
 /****************************** 内部类型 ******************************/

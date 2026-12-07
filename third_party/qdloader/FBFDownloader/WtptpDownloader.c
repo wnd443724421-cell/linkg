@@ -27,6 +27,7 @@
 #define QD_WTP_READ_MS        5000   // 原厂单次 Bulk 接收超时
 #define QD_WTP_FLASH_POLL_MS   500   // 原厂无待处理消息时的轮询间隔
 #define QD_WTP_FLASH_WAIT_MS 300000  // Flash 完成通知的主机侧异常上限
+#define QD_WTP_MAX_CHUNK       (1024U * 1024U) // 主机单次分配及 Bulk 请求预算
 static const NOTIFICATIONTABLE WTPTPNotificationMsg[] = {{PlatformBusy, _T("Platform is busy")},
                                                          {PlatformReady, _T("Platform is Ready")},
                                                          {PlatformResetBBT, _T("Reset BBT")},
@@ -62,6 +63,16 @@ static unsigned qd_wtp_timeout_ms(uint64_t deadline_ms, unsigned request_ms)
     }
     uint64_t remaining_ms = deadline_ms - now_ms;
     return remaining_ms < request_ms ? (unsigned)remaining_ms : request_ms;
+}
+
+/**
+ * @brief 读取可能未对齐的 WTP 小端值。
+ */
+static uint32_t qd_wtp_read_u32(const void *data)
+{
+    uint32_t value;
+    memcpy(&value, data, sizeof(value));
+    return le32toh(value);
 }
 
 static int WriteUSB(struct CBinFileWtp *me, WTPCOMMAND *pWtpCmd, size_t dwSize, unsigned timeout_ms)
@@ -253,7 +264,7 @@ static int SelectImage(struct CBinFileWtp *me, WTPSTATUS *pWtpStatus, UINT32 *pI
         IsOk = (pWtpStatus->Status == ACK && pWtpStatus->DLEN == 4);
         if (IsOk)
         {
-            *pImageType = le32toh(*(uint32_t *)&pWtpStatus->Data[0]);
+            *pImageType = qd_wtp_read_u32(pWtpStatus->Data);
         }
     }
 
@@ -284,7 +295,8 @@ static int DataHeader(struct CBinFileWtp *me, WTPSTATUS *pWtpStatus, unsigned in
     set_transfer_allbytes(uiRemainingData);
 
     WtpCmd.Flags = 0x4;
-    *(uint32_t *)&WtpCmd.Data[0] = htole32(uiRemainingData);
+    uint32_t remaining = htole32(uiRemainingData);
+    memcpy(WtpCmd.Data, &remaining, sizeof(remaining));
 
     IsOk = SendWtpMessage(me, &WtpCmd, pWtpStatus, 0);
     if (IsOk)
@@ -292,7 +304,7 @@ static int DataHeader(struct CBinFileWtp *me, WTPSTATUS *pWtpStatus, unsigned in
         IsOk = (pWtpStatus->Status == ACK && pWtpStatus->DLEN == 4);
         if (IsOk)
         {
-            *uiBufferSize = le32toh(*(uint32_t *)&pWtpStatus->Data[0]);
+            *uiBufferSize = qd_wtp_read_u32(pWtpStatus->Data);
         }
     }
 
@@ -374,10 +386,121 @@ static unsigned short GetPacketSize(void)
 }
 
 /**
+ * @brief 选取模组 DDR 对应的镜像，同 ID 时精确匹配优先于通用条目。
+ */
+static unsigned qd_wtp_select_images(const struct CBinFileWtp *me, const WTPSTATUS *status, int bootloader)
+{
+    if (!bootloader)
+    {
+        return (1U << QD_FBF_ROM_TIM) | (1U << QD_FBF_ROM);
+    }
+
+    uint32_t ddr = QD_FBF_DDR_ANY;
+    if (status->DLEN >= 17 && status->Data[12] >= '0' && status->Data[13] >= '0')
+    {
+        unsigned base = (unsigned)(status->Data[13] - '0') * 16U + (unsigned)(status->Data[12] - '0');
+        if (base <= UINT8_MAX)
+        {
+            ddr = (base << 8) | status->Data[16];
+        }
+    }
+
+    unsigned selected = 0;
+    for (unsigned i = QD_FBF_FLASH_TIM; i < me->image_count; ++i)
+    {
+        const struct qd_fbf_image *candidate = &me->images[i];
+        if (candidate->ddr != QD_FBF_DDR_ANY && candidate->ddr != ddr)
+        {
+            continue;
+        }
+        unsigned bit = 1U << i;
+        for (unsigned j = QD_FBF_FLASH_TIM; j < i; ++j)
+        {
+            const struct qd_fbf_image *previous = &me->images[j];
+            if (!(selected & (1U << j)) || previous->id != candidate->id)
+            {
+                continue;
+            }
+            if (previous->ddr == candidate->ddr)
+            {
+                qd_log("Ambiguous FBF entries for WTP image 0x%X\n", candidate->id);
+                return 0;
+            }
+            if (candidate->ddr == QD_FBF_DDR_ANY)
+            {
+                bit = 0;
+            }
+            else
+            {
+                selected &= ~(1U << j);
+            }
+            break;
+        }
+        selected |= bit;
+    }
+
+    int has_tim = 0;
+    int has_firmware = 0;
+    for (unsigned i = QD_FBF_FLASH_TIM; i < me->image_count; ++i)
+    {
+        if (selected & (1U << i))
+        {
+            uint32_t id = me->images[i].id;
+            has_tim |= id == TIMH;
+            has_firmware |= id == FBFD || id == FBFI;
+        }
+    }
+    if (!has_tim || !has_firmware)
+    {
+        qd_log("FBF has no complete Flash image set for DDR 0x%X\n", ddr);
+        return 0;
+    }
+
+    return selected;
+}
+
+/**
+ * @brief 等待原厂 Loader 准备接收下一份 Flash 数据镜像。
+ */
+static int qd_wtp_wait_next_flash(struct CBinFileWtp *me, WTPSTATUS *status)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    uint64_t deadline = (uint64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 + QD_WTP_FLASH_WAIT_MS;
+
+    while (qd_wtp_timeout_ms(deadline, 1))
+    {
+        int ret = GetWtpMessage(me, status, deadline);
+        if (ret < 0)
+        {
+            return ret;
+        }
+        if (status->DLEN == 6 && status->Data[0] == WTPTPNOTIFICATION)
+        {
+            uint32_t code = qd_wtp_read_u32(status->Data + 2);
+            if (code == PlatformReady)
+            {
+                return 0;
+            }
+            if (code == PlatformDisconnect)
+            {
+                return -EIO;
+            }
+        }
+        unsigned delay = qd_wtp_timeout_ms(deadline, QD_WTP_FLASH_POLL_MS);
+        if (!(status->Flags & MESSAGEPENDING) && delay)
+        {
+            usleep(delay * 1000);
+        }
+    }
+    return -ETIMEDOUT;
+}
+
+/**
  * @brief 根据设备请求发送对应时序的 TIM、DKB 或 Flash 镜像。
  */
 static int WtptpDownLoad_DownloadImage(struct CBinFileWtp *me, WTPSTATUS *status, int bootloader,
-                                      qd_flash_state_t *flash_state, unsigned *completed_images)
+                                      qd_flash_state_t *flash_state, unsigned selected, unsigned *completed_images)
 {
     UINT32 image_type = 0;
     if (!SelectImage(me, status, &image_type))
@@ -387,26 +510,20 @@ static int WtptpDownLoad_DownloadImage(struct CBinFileWtp *me, WTPSTATUS *status
     dprintf("ImageType: %x\n", image_type);
 
     unsigned image;
-    uint32_t offset = 0;
-    if (image_type == TIMH)
+    for (image = 0; image < me->image_count; ++image)
     {
-        image = bootloader ? QD_FBF_FLASH_TIM : QD_FBF_ROM_TIM;
+        if ((selected & (1U << image)) && me->images[image].id == image_type)
+        {
+            break;
+        }
     }
-    else if (image_type == DKBI && !bootloader)
+    if (image == me->image_count || (*completed_images & (1U << image)))
     {
-        image = QD_FBF_ROM;
-        offset = 4;
+        dprintf("Unexpected or repeated WTP image ID 0x%X\n", image_type);
+        return -EPROTO;
     }
-    else if (image_type == FBFD && bootloader)
-    {
-        image = QD_FBF_FLASH;
-        offset = 4;
-    }
-    else
-    {
-        dprintf("Unsupported image ID for this WTP phase\n");
-        return -1;
-    }
+
+    uint32_t offset = image_type == TIMH || image_type == PART ? 0 : 4;
     dprintf("Transfer image %u\n", image);
 
     if (bootloader)
@@ -424,16 +541,8 @@ static int WtptpDownLoad_DownloadImage(struct CBinFileWtp *me, WTPSTATUS *status
     }
     dprintf("Flags: %u, BufferSize is 0x%X\n", status->Flags, buffer_size);
 
-    if (buffer_size > remaining)
-    {
-        buffer_size = remaining;
-    }
-    BYTE *buffer = malloc(buffer_size);
-    if (buffer == NULL)
-    {
-        return -1;
-    }
-    uint32_t capacity = buffer_size;
+    BYTE *buffer = NULL;
+    uint32_t capacity = 0;
     int first = 1;
     int result = -1;
     while (remaining > 0)
@@ -446,6 +555,12 @@ static int WtptpDownLoad_DownloadImage(struct CBinFileWtp *me, WTPSTATUS *status
         uint32_t chunk = buffer_size > remaining ? remaining : buffer_size;
         if (!chunk)
         {
+            goto done;
+        }
+        if (chunk > QD_WTP_MAX_CHUNK)
+        {
+            dprintf("WTP chunk exceeds host limit: %u bytes\n", chunk);
+            result = -EMSGSIZE;
             goto done;
         }
         if (chunk > capacity)
@@ -481,11 +596,19 @@ static int WtptpDownLoad_DownloadImage(struct CBinFileWtp *me, WTPSTATUS *status
     if (Done(me, status))
     {
         *completed_images |= 1U << image;
-        if (image == QD_FBF_FLASH)
+        result = 0;
+        if (bootloader && image_type != TIMH)
         {
             dprintf("Flash payload accepted, awaiting module burn status\n");
+            for (unsigned i = QD_FBF_FLASH_TIM; i < me->image_count; ++i)
+            {
+                if (((selected & ~*completed_images) & (1U << i)) && me->images[i].id != TIMH)
+                {
+                    result = qd_wtp_wait_next_flash(me, status);
+                    break;
+                }
+            }
         }
-        result = 0;
     }
 done:
     free(buffer);
@@ -499,8 +622,9 @@ int WtptpDownLoad_GetDeviceBootType(struct CBinFileWtp *me, qd_flash_state_t *fl
 {
     WTPSTATUS *status = &gWtpStatus;
     int bootloader = 0;
+    unsigned selected = 0;
     unsigned completed_images = 0;
-    for (int i = 0; i < 2; ++i)
+    for (unsigned i = 0; i < me->image_count; ++i)
     {
         me->m_iSequence = 0;
         // 原厂将 PREAMBLE 用作兼容探测，后续 MESSAGE 和 GETVERSION 必须有效。
@@ -516,39 +640,43 @@ int WtptpDownLoad_GetDeviceBootType(struct CBinFileWtp *me, qd_flash_state_t *fl
         }
         dprintf("WTP version: %c%c%c%c, date: %08X, processor: %c%c%c%c\n",
                 status->Data[3], status->Data[2], status->Data[1], status->Data[0],
-                le32toh(*(uint32_t *)&status->Data[4]),
+                qd_wtp_read_u32(status->Data + 4),
                 status->Data[11], status->Data[10], status->Data[9], status->Data[8]);
         // 正常烧录使用NZA3 Loader；实板掉电救援的BootROM回报LAPW/5002/04252024。
         int nezha = memcmp(&status->Data[8], "3AZN", 4) == 0;
         int rom   = memcmp(&status->Data[8], "WPAL", 4) == 0 &&
                     memcmp(status->Data, "2005", 4) == 0 &&
-                    le32toh(*(uint32_t *)&status->Data[4]) == 0x04252024;
+                    qd_wtp_read_u32(status->Data + 4) == 0x04252024;
         if (!nezha && !rom)
         {
             dprintf("Unexpected WTP processor or BootROM signature for RG255AA-CN\n");
             return -1;
         }
         int loader = nezha && memcmp(status->Data, "1133", 4) == 0 &&
-                     le32toh(*(uint32_t *)&status->Data[4]) == 0x06012014;
-        if (i && loader != bootloader)
+                     qd_wtp_read_u32(status->Data + 4) == 0x06012014;
+        unsigned plan = qd_wtp_select_images(me, status, loader);
+        if (!plan || (i && (loader != bootloader || plan != selected)))
         {
-            return -1;
+            return -EPROTO;
         }
         bootloader = loader;
+        selected = plan;
 
-        if (WtptpDownLoad_DownloadImage(me, status, bootloader, flash_state, &completed_images) != 0)
+        ret = WtptpDownLoad_DownloadImage(me, status, bootloader, flash_state, selected, &completed_images);
+        if (ret != 0)
         {
-            return -1;
+            return ret;
+        }
+        if (completed_images == selected)
+        {
+            break;
         }
     }
 
-    unsigned required_images = bootloader
-        ? (1U << QD_FBF_FLASH_TIM) | (1U << QD_FBF_FLASH)
-        : (1U << QD_FBF_ROM_TIM) | (1U << QD_FBF_ROM);
-    if (completed_images != required_images)
+    if (!selected || completed_images != selected)
     {
         dprintf("Missing required WTP images: complete=0x%X required=0x%X\n",
-                completed_images, required_images);
+                completed_images, selected);
         return -EPROTO;
     }
 

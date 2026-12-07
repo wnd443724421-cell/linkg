@@ -27,6 +27,10 @@
 #define QD_SCAN_INTERVAL_US   (200 * 1000)                   // 原厂枚举轮询间隔
 #define QD_REBOOT_POLLS       100                            // 原厂旧 USB 节点消失轮询次数
 #define QD_REBOOT_INTERVAL_US (10 * 1000)                    // 原厂旧节点轮询间隔
+#define QD_ROM_REENUM_MAX_MS  11000                          // ROM 退出与 Loader 枚举共用的等待预算
+#define QD_DOWNLOAD_MAX_MS    50000                          // 下载切换命令和持续 AT 回包的总预算
+#define QD_AT_WRITE_MS        3000                           // 单次 AT 发送预算
+#define QD_AT_RESTORE_MAX_MS  2000                           // 查询结束后的 AT 驱动恢复预算
 #define QD_POST_FLASH_MAX_MS  165000                         // 慢启动时的 USB 与 ATI 总等待预算
 #define QD_AT_RETRY_US        (500 * 1000)                   // 版本回读失败后的重试间隔
 #define QD_AT_TIMEOUT_MS      1000                           // 单次 AT 响应预算
@@ -107,6 +111,55 @@ static long long qd_now_ms(void)
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
+}
+
+/**
+ * @brief 等待同一端口上的新下载实例，允许 ROM 在等待期间继续存在。
+ */
+static int qd_wait_rom_loader(qd_usb_device_t *previous)
+{
+    long long deadline = qd_now_ms() + QD_ROM_REENUM_MAX_MS;
+
+    while (qd_now_ms() < deadline)
+    {
+        qd_usb_device_t device;
+        int ret = qd_usb_scan(previous->port, QD_USB_DOWNLOAD, &device);
+
+        if (ret < 0)
+        {
+            return ret;
+        }
+        if (ret > 0 && (device.bus != previous->bus || device.address != previous->address))
+        {
+            *previous = device;
+            return 0;
+        }
+        usleep(QD_SCAN_INTERVAL_US);
+    }
+
+    qd_log("WTP ROM stage did not re-enumerate on %s within %u ms\n",
+           previous->port, QD_ROM_REENUM_MAX_MS);
+    return -ETIMEDOUT;
+}
+
+/**
+ * @brief 版本查询结束后确认原 USB 实例的 AT 字符设备已恢复。
+ */
+static int qd_wait_at_restore(const qd_usb_device_t *expected)
+{
+    long long deadline = qd_now_ms() + QD_AT_RESTORE_MAX_MS;
+
+    while (qd_now_ms() < deadline)
+    {
+        if (qd_usb_at_ready(expected))
+        {
+            return 0;
+        }
+        usleep(QD_SCAN_INTERVAL_US);
+    }
+
+    qd_log("AT driver or tty did not recover on %s after version query\n", expected->port);
+    return -ETIMEDOUT;
 }
 
 /**
@@ -271,6 +324,7 @@ static int qd_switch_download(int fd, const char *node)
 {
     const char command[] = "AT+QDownLOAD=1\r";
     char buffer[256];
+    long long deadline = qd_now_ms() + QD_DOWNLOAD_MAX_MS;
 
     sendSync(fd, "ATI\r", 4, 0);
     sendSync(fd, "AT+EGMR=0,5\r", 12, 0);
@@ -279,24 +333,47 @@ static int qd_switch_download(int fd, const char *node)
     int sent = 0;
     for (int attempt = 0; attempt < 10 && access(node, F_OK) == 0; ++attempt)
     {
+        long long remaining = deadline - qd_now_ms();
+        if (remaining <= 0)
+        {
+            break;
+        }
+
+        unsigned timeout = remaining < QD_AT_WRITE_MS ? (unsigned)remaining : QD_AT_WRITE_MS;
         qd_log("AT > AT+QDownLOAD=1\n");
-        if (sendSync(fd, command, sizeof(command) - 1, 0) != sizeof(command) - 1)
+        if (qd_usb_send(fd, command, sizeof(command) - 1, timeout) != sizeof(command) - 1)
         {
             break;
         }
         sent = 1;
-        int count;
-        do
+
+        int count = 0;
+        while ((remaining = deadline - qd_now_ms()) > 0)
         {
-            count = recvSync(fd, buffer, sizeof(buffer), QD_AT_TIMEOUT_MS);
-        } while (count > 0);
-        if (errno != ETIMEDOUT)
+            timeout = remaining < QD_AT_TIMEOUT_MS ? (unsigned)remaining : QD_AT_TIMEOUT_MS;
+            count = recvSync(fd, buffer, sizeof(buffer), timeout);
+            if (count <= 0)
+            {
+                break;
+            }
+        }
+        if (remaining <= 0)
         {
-            sleep(1);
             break;
         }
-
+        if (count == 0 || errno != ETIMEDOUT)
+        {
+            usleep((useconds_t)(remaining < 1000 ? remaining : 1000) * 1000);
+            break;
+        }
     }
+
+    if (qd_now_ms() >= deadline && access(node, F_OK) == 0)
+    {
+        qd_log("Download mode switch timed out while the normal USB device was present\n");
+        return -ETIMEDOUT;
+    }
+
     return sent ? 0 : -EIO;
 }
 
@@ -331,9 +408,13 @@ static int qd_run(const char *port, const char *revision, int version_only, qd_f
         {
             ret = close_ret;
         }
-        if (ret < 0 || version_only)
+        if (ret < 0)
         {
             return ret;
+        }
+        if (version_only)
+        {
+            return qd_wait_at_restore(&device);
         }
         ret = qd_wait_usb(selected, QD_USB_DOWNLOAD, &device);
         if (ret < 0)
@@ -341,6 +422,10 @@ static int qd_run(const char *port, const char *revision, int version_only, qd_f
             qd_log("Download USB enumeration failed: %s\n", strerror(-ret));
             return ret;
         }
+    }
+    else
+    {
+        qd_log("Starting from download mode; prior Flash contents are unverified\n");
     }
 
     int rom_completed = 0;
@@ -363,31 +448,28 @@ static int qd_run(const char *port, const char *revision, int version_only, qd_f
         {
             return close_ret;
         }
-        for (int i = 0; i < QD_REBOOT_POLLS && access(device.node, F_OK) == 0; ++i)
-        {
-            usleep(QD_REBOOT_INTERVAL_US);
-        }
         if (ret == 10)
         {
-            unsigned previous_address = device.address;
             if (rom_completed)
             {
                 qd_log("WTP ROM stage repeated without entering the loader\n");
                 return -EIO;
             }
             rom_completed = 1;
-            ret = qd_wait_usb(selected, QD_USB_DOWNLOAD, &device);
-            if (ret == 0 && device.address == previous_address)
+
+            int wait_ret = qd_wait_rom_loader(&device);
+            if (wait_ret < 0)
             {
-                qd_log("WTP ROM stage did not re-enumerate\n");
-                return -EIO;
+                qd_log("Loader USB enumeration failed: %s\n", strerror(-wait_ret));
+                return wait_ret;
             }
-            if (ret < 0)
+        }
+        else
+        {
+            for (int i = 0; i < QD_REBOOT_POLLS && access(device.node, F_OK) == 0; ++i)
             {
-                qd_log("Loader USB enumeration failed: %s\n", strerror(-ret));
-                return ret;
+                usleep(QD_REBOOT_INTERVAL_US);
             }
-            ret = 10;
         }
     } while (ret == 10);
 
