@@ -113,9 +113,31 @@ class CellularManifestTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.strip(), expected)
 
-    def test_legacy(self):
-        (self.package / "app/bin/qdloader").unlink()
+    def test_without_firmware(self):
         self.verify("absent")
+
+    def test_missing_tool_without_firmware(self):
+        (self.package / "app/bin/qdloader").unlink()
+        self.verify()
+
+    def test_empty_tool_without_firmware(self):
+        self.write("app/bin/qdloader", b"", 0o755)
+        self.verify()
+
+    def test_symlink_tool_without_firmware(self):
+        path = self.package / "app/bin/qdloader"
+        path.unlink()
+        path.symlink_to("linkg")
+        self.verify()
+
+    def test_tool_mode_without_firmware(self):
+        (self.package / "app/bin/qdloader").chmod(0o644)
+        self.verify()
+
+    def test_tool_hash_without_firmware(self):
+        self.manifest()
+        self.write("app/bin/qdloader", b"changed", 0o755)
+        self.verify(regenerate=False)
 
     def test_complete(self):
         self.cellular()

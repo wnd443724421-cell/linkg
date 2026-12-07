@@ -110,6 +110,20 @@ class CellularPackageTest(unittest.TestCase):
         (self.upgrade / "app/bin/qdloader").unlink()
         self.build(False)
 
+    def test_missing_qdloader_without_firmware(self):
+        (self.upgrade / "app/bin/qdloader").unlink()
+        self.build(False)
+
+    def test_empty_qdloader_without_firmware(self):
+        (self.upgrade / "app/bin/qdloader").write_bytes(b"")
+        self.build(False)
+
+    def test_symlink_qdloader_without_firmware(self):
+        path = self.upgrade / "app/bin/qdloader"
+        path.unlink()
+        path.symlink_to("linkg")
+        self.build(False)
+
     def test_persistent_fbf_rejected(self):
         (self.upgrade / "app/firmware_fbf.bin").write_bytes(b"fixture")
         self.build(False)

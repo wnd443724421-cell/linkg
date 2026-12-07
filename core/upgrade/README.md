@@ -42,7 +42,7 @@ CGI锁下接管文件 → 持久化verifying → eventfd唤醒linkg_thread_t
 
 ## 发布
 
-先构建本版 LinkG 和 Supervisor，将对应 ARM 程序与最新 www 放入 `upgrade/app/bin/linkg`、`upgrade/app/usr/sbin/linkg-supervisor`、`upgrade/www`。更新管理程序时保留 `upgrade/system_install.json` 固定路径声明。不更新 Kernel 时从待打包目录移除 kernel/boot.img；保留时按需比较和刷写。
+先构建本版 LinkG、Supervisor 和 QDloader，将对应 ARM 程序与最新 www 放入 `upgrade/app/bin/linkg`、`upgrade/app/usr/sbin/linkg-supervisor`、`upgrade/app/bin/qdloader`、`upgrade/www`。更新管理程序时保留 `upgrade/system_install.json` 固定路径声明。不更新 Kernel 时从待打包目录移除 kernel/boot.img；保留时按需比较和刷写。
 
 ```bash
 ./upgrade/build.sh
@@ -62,6 +62,6 @@ python3 test/upgrade/test_system_install.py
 
 ## 5G 固件接入（包校验阶段）
 
-可选 cellular 目录只允许 firmware_fbf.bin 和 firmware.json，二者必须同时出现并通过 FILES.txt 完整性校验，且携带配套 app/bin/qdloader。设备端读取型号和目标 ATI 版本，不将 BIN 复制到 App Release。普通不带 cellular 的包走原有升级流程。
+所有升级包必须携带 app/bin/qdloader，必须为非空、权限 0755 的普通文件，并通过 FILES.txt 完整性校验。缺少该工具的旧包不再接受。可选 cellular 目录只允许 firmware_fbf.bin 和 firmware.json，二者必须同时出现并通过 FILES.txt 完整性校验。设备端读取型号和目标 ATI 版本，不将 BIN 复制到 App Release。普通不带 cellular 的包在通过校验后走原有升级流程。
 
 当前阶段尚未接入蜂窝独占和实际烧录，携带 5G 固件的包在安装任何其他组件之前返回 -EOPNOTSUPP，禁止无声跳过。下一阶段实现 QDloader 执行和恢复保护后再解除该限制。

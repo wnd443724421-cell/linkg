@@ -127,17 +127,6 @@ int upgrade_cellular_package_read(const char *upgrade_dir, upgrade_cellular_pack
         return ret;
     }
 
-    length = snprintf(path, sizeof(path), "%s/app/bin/qdloader", upgrade_dir);
-    if (length < 0 || (size_t)length >= sizeof(path))
-    {
-        return -ENAMETOOLONG;
-    }
-    ret = _upgrade_cellular_check_file(path, 0755U, 0U);
-    if (ret != 0)
-    {
-        return ret;
-    }
-
     length = snprintf(path, sizeof(path), "%s/cellular/firmware.json", upgrade_dir);
     if (length < 0 || (size_t)length >= sizeof(path))
     {

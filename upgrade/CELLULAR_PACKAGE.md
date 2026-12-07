@@ -1,8 +1,8 @@
 # 5G 固件打包（第一阶段）
 
-本阶段仅扩展主机侧升级包格式。设备端尚未支持 cellular 目录，包含该目录的包不得用于现有设备升级。
+当前已支持主机打包及设备端包校验，尚未接入实际5G烧录，包含 cellular 目录的包不得用于正式设备升级。
 
-- QDloader 放入 app/bin/qdloader，随 App Release A/B 安装。
+- QDloader 是所有系统升级包的必需文件，放入 app/bin/qdloader，必须为非空普通文件（打包权限 0755），纳入 FILES.txt 并随 App Release A/B 安装。不携带5G固件时也不能省略。旧包缺少该工具时，新版后端拒绝安装。
 - 可选的 cellular 目录与 app、www、kernel 同级，BIN 仅供设备端临时升级使用，不安装到持久化目录。
 - 不携带 5G 固件时，删除（或移出）整个 cellular 目录；空目录或只存在一个文件均为错误。
 - 携带 5G 固件时，目录只允许 firmware_fbf.bin 和 firmware.json 两个非空普通文件，禁止符号链接。

@@ -28,6 +28,7 @@ outdir = root / "output"
 archive_path = outdir / ("linkg-upgrade-" + package_version + ".tar.gz")
 required = (
     "app/bin/linkg",
+    "app/bin/qdloader",
     "app/modules/linkg_fast_nat.ko",
     "app/modules/plat_1105.ko",
     "app/modules/tun.ko",
@@ -37,7 +38,7 @@ required = (
     "www/cgi-bin/upgrade",
     "www/version.json",
 )
-executables = ("app/bin/linkg", "www/cgi-bin/cmain", "www/cgi-bin/upgrade")
+executables = ("app/bin/linkg", "app/bin/qdloader", "www/cgi-bin/cmain", "www/cgi-bin/upgrade")
 
 
 def hash_file(path):
@@ -156,10 +157,6 @@ with tempfile.TemporaryDirectory(prefix="linkg-upgrade-build-") as temp_dir:
                 or re.fullmatch(r"RG255AACN[A-Za-z0-9_.-]{1,119}", cellular["version"]) is None):
             raise SystemExit("cellular/firmware.json 型号或目标版本无效")
 
-        qdloader = staging / "app" / "bin" / "qdloader"
-        if qdloader.is_symlink() or not qdloader.is_file() or qdloader.stat().st_size == 0:
-            raise SystemExit("携带5G固件时必须提供 app/bin/qdloader")
-
         cellular_target = staging / "cellular"
         cellular_target.mkdir(mode=0o755)
         cellular_target.chmod(0o755)
@@ -239,6 +236,8 @@ with tempfile.TemporaryDirectory(prefix="linkg-upgrade-build-") as temp_dir:
         path = staging / relative
         if path.is_symlink() or not path.is_file():
             raise SystemExit("缺少必需普通文件: " + relative)
+    if (staging / "app" / "bin" / "qdloader").stat().st_size == 0:
+        raise SystemExit("app/bin/qdloader 不能为空文件")
     for relative in executables:
         if not os.access(staging / relative, os.X_OK):
             raise SystemExit("必需程序没有执行权限: " + relative)

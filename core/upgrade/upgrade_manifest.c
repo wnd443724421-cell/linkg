@@ -362,6 +362,7 @@ static int _upgrade_manifest_check_entry(const char *root, char *line, char **na
 
     if (!regular_file && (strncmp(entry_path, "cellular/", 9U) == 0 ||
                           strcmp(entry_path, "app/bin/linkg") == 0 ||
+                          strcmp(entry_path, "app/bin/qdloader") == 0 ||
                           strcmp(entry_path, "www/index.html") == 0 ||
                           strcmp(entry_path, "www/cgi-bin/cmain") == 0 ||
                           strcmp(entry_path, "www/cgi-bin/upgrade") == 0 ||
@@ -376,6 +377,12 @@ static int _upgrade_manifest_check_entry(const char *root, char *line, char **na
             (uint64_t)info.st_size != size || size > UPGRADE_MANIFEST_MAX_DATA - *total_size ||
             _upgrade_manifest_parse_mode(fields[3], &expected_mode) != 0 ||
             (info.st_mode & 07777U) != expected_mode)
+        {
+            return -EBADMSG;
+        }
+
+        if (strcmp(entry_path, "app/bin/qdloader") == 0 &&
+            (size == 0U || expected_mode != 0755U))
         {
             return -EBADMSG;
         }
@@ -675,7 +682,7 @@ int upgrade_manifest_verify(const char *upgrade_dir)
             has_firmware = bsearch(&firmware, names, count, sizeof(*names), _upgrade_manifest_compare) != NULL;
             has_metadata = bsearch(&metadata, names, count, sizeof(*names), _upgrade_manifest_compare) != NULL;
             if (has_firmware != has_metadata ||
-                (has_firmware && bsearch(&tool, names, count, sizeof(*names), _upgrade_manifest_compare) == NULL))
+                bsearch(&tool, names, count, sizeof(*names), _upgrade_manifest_compare) == NULL)
             {
                 ret = -EBADMSG;
             }
