@@ -1,0 +1,56 @@
+# LinkG RG255AA-CN QDloader
+
+基于 Quectel QDloader Linux Android V1.2.0 的独立 Linux 升级程序。使用移远发布的 RG255AA-CN 全量 `*_fbf.bin`。源码中的原厂版权和保密声明随文件保留。
+
+## 编译
+
+在 LinkG Linux SDK 构建机执行，产物位于指定目录下的 `qdloader`。
+
+```sh
+third_party/qdloader/build.sh third_party/qdloader/out/arm
+```
+
+脚本复用 `toolchains/arm.cmake`。SDK 安装路径不同时，可设置仓库已有的 `LICHEE_TOP_DIR` 或 `T113_TOOLCHAIN_DIR`。LinkG 业务程序和 A/B 打包均不依赖此目标。
+
+| 指标 | 原厂全平台 `-O1 -s` | LinkG RG255AA-CN |
+| --- | ---: | ---: |
+| ELF 文件，字节 | 120,944 | 22,016 |
+| TEXT，字节 | 117,893 | 17,614 |
+| DATA，字节 | 1,040 | 448 |
+| BSS，字节 | 1,541,832 | 16,604 |
+
+测量使用同一套 Tina ARM GCC 8.3.0 工具链及 ARMv7-A hard-float 目标参数。裁剪产物为 ARM EABI5 hard-float，解释器为 `/lib/ld-linux-armhf.so.3`，唯一的动态库依赖是 `libc.so.6`，最高符号版本为 GLIBC_2.17。LinkG 测试板为 glibc 2.29，已实机启动。产物经 strip，没有 `.symtab` 和调试段。两个独立输出目录构建结果字节一致。
+
+## 使用
+
+先按移远 `md5.txt` 核对 FBF 文件并确认目标机型和版本兼容性。停止会占用模组串口、触发复位或重新拨号的蜂窝功能，检查供电和救援条件。本机升级互斥锁为 `/var/lock/linkg-qdloader.lock`。
+
+```sh
+./qdloader -V
+./qdloader -c -f RG255AACNAAR02A06M16_fbf.bin
+./qdloader -q -s 1-1
+./qdloader -s 1-1 -f RG255AACNAAR02A06M16_fbf.bin -t RG255AACNAAR02A06M16
+```
+
+`-c` 校验容器结构、型号、平台和整片擦除标志，不访问 USB。`-q` 通过正常态 AT 接口查询 ATI，结束时释放接口并恢复之前的驱动。烧录时传入 `-t` 可要求重启后的 `ATI Revision` 字段精确匹配预期。退出码 0 表示操作成功，1 表示操作失败，2 表示参数错误。运行日志以单调时钟标注阶段。
+
+正常态默认要求找到唯一的 `2c7c:600b` 且 USB product 是 `RG255AA-CN`。`-s` 可传 USB 物理端口名或完整的 `/sys/bus/usb/devices/...` 路径。进入下载模式后锁定选中的物理端口。对于已经处于 `2ecc:3002` 的救援设备，需要传明确的 `-s` 并由操作者核实该端口上的实物型号，下载态 USB ID 可被其他 ASR 设备共用。
+
+## 原厂路径与裁剪差异
+
+1. `main.c` 处理参数并打开镜像。`upgrade.c` 调用 `fbfdownloader_read_map`，按文件末尾索引检查四种内部映像及物理区段，读取 Flash 中段开头的 `RG255AACN_AA` 和设备头中的 `PLAT_NEZHA3`，拒绝 `EraseAll`。历史板测复现过截断镜像使原厂解析器越界并段错误，预检必须先于 USB 和模式切换。
+2. `qd_usb_scan → qd_usb_open → qd_switch_download` 验证正常态型号，从 USBFS 接口 3 发送原厂 `ATI`、两条 `AT+EGMR=0,...` 读取和 `AT+QDownLOAD=1`。进入下载态后通过同一物理端口枚举 `2ecc:3002`，打开接口 0。原厂表中的 `RG225A` 正常态标签与板上 RG255AA-CN 描述符不一致，下载态原先以 EC200A 路由到 FBF。以本板枚举和既有升级证据收敛这两个入口。
+3. `fbfdownloader_main → WtptpDownLoad_GetDeviceBootType → WtptpDownLoad_DownloadImage` 保留 PREAMBLE、MESSAGE、GETVERSION、SELECTIMAGE、VERIFYIMAGE、DATAHEADER、DATA、DONE 和 DISCONNECT。若进入 ROM，按请求发送 DKB TIM 与 DKB，再重新枚举。正常软件切入的下载态实测直接报告 `NZA3 / 3311 / 06012014`，发送 Flash TIM 和三段式 FBFD。USB Bulk 发送超时 3000 ms、WTP 接收超时 5000 ms、协商数据块、原厂普通包大小及 500 ms Flash 轮询间隔保留。
+4. 原厂 `PlatformReady` 或 `PlatformDisconnect` 结束写入轮询。重启过快可能使 USB 在 DISCONNECT 回包前关闭，随后仍按原厂行为等待旧节点消失和固定 150 秒，再查询正常态 ATI。USB AT 回读结束必走释放与驱动回绑，避免原厂历史缺陷使 `ttyUSB1` 消失。
+5. 移除 Unisoc PAC/FDL/NV 读写与合并、Aboot、MTK ADB、其他 USB 模组表、Android/厂商诊断开关及闲置接口。现有 RG255AA-CN FBF 容器已自带目标端的擦写配置与数据，主机原流程没有 NV 备份或重写命令。保留 FBF 内容原样及量产/校准相关区段的原厂处理，检查量产身份时以板测 IMEI 前后摘要为准。包里包含 `ReliableData`、RF 镜像等，主机没有把这些区段改写、跳过或改为全片擦除。
+
+## 源和固件记录
+
+原厂归档 SHA-256 为 `ca1c589949e7c4fda6c4a63d55f0104ed7bc9b359284e9be5fe55b7f04ac40b6`。针对原厂源码的体积基线重新构建，既有带调试信息的静态救援程序另行保留。
+
+| 固件 | FBF 字节 | FBF SHA-256 |
+| --- | ---: | --- |
+| RG255AACNAAR02A06M16 | 7,076,044 | `af0585e2ff0d9943190716745c0876c029efb287e5c0ff01a1b8b24e0fa7367c` |
+| RG255AACNAAR02A06M16_BETA261204_001 | 7,076,036 | `a5fd0f419d20a7006dd9b32053013b08579bf1b8f10ba50cb2d3acabbd7ccc02` |
+
+对应的 FBF 文件均匹配移远随包 MD5。正式版归档未包含清单中的五个 `DBG/` 调试文件，烧录路径使用的 FBF 文件完整。Beta 随附说明将该构建限定于功能验证。本阶段板测用于这两个构建的可重复升级验收。

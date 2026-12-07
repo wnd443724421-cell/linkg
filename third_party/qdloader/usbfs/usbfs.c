@@ -1,0 +1,334 @@
+/**
+ * @file usbfs.c
+ * @brief RG255AA-CN 的 Linux USBFS 通信
+ * @author Dawn
+ * @version 1.0.0
+ * @date 2026-12-07
+ *
+ * Bulk I/O and driver handling derived from Quectel QDloader V1.2.0.
+ * Copyright (c) 2016 - 2021 Quectel Wireless Solution, Co., Ltd.
+ * All Rights Reserved. Quectel Wireless Solution Proprietary and Confidential.
+ */
+#include "usbfs.h"
+
+#include <ctype.h>
+#include <dirent.h>
+#include <endian.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/usb/ch9.h>
+#include <linux/usbdevice_fs.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+#include "../std_c.h"
+
+/****************************** 模块常量 ******************************/
+
+#define QD_USB_ROOT       "/sys/bus/usb/devices" // USB 设备的 sysfs 目录
+#define QD_USB_BULK_BYTES (16 * 1024)           // 原厂单次接收上限
+
+/****************************** 全局上下文 ******************************/
+
+static unsigned g_qd_usb_in;          // 当前 IN 端点
+static unsigned g_qd_usb_out;         // 当前 OUT 端点
+static unsigned g_qd_usb_interface;   // 当前占用的 USB 接口
+static int      g_qd_usb_detached;    // 接口原先有内核驱动
+
+/****************************** 内部辅助 ******************************/
+
+/**
+ * @brief 从单个物理端口读取真实 VID、PID、型号及设备地址。
+ */
+static int qd_usb_read(const char *port, qd_usb_device_t *device)
+{
+    char path[160];
+    char line[160];
+    unsigned vid = 0;
+    unsigned pid = 0;
+    unsigned bus = 0;
+    unsigned address = 0;
+
+    snprintf(path, sizeof(path), QD_USB_ROOT "/%.63s/uevent", port);
+    FILE *file = fopen(path, "r");
+    if (file == NULL)
+    {
+        return 0;
+    }
+    while (fgets(line, sizeof(line), file) != NULL)
+    {
+        if (sscanf(line, "PRODUCT=%x/%x/", &vid, &pid) == 2 ||
+            sscanf(line, "BUSNUM=%u", &bus) == 1 ||
+            sscanf(line, "DEVNUM=%u", &address) == 1)
+        {
+            continue;
+        }
+    }
+    fclose(file);
+
+    if (bus == 0 || bus > 999 || address == 0 || address > 127)
+    {
+        return 0;
+    }
+    if (vid == 0x2c7c && pid == 0x600b)
+    {
+        snprintf(path, sizeof(path), QD_USB_ROOT "/%.63s/product", port);
+        file = fopen(path, "r");
+        if (file == NULL)
+        {
+            return 0;
+        }
+        int found = fgets(line, sizeof(line), file) != NULL;
+        fclose(file);
+        if (!found || strcmp(line, "RG255AA-CN\n") != 0)
+        {
+            return -ENODEV;
+        }
+        device->mode = QD_USB_NORMAL;
+    }
+    else if (vid == 0x2ecc && pid == 0x3002)
+    {
+        device->mode = QD_USB_DOWNLOAD;
+    }
+    else
+    {
+        return 0;
+    }
+    snprintf(device->port, sizeof(device->port), "%.63s", port);
+    snprintf(device->node, sizeof(device->node), "/dev/bus/usb/%03u/%03u", bus, address);
+    device->bus = bus;
+    device->address = address;
+    return 1;
+}
+
+/**
+ * @brief 从 USB 描述符识别指定接口的原厂 Bulk 端点。
+ */
+static int qd_usb_decode(int fd, const qd_usb_device_t *device, unsigned interface)
+{
+    uint8_t descriptors[2048];
+    ssize_t size = read(fd, descriptors, sizeof(descriptors));
+    int selected = 0;
+
+    if (size < USB_DT_DEVICE_SIZE)
+    {
+        return -EIO;
+    }
+
+    const struct usb_device_descriptor *id = (const void *)descriptors;
+    unsigned vid = le16toh(id->idVendor);
+    unsigned pid = le16toh(id->idProduct);
+    if ((device->mode == QD_USB_NORMAL && (vid != 0x2c7c || pid != 0x600b)) ||
+        (device->mode == QD_USB_DOWNLOAD && (vid != 0x2ecc || pid != 0x3002)))
+    {
+        return -ENODEV;
+    }
+
+    g_qd_usb_in = 0;
+    g_qd_usb_out = 0;
+    for (size_t offset = 0; offset + 2 <= (size_t)size;)
+    {
+        const uint8_t *desc = descriptors + offset;
+        if (desc[0] < 2 || desc[0] > (size_t)size - offset)
+        {
+            return -EPROTO;
+        }
+        if (desc[1] == USB_DT_INTERFACE && desc[0] >= USB_DT_INTERFACE_SIZE)
+        {
+            selected = desc[2] == interface && desc[3] == 0;
+        }
+        if (selected && desc[1] == USB_DT_ENDPOINT && desc[0] >= USB_DT_ENDPOINT_SIZE &&
+            (desc[3] & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_BULK)
+        {
+            if (desc[2] & USB_DIR_IN)
+            {
+                g_qd_usb_in = desc[2];
+            }
+            else
+            {
+                g_qd_usb_out = desc[2];
+            }
+        }
+        if (g_qd_usb_in && g_qd_usb_out)
+        {
+            return 0;
+        }
+        offset += desc[0];
+    }
+    return -ENODEV;
+}
+
+/****************************** 生命周期 ******************************/
+
+/**
+ * @brief 扫描正常模式或下载模式，可按已选物理端口限定目标。
+ */
+int qd_usb_scan(const char *port, int mode, qd_usb_device_t *device)
+{
+    DIR *dir = opendir(QD_USB_ROOT);
+    if (dir == NULL)
+    {
+        return -errno;
+    }
+
+    int found = 0;
+    int mismatch = 0;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL)
+    {
+        const char *name = entry->d_name;
+        if (!isdigit((unsigned char)name[0]) || strchr(name, ':') != NULL ||
+            strlen(name) >= sizeof(device->port) || (port != NULL && strcmp(port, name) != 0))
+        {
+            continue;
+        }
+
+        qd_usb_device_t candidate;
+        int ret = qd_usb_read(name, &candidate);
+        if (ret < 0)
+        {
+            mismatch = ret;
+        }
+        if (ret <= 0 || (mode >= 0 && candidate.mode != (qd_usb_mode_t)mode))
+        {
+            continue;
+        }
+        if (found)
+        {
+            found = -EEXIST;
+            break;
+        }
+        *device = candidate;
+        found = 1;
+    }
+    closedir(dir);
+    return found ? found : mismatch;
+}
+
+/**
+ * @brief 打开 USBFS 并占用正常态 AT 接口或下载接口。
+ */
+int qd_usb_open(const qd_usb_device_t *device)
+{
+    unsigned interface = device->mode == QD_USB_NORMAL ? 3 : 0;
+    int fd = open(device->node, O_RDWR | O_NOCTTY | O_CLOEXEC);
+    if (fd < 0)
+    {
+        return -errno;
+    }
+    int ret = qd_usb_decode(fd, device, interface);
+    if (ret < 0)
+    {
+        close(fd);
+        return ret;
+    }
+
+    struct usbdevfs_getdriver driver = { .interface = interface };
+    struct usbdevfs_ioctl request = { .ifno = (int)interface, .ioctl_code = USBDEVFS_DISCONNECT };
+    g_qd_usb_interface = interface;
+    g_qd_usb_detached = 0;
+    if (ioctl(fd, USBDEVFS_GETDRIVER, &driver) == 0)
+    {
+        if (ioctl(fd, USBDEVFS_IOCTL, &request) < 0)
+        {
+            ret = -errno;
+            close(fd);
+            return ret;
+        }
+        g_qd_usb_detached = 1;
+    }
+    else if (errno != ENODATA)
+    {
+        ret = -errno;
+        close(fd);
+        return ret;
+    }
+    if (ioctl(fd, USBDEVFS_CLAIMINTERFACE, &interface) < 0)
+    {
+        ret = -errno;
+        qd_usb_close(fd);
+        return ret;
+    }
+    return fd;
+}
+
+/**
+ * @brief 释放用户态接口并恢复先前解绑的内核驱动。
+ */
+int qd_usb_close(int fd)
+{
+    int ret = 0;
+    if (g_qd_usb_detached)
+    {
+        struct usbdevfs_ioctl request =
+        {
+            .ifno = (int)g_qd_usb_interface,
+            .ioctl_code = USBDEVFS_CONNECT,
+        };
+        ioctl(fd, USBDEVFS_RELEASEINTERFACE, &g_qd_usb_interface);
+        if (ioctl(fd, USBDEVFS_IOCTL, &request) < 0 && errno != ENODEV)
+        {
+            ret = -errno;
+            qd_log("Cannot restore USB driver: %s\n", strerror(errno));
+        }
+    }
+    close(fd);
+    g_qd_usb_detached = 0;
+    return ret;
+}
+
+/****************************** 数据发送 ******************************/
+
+/**
+ * @brief 以原厂 3000 ms 参数发送 Bulk，WTP 和 RG255 AT 均不拆包。
+ */
+int sendSync(int fd, const void *data, size_t length, int need_zlp)
+{
+    if (need_zlp)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    struct usbdevfs_bulktransfer bulk =
+    {
+        .ep = g_qd_usb_out,
+        .len = length,
+        .timeout = 3000,
+        .data = (void *)data,
+    };
+    int ret = ioctl(fd, USBDEVFS_BULK, &bulk);
+    if (ret < 0 || (size_t)ret != length)
+    {
+        int error = errno;
+        qd_log("USB Bulk OUT %d/%zu: %s\n", ret, length, ret < 0 ? strerror(error) : "short write");
+        errno = error;
+    }
+    return ret;
+}
+
+/****************************** 数据接收 ******************************/
+
+/**
+ * @brief 使用调用方原厂超时参数接收 Bulk。
+ */
+int recvSync(int fd, void *data, size_t length, unsigned timeout_ms)
+{
+    struct usbdevfs_bulktransfer bulk =
+    {
+        .ep = g_qd_usb_in,
+        .len = length > QD_USB_BULK_BYTES ? QD_USB_BULK_BYTES : length,
+        .timeout = timeout_ms,
+        .data = data,
+    };
+    int ret = ioctl(fd, USBDEVFS_BULK, &bulk);
+    if (ret < 0 && errno != ETIMEDOUT)
+    {
+        int error = errno;
+        qd_log("USB Bulk IN: %s\n", strerror(error));
+        errno = error;
+    }
+    return ret;
+}
