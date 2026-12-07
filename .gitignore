@@ -20,3 +20,4 @@ output/bin/
 # Native OTA test outputs
 /build-native/
 **/__pycache__/
+/output/bin/arm/linkg
