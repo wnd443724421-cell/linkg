@@ -1,41 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="338" viewBox="0 0 1120 338" role="img" aria-labelledby="title desc">
-  <title id="title">以 LinkG 本机串口为参照的转发方向</title>
-  <desc id="desc">TX 将串口读到的数据发往网络，RX 将网络收到的数据写入串口，双向同时允许这两个方向。</desc>
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-      <path d="M0 0 10 5 0 10z" fill="#2563eb"/>
-    </marker>
-  </defs>
-  <rect width="1120" height="338" rx="14" fill="#f8fafc"/>
-  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
-    <text x="560" y="39" font-size="22" font-weight="700" fill="#0f172a">转发方向以 LinkG 本机串口为参照</text>
-    <rect x="24" y="58" width="1072" height="254" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
-    <g font-size="18" font-weight="700" fill="#0f172a">
-      <text x="184" y="95">LinkG 串口侧</text>
-      <text x="936" y="95">LinkG 网络侧</text>
-    </g>
-    <g fill="#fff" stroke="#bfdbfe" stroke-width="1.5">
-      <rect x="54" y="110" width="1012" height="54" rx="8"/>
-      <rect x="54" y="173" width="1012" height="54" rx="8"/>
-      <rect x="54" y="236" width="1012" height="54" rx="8"/>
-    </g>
-    <g font-size="16" fill="#475569">
-      <text x="184" y="143">读取串口数据</text>
-      <text x="936" y="143">向网络发送</text>
-      <text x="184" y="206">向串口写入</text>
-      <text x="936" y="206">接收网络数据</text>
-      <text x="184" y="269">读取与写入</text>
-      <text x="936" y="269">发送与接收</text>
-    </g>
-    <g font-size="16" font-weight="700" fill="#1d4ed8">
-      <text x="560" y="133">TX（串口 → 网络）</text>
-      <text x="560" y="196">RX（网络 → 串口）</text>
-      <text x="560" y="259">双向（串口 ↔ 网络）</text>
-    </g>
-    <g stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrow)">
-      <path d="M318 145H802"/>
-      <path d="M802 208H318"/>
-      <path d="M318 271H802" marker-start="url(#arrow)"/>
-    </g>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="326" viewBox="0 0 1120 326" role="img" aria-labelledby="title desc">
+<title id="title">串口转发方向与收发统计</title>
+<desc id="desc">TX 转发方向对应 UART RX 和网络 TX，RX 转发方向对应网络 RX 和 UART TX，双向同时允许两条路径。</desc>
+<defs>
+<marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10z" fill="#2563eb"/></marker>
+<marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10z" fill="#0d9488"/></marker>
+</defs>
+<rect width="1120" height="326" rx="14" fill="#f8fafc"/>
+<rect x="24" y="58" width="1072" height="244" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+<g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+<text x="560" y="38" font-size="23" font-weight="700" fill="#0f172a">串口转发方向与收发统计</text>
+<text x="560" y="88" font-size="18" font-weight="700" fill="#1d4ed8">TX：串口 → 网络</text>
+<rect x="54" y="109" width="240" height="127" rx="9" fill="#fff" stroke="#b8c5d4" stroke-width="1.8"/>
+<rect x="440" y="109" width="240" height="127" rx="9" fill="#dbeafe" stroke="#60a5fa" stroke-width="1.8"/>
+<rect x="826" y="109" width="240" height="127" rx="9" fill="#fff" stroke="#b8c5d4" stroke-width="1.8"/>
+<g font-size="21" font-weight="700" fill="#0f172a"><text x="174" y="178">串口设备</text><text x="560" y="165" fill="#1d4ed8">LinkG</text><text x="946" y="178">网络设备</text></g>
+<text x="560" y="191" font-size="16" fill="#475569">串口转发</text>
+<g fill="none" stroke-width="2.6"><g stroke="#2563eb" marker-end="url(#blue)"><path d="M304 145H430"/><path d="M690 145H816"/></g><g stroke="#0d9488" marker-end="url(#green)"><path d="M430 209H304"/><path d="M816 209H690"/></g></g>
+<text x="367" y="134" font-size="16" fill="#1d4ed8">UART RX</text><text x="753" y="134" font-size="16" fill="#1d4ed8">网络 TX</text>
+<text x="367" y="230" font-size="16" fill="#0f766e">UART TX</text><text x="753" y="230" font-size="16" fill="#0f766e">网络 RX</text>
+<text x="560" y="263" font-size="18" font-weight="700" fill="#0f766e">RX：网络 → 串口</text>
+<text x="560" y="286" font-size="16" fill="#475569">双向：同时允许以上两个方向的数据转发</text>
+</g></svg>
