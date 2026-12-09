@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="338" viewBox="0 0 1120 338" role="img" aria-labelledby="title desc">
+  <title id="title">以 LinkG 本机串口为参照的转发方向</title>
+  <desc id="desc">TX 将串口读到的数据发往网络，RX 将网络收到的数据写入串口，双向同时允许这两个方向。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10z" fill="#2563eb"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="338" rx="14" fill="#f8fafc"/>
+  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+    <text x="560" y="39" font-size="22" font-weight="700" fill="#0f172a">转发方向以 LinkG 本机串口为参照</text>
+    <rect x="24" y="58" width="1072" height="254" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <g font-size="18" font-weight="700" fill="#0f172a">
+      <text x="184" y="95">LinkG 串口侧</text>
+      <text x="936" y="95">LinkG 网络侧</text>
+    </g>
+    <g fill="#fff" stroke="#bfdbfe" stroke-width="1.5">
+      <rect x="54" y="110" width="1012" height="54" rx="8"/>
+      <rect x="54" y="173" width="1012" height="54" rx="8"/>
+      <rect x="54" y="236" width="1012" height="54" rx="8"/>
+    </g>
+    <g font-size="16" fill="#475569">
+      <text x="184" y="143">读取串口数据</text>
+      <text x="936" y="143">向网络发送</text>
+      <text x="184" y="206">向串口写入</text>
+      <text x="936" y="206">接收网络数据</text>
+      <text x="184" y="269">读取与写入</text>
+      <text x="936" y="269">发送与接收</text>
+    </g>
+    <g font-size="16" font-weight="700" fill="#1d4ed8">
+      <text x="560" y="133">TX（串口 → 网络）</text>
+      <text x="560" y="196">RX（网络 → 串口）</text>
+      <text x="560" y="259">双向（串口 ↔ 网络）</text>
+    </g>
+    <g stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrow)">
+      <path d="M318 145H802"/>
+      <path d="M802 208H318"/>
+      <path d="M318 271H802" marker-start="url(#arrow)"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="274" viewBox="0 0 1120 274" role="img" aria-labelledby="title desc">
+  <title id="title">LinkG 串口转发总览</title>
+  <desc id="desc">串口设备通过 UART 接入 LinkG，LinkG 根据转发规则在本机串口与 TCP 或 UDP 网络设备之间传输数据。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10z" fill="#2563eb"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="274" rx="14" fill="#f8fafc"/>
+  <g text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+    <text x="560" y="39" font-size="22" font-weight="700" fill="#0f172a">LinkG 串口转发总览</text>
+    <rect x="24" y="58" width="1072" height="190" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <g fill="#fff" stroke="#93c5fd" stroke-width="2">
+      <rect x="48" y="105" width="244" height="104" rx="9"/>
+      <rect x="828" y="105" width="244" height="104" rx="9"/>
+      <rect x="425" y="94" width="270" height="126" rx="9" fill="#dbeafe" stroke="#60a5fa"/>
+    </g>
+    <g font-size="20" font-weight="700" fill="#0f172a">
+      <text x="170" y="148">串口设备</text>
+      <text x="560" y="139">LinkG</text>
+      <text x="950" y="148">网络设备</text>
+    </g>
+    <g font-size="16" fill="#475569">
+      <text x="170" y="178">传感器、控制器等</text>
+      <text x="560" y="170">按规则在串口与网络间转发</text>
+      <text x="560" y="193">可设置通信模式和转发方向</text>
+      <text x="950" y="178">电脑、服务器或远端节点</text>
+    </g>
+    <g font-size="16" font-weight="600" fill="#1d4ed8">
+      <text x="358" y="140">UART</text>
+      <text x="762" y="140">TCP / UDP</text>
+    </g>
+    <g stroke="#2563eb" stroke-width="2.5" marker-start="url(#arrow)" marker-end="url(#arrow)">
+      <path d="M307 159H410"/>
+      <path d="M710 159H813"/>
+    </g>
+  </g>
+</svg>

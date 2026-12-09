@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="400" viewBox="0 0 1120 400" role="img" aria-labelledby="title desc">
+  <title id="title">Remote 与 Local 通信模式</title>
+  <desc id="desc">Remote 时填写网络设备的地址和端口，TCP 由 LinkG 发起连接。Local 时填写 LinkG 的地址和端口，TCP 客户端连接 LinkG，UDP 网络端先向 LinkG 发包。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10z" fill="#2563eb"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="400" rx="14" fill="#f8fafc"/>
+  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+    <text x="560" y="39" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">Remote 与 Local 通信模式</text>
+    <g fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5">
+      <rect x="24" y="58" width="1072" height="150" rx="12"/>
+      <rect x="24" y="224" width="1072" height="150" rx="12"/>
+    </g>
+    <g font-size="18" font-weight="700" fill="#1d4ed8">
+      <text x="47" y="87">远端目标（Remote）</text>
+      <text x="47" y="253">本地监听（Local）</text>
+    </g>
+    <g fill="#fff" stroke="#93c5fd" stroke-width="2">
+      <rect x="48" y="100" width="310" height="88" rx="9"/>
+      <rect x="762" y="266" width="310" height="88" rx="9"/>
+    </g>
+    <g fill="#dbeafe" stroke="#60a5fa" stroke-width="2">
+      <rect x="762" y="100" width="310" height="88" rx="9"/>
+      <rect x="48" y="266" width="310" height="88" rx="9"/>
+    </g>
+    <g text-anchor="middle">
+      <g font-size="19" font-weight="700" fill="#0f172a">
+        <text x="203" y="133">LinkG</text>
+        <text x="917" y="126">远端网络设备</text>
+        <text x="203" y="292">LinkG</text>
+        <text x="917" y="299">网络设备</text>
+      </g>
+      <g font-size="16" fill="#475569">
+        <text x="203" y="160">TCP 客户端 / UDP 发往远端</text>
+        <text x="917" y="150">TCP 服务端监听 / UDP 接收</text>
+        <text x="917" y="173" fill="#1d4ed8">填写这端的 IPv4 和端口</text>
+        <text x="203" y="316">TCP 服务端监听 / UDP 接收</text>
+        <text x="203" y="339" fill="#1d4ed8">填写本机绑定 IPv4 和端口</text>
+        <text x="917" y="326">TCP 客户端 / UDP 先发包</text>
+      </g>
+      <g font-size="16" font-weight="600" fill="#1d4ed8">
+        <text x="560" y="130">TCP 主动连接 / UDP 发送目标</text>
+        <text x="560" y="296">TCP 主动连接 / UDP 先向本机发包</text>
+      </g>
+    </g>
+    <g stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrow)">
+      <path d="M380 150H740"/>
+      <path d="M740 316H380"/>
+    </g>
+  </g>
+</svg>
