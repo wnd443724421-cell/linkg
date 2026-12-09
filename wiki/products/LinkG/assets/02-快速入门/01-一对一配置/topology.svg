@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="272" viewBox="0 0 1120 272" role="img" aria-labelledby="title desc">
+<title id="title">LinkG 一对一通信拓扑</title>
+<desc id="desc">配置完成后，电脑通过网线连接 AP 节点 1，AP 与 STA 节点 2 通过 Wi-Fi 无线直连和可选的 4G/5G 蜂窝网络通信。</desc>
+<rect width="1120" height="272" rx="14" fill="#f8fafc"/>
+<g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+  <text x="560" y="33" font-size="22" font-weight="700" fill="#0f172a">LinkG 一对一通信拓扑</text>
+  <g stroke-linecap="round" fill="none">
+    <path d="M230 145H340" stroke="#64748b" stroke-width="3"/>
+    <path d="M590 112H870" stroke="#2563eb" stroke-width="3"/>
+    <path d="M590 181H870" stroke="#0f766e" stroke-width="3" stroke-dasharray="8 6"/>
+  </g>
+  <text x="285" y="129" font-size="16" fill="#475569">网线</text>
+  <text x="730" y="97" font-size="18" fill="#1d4ed8" font-weight="600">无线直连（Wi-Fi）</text>
+  <text x="730" y="164" font-size="17" fill="#115e59" font-weight="600">4G/5G 蜂窝通信（可选）</text>
+  <text x="730" y="202" font-size="14" fill="#115e59">经运营商网络</text>
+  <rect x="30" y="84" width="200" height="124" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="340" y="66" width="250" height="158" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="2"/>
+  <rect x="870" y="66" width="220" height="158" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="2"/>
+  <g font-size="22" font-weight="700" fill="#0f172a">
+    <text x="130" y="121">电脑</text>
+    <text x="465" y="101">设备 A · AP</text>
+    <text x="980" y="101">设备 B · STA</text>
+  </g>
+  <g font-size="16" fill="#475569">
+    <text x="130" y="151">网口接入</text>
+    <text x="130" y="178">DHCP / 静态 IP</text>
+    <text x="465" y="129">节点编号：1</text>
+    <text x="980" y="129">节点编号：2</text>
+    <text x="465" y="155">本机组网地址</text>
+    <text x="980" y="155">本机组网地址</text>
+  </g>
+  <g font-family="Consolas, monospace" font-size="23" font-weight="700" fill="#1d4ed8">
+    <text x="465" y="185">172.28.1.1</text>
+    <text x="980" y="185">172.28.2.1</text>
+  </g>
+  <text x="560" y="253" font-size="15" fill="#64748b">两台设备分别供电，设备之间无需网线互连。</text>
+</g>
+</svg>
