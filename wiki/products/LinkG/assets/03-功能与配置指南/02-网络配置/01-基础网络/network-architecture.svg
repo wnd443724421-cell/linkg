@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="480" viewBox="0 0 1120 480" role="img" aria-labelledby="title desc">
+<title id="title">LinkG NAT 组网架构</title>
+<desc id="desc">节点 1 和节点 2 的本地接口地址相同，接入设备的实际地址也相同。各节点通过独立的组网子网提供唯一组网映射地址，电脑通过 172.28.2.10 访问远端摄像头。</desc>
+<rect width="1120" height="480" rx="14" fill="#f8fafc"/>
+<g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+  <text x="560" y="34" font-size="22" font-weight="700" fill="#0f172a">LinkG NAT 组网架构</text>
+  <rect x="24" y="52" width="1072" height="221" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="560" y="78" font-size="17" font-weight="600" fill="#1d4ed8">统一组网网络：172.28.0.0/16</text>
+  <g fill="#fff" stroke="#93c5fd" stroke-width="2">
+    <rect x="45" y="93" width="350" height="160" rx="9"/>
+    <rect x="725" y="93" width="350" height="160" rx="9"/>
+  </g>
+  <g font-size="19" font-weight="700" fill="#0f172a">
+    <text x="220" y="119">LinkG A · AP（节点 1）</text>
+    <text x="900" y="119">LinkG B · STA（节点 2）</text>
+  </g>
+  <g font-size="16" fill="#475569">
+    <text x="220" y="145">组网子网 172.28.1.0/24</text>
+    <text x="900" y="145">组网子网 172.28.2.0/24</text>
+    <text x="220" y="168">本机组网地址</text>
+    <text x="900" y="168">本机组网地址</text>
+  </g>
+  <g font-family="Consolas, monospace" font-size="23" font-weight="700" fill="#1d4ed8">
+    <text x="220" y="193">172.28.1.1</text>
+    <text x="900" y="193">172.28.2.1</text>
+  </g>
+  <g fill="#dbeafe">
+    <rect x="58" y="207" width="324" height="34" rx="5"/>
+    <rect x="738" y="207" width="324" height="34" rx="5"/>
+  </g>
+  <g font-size="16" font-weight="600" fill="#1e40af">
+    <text x="220" y="229">设备映射地址：172.28.1.10</text>
+    <text x="900" y="229">设备映射地址：172.28.2.10</text>
+  </g>
+  <g fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round">
+    <path d="M395 169H725 M405 161L395 169 405 177 M715 161L725 169 715 177"/>
+  </g>
+  <text x="560" y="151" font-size="17" font-weight="600" fill="#1d4ed8">Wi-Fi / 4G/5G</text>
+  <text x="560" y="197" font-size="15" fill="#475569">通过组网地址通信</text>
+  <g fill="none" stroke="#64748b" stroke-width="2.5" stroke-linecap="round">
+    <path d="M220 253V333 M900 253V333"/>
+  </g>
+  <g fill="#f8fafc">
+    <rect x="61" y="280" width="318" height="31" rx="5"/>
+    <rect x="741" y="280" width="318" height="31" rx="5"/>
+  </g>
+  <g font-size="16" font-weight="600" fill="#475569">
+    <text x="220" y="300">本机接口地址：192.168.166.1</text>
+    <text x="900" y="300">本机接口地址：192.168.166.1</text>
+  </g>
+  <g fill="#fff" stroke="#cbd5e1" stroke-width="1.5">
+    <rect x="24" y="333" width="392" height="102" rx="10"/>
+    <rect x="704" y="333" width="392" height="102" rx="10"/>
+  </g>
+  <g font-size="15" fill="#475569">
+    <text x="220" y="355">独立本地网络 A · 192.168.166.0/24</text>
+    <text x="900" y="355">独立本地网络 B · 192.168.166.0/24</text>
+  </g>
+  <g font-size="18" font-weight="700" fill="#0f172a">
+    <text x="220" y="382">电脑</text>
+    <text x="900" y="382">网络摄像头</text>
+  </g>
+  <g font-family="Consolas, monospace" font-size="21" font-weight="600" fill="#0f172a">
+    <text x="220" y="409">192.168.166.10</text>
+    <text x="900" y="409">192.168.166.10</text>
+  </g>
+  <text x="560" y="364" font-size="16" fill="#64748b">相同的本地 IP</text>
+  <text x="560" y="388" font-size="16" fill="#64748b">不同的组网映射地址</text>
+  <text x="560" y="463" font-size="17" font-weight="600" fill="#1d4ed8">电脑通过 172.28.2.10 访问远端摄像头，原有本地 IP 无需修改。</text>
+</g>
+</svg>
