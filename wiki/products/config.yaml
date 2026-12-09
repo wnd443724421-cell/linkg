@@ -1,0 +1,12 @@
+product_name: "Wiki 项目"
+show_search: true
+show_pdf: true
+languages:
+  - code: "zh-cn"
+    name: "中文"
+    default: true
+versions:
+  - code: "V1"
+    name: "V1"
+    default: true
+    jumpable: true

@@ -205,7 +205,7 @@
     function renderMembers()
     {
         if (!snapshot) { return; }
-        const members = snapshot.members.slice().sort(function (a, b) { return b.node_id - a.node_id; });
+        const members = snapshot.members.slice().sort(function (a, b) { return a.node_id - b.node_id; });
         const ids = new Set(members.map(function (member) { return member.node_id; }));
         const ap = role === "ap";
         const extra = Math.max(0, Date.now() - snapshotAt);
@@ -310,7 +310,7 @@
     function handleNodeKey(event)
     {
         if (!snapshot || !snapshot.members.length) { return; }
-        const ids = snapshot.members.map(function (member) { return member.node_id; }).sort(function (a, b) { return b - a; });
+        const ids = snapshot.members.map(function (member) { return member.node_id; }).sort(function (a, b) { return a - b; });
         let index = ids.indexOf(selectedNode);
         if (event.key === "ArrowRight") { index = (index + 1) % ids.length; }
         else if (event.key === "ArrowLeft") { index = (index - 1 + ids.length) % ids.length; }
