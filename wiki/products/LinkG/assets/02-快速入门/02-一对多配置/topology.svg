@@ -1,17 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="440" viewBox="0 0 1120 440" role="img" aria-labelledby="title desc">
-<title id="title">LinkG 一对多无线直连拓扑</title>
-<desc id="desc">配置完成后，电脑通过网线连接 AP 节点 1，AP 分别通过宽带 Wi-Fi 无线直连 STA 节点 2 和 STA 节点 3。</desc>
+<title id="title">LinkG 一对多通信拓扑</title>
+<desc id="desc">配置完成后，电脑通过网线连接 AP 节点 1，AP 分别通过宽带 Wi-Fi 无线直连及可选的 4G/5G 蜂窝网络与 STA 节点 2 和 STA 节点 3 通信。</desc>
 <rect width="1120" height="440" rx="14" fill="#f8fafc"/>
 <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
-  <text x="560" y="35" font-size="22" font-weight="700" fill="#0f172a">LinkG 一对多无线直连拓扑</text>
+  <text x="560" y="35" font-size="22" font-weight="700" fill="#0f172a">LinkG 一对多通信拓扑</text>
   <g fill="none" stroke-linecap="round">
     <path d="M230 221H340" stroke="#64748b" stroke-width="3"/>
-    <path d="M590 133H870 M590 310H870" stroke="#2563eb" stroke-width="3"/>
+    <path d="M590 100H870 M590 277H870" stroke="#2563eb" stroke-width="3"/>
+    <path d="M590 169H870 M590 346H870" stroke="#0f766e" stroke-width="3" stroke-dasharray="8 6"/>
   </g>
   <text x="285" y="205" font-size="16" fill="#475569">网线</text>
-  <g font-size="17" font-weight="600" fill="#1d4ed8">
-    <text x="730" y="117">无线直连（Wi-Fi）</text>
-    <text x="730" y="294">无线直连（Wi-Fi）</text>
+  <g font-size="18" font-weight="600" fill="#1d4ed8">
+    <text x="730" y="85">无线直连（Wi-Fi）</text>
+    <text x="730" y="262">无线直连（Wi-Fi）</text>
+  </g>
+  <g font-size="17" font-weight="600" fill="#115e59">
+    <text x="730" y="152">4G/5G 蜂窝通信（可选）</text>
+    <text x="730" y="329">4G/5G 蜂窝通信（可选）</text>
+  </g>
+  <g font-size="14" fill="#115e59">
+    <text x="730" y="190">经运营商网络</text>
+    <text x="730" y="367">经运营商网络</text>
   </g>
   <rect x="30" y="159" width="200" height="124" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>
   <rect x="340" y="85" width="250" height="272" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="2"/>
