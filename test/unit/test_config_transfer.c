@@ -418,9 +418,13 @@ static void test_load_wifi_channel_compatibility(void)
  */
 static void test_factory_ssid(void)
 {
-    const char *invalid[] = {"", "LinkG", "Other-2026000530", "2026000530",
-                             "LinkG-202600053", "LinkG-20260005301", "LinkG-2026ABCDEF",
-                             "LinkG-0000000530"};
+    const char *invalid[] = {"", "LinkG 123", "LinkG/123", "LinkG\\123",
+                             "LinkG\"123", "LinkG\n123", "LinkG-序列号",
+                             "123456789012345678901234567890123"};
+    const char *valid[] = {"LinkG", "linkg", "Other-2026000530", "2026000530",
+                           "LinkG-202600053", "LinkG-20260005301", "LinkG-2026ABCDEF",
+                           "LinkG-0000000530", "LG261209A001", "A",
+                           "12345678901234567890123456789012"};
     linkg_config_t current;
     size_t         index;
 
@@ -460,6 +464,22 @@ static void test_factory_ssid(void)
     TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
     TEST_CHECK(strcmp(current.links.wifi.ap.ssid, g_test_serial) == 0);
     TEST_CHECK(strcmp(current.links.wifi.sta.ssid, g_test_serial) == 0);
+
+    for (index = 0U; index < sizeof(valid) / sizeof(valid[0]); index++)
+    {
+        g_test_serial = valid[index];
+        TEST_CHECK_EQ(unlink(g_test_file), 0);
+        TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+        TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
+        TEST_CHECK(strcmp(current.links.wifi.ap.ssid, g_test_serial) == 0);
+        TEST_CHECK(strcmp(current.links.wifi.sta.ssid, g_test_serial) == 0);
+        TEST_CHECK_EQ(linkg_config_restore_factory(), CONFIG_OK);
+        linkg_config_deinit();
+        TEST_CHECK_EQ(linkg_config_load(), CONFIG_OK);
+        TEST_CHECK_EQ(linkg_config_create_snapshot(&current), CONFIG_OK);
+        TEST_CHECK(strcmp(current.links.wifi.ap.ssid, g_test_serial) == 0);
+        TEST_CHECK(strcmp(current.links.wifi.sta.ssid, g_test_serial) == 0);
+    }
 
     memcpy(current.links.wifi.ap.ssid, "Custom-AP", sizeof("Custom-AP"));
     memcpy(current.links.wifi.sta.ssid, "Custom-STA", sizeof("Custom-STA"));

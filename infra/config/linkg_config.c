@@ -21,6 +21,7 @@
 #include "linkg_json.h"
 #include "linkg_log.h"
 #include "linkg_product.h"
+#include "linkg_wifi_ops.h"
 
 #include "config_internal.h"
 
@@ -398,41 +399,22 @@ static int _config_read_validated_file(const char *path, linkg_config_t *config,
 /****************************** 出厂文件恢复 ******************************/
 
 /**
- * @brief 校验完整SN格式，并直接使用SN作为默认SSID。
+ * @brief 使用符合SSID校验规则的原始SN作为默认SSID。
  */
 static bool _config_factory_sn_ssid(const linkg_device_info_t *info, char *ssid, size_t capacity)
 {
-    const char *suffix;
-    size_t      prefix_length;
-    size_t      length;
-    size_t      index;
+    size_t length;
 
     if (info->serial_state != LINKG_DEVICE_FIELD_VALID)
     {
         return false;
     }
 
-    prefix_length = sizeof(LINKG_PRODUCT_MODEL "-") - 1U;
     length = strnlen(info->serial_number, sizeof(info->serial_number));
-
-    if (length != prefix_length + 10U || length >= capacity ||
-        strncmp(info->serial_number, LINKG_PRODUCT_MODEL "-", prefix_length) != 0)
+    if (length == sizeof(info->serial_number) || length >= capacity ||
+        !linkg_wifi_ssid_valid(info->serial_number))
     {
         return false;
-    }
-
-    suffix = info->serial_number + prefix_length;
-    if (suffix[0] == '0')
-    {
-        return false;
-    }
-
-    for (index = 0U; index < 10U; index++)
-    {
-        if (suffix[index] < '0' || suffix[index] > '9')
-        {
-            return false;
-        }
     }
 
     memcpy(ssid, info->serial_number, length + 1U);
