@@ -1,1 +1,8 @@
 C/C++: Select a Configuration
+
+#选择分支
+	命令							用途
+git switch main				日常新版本开发
+git switch --detach 1.0.0	查看或复现 1.0.0 正式版本
+git switch release/1.0		修复 1.0 系列的缺陷
+git status					查看当前所处的分支或提交
