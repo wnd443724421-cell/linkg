@@ -29,5 +29,5 @@
   <text class="label" x="559" y="95" text-anchor="middle">LinkG 组网</text>
   <text class="label" x="559" y="135" text-anchor="middle">172.28.0.0/16</text>
   <text class="label" x="875" y="95" text-anchor="middle">网线</text>
-  <text class="label" x="30" y="183">地面电脑访问 172.28.2.10。在 NAT 模式下这是映射地址，在直连模式下这是摄像头实际地址。</text>
+  <text class="label" x="30" y="183">地面电脑访问 172.28.2.10。在 NAT 模式下这是映射地址，在路由模式下这是摄像头实际地址。</text>
 </svg>
