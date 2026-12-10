@@ -125,6 +125,45 @@
         config.dhcp = {enabled: field("DhcpEnabled").checked, default_gateway: field("DefaultGateway").checked};
         return config;
     }
+    function bindNumericInput()
+    {
+        const inputs = [field("NodeId")].concat(Array.from(root.querySelectorAll(
+            "#networkBasicConfig input.network-basic-octet")));
+        inputs.forEach(function (input) {
+            function sanitize()
+            {
+                const value = input.value;
+                const digits = value.replace(/[^0-9]/g, "");
+                if (value === digits) { return false; }
+
+                const start = value.slice(0, input.selectionStart).replace(/[^0-9]/g, "").length;
+                const end = value.slice(0, input.selectionEnd).replace(/[^0-9]/g, "").length;
+                input.value = digits;
+                input.setSelectionRange(start, end);
+                return true;
+            }
+
+            input.addEventListener("beforeinput", function (event) {
+                if (!event.isComposing && typeof event.data === "string" && /[^0-9]/.test(event.data))
+                {
+                    event.preventDefault();
+                }
+            });
+            input.addEventListener("paste", function (event) {
+                // 拒绝混合字符粘贴，避免将完整 IP 地址误转换为单段数字。
+                if (event.clipboardData && /[^0-9]/.test(event.clipboardData.getData("text/plain")))
+                {
+                    event.preventDefault();
+                }
+            });
+            input.addEventListener("input", function (event) {
+                if (!event.isComposing) { sanitize(); }
+            });
+            input.addEventListener("compositionend", function () {
+                if (sanitize()) { input.dispatchEvent(new Event("input", {bubbles: true})); }
+            });
+        });
+    }
     function bindOctetNavigation()
     {
         root.querySelectorAll("#networkBasicConfig .network-basic-address").forEach(function (group) {
@@ -576,6 +615,7 @@
             field("SaveButton").addEventListener("click", save);
             field("RestartButton").addEventListener("click", restart);
             field("ResetButton").addEventListener("click", function () { writeForm(data.saved); controls(); status("已还原为最近保存的配置。"); });
+            bindNumericInput();
             bindOctetNavigation();
             field("Config").addEventListener("input", function () {
                 controls();
