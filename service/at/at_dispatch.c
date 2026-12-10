@@ -24,6 +24,8 @@ typedef struct
 
 /****************************** 命令映射 ******************************/
 
+/****************************** 命令映射 ******************************/
+
 static const linkg_at_command_entry_t g_at_commands[] =
 {
     {"AT",          LINKG_AT_FORM_EXEC,                                           _linkg_at_handler_basic,    false},
@@ -32,6 +34,7 @@ static const linkg_at_command_entry_t g_at_commands[] =
     {"AT+CELLULAR", LINKG_AT_FORM_SET | LINKG_AT_FORM_TEST,                       _linkg_at_handler_cellular, false},
     {"AT+RFTEST",   LINKG_AT_FORM_EXEC | LINKG_AT_FORM_SET,                       _linkg_at_handler_rf_test,  true},
     {"AT+SSH",      LINKG_AT_FORM_SET | LINKG_AT_FORM_QUERY | LINKG_AT_FORM_TEST, _linkg_at_handler_ssh,      true},
+    {"AT+ADB",      LINKG_AT_FORM_SET | LINKG_AT_FORM_QUERY | LINKG_AT_FORM_TEST, _linkg_at_handler_adb,      true},
     {NULL,          0U,                                                           NULL,                       false}
 };
 

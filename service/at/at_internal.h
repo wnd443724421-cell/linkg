@@ -56,6 +56,15 @@ int  _linkg_at_ssh_poll_timeout(void);
 void _linkg_at_ssh_tick(void);
 int  _linkg_at_ssh_shutdown(void);
 
+/****************************** ADB维护 ******************************/
+
+void _linkg_at_adb_prepare(void);
+int  _linkg_at_adb_set(bool enable);
+int  _linkg_at_adb_get(bool *running);
+int  _linkg_at_adb_poll_timeout(void);
+void _linkg_at_adb_tick(void);
+int  _linkg_at_adb_shutdown(void);
+
 /****************************** 请求分发 ******************************/
 
 int _linkg_at_dispatch_request(const linkg_at_request_context_t *context, const char *request, size_t request_length, char *response, size_t response_size, size_t *response_length);
@@ -73,5 +82,6 @@ int _linkg_at_handler_apn(const linkg_at_request_context_t *context, linkg_at_fo
 int _linkg_at_handler_cellular(const linkg_at_request_context_t *context, linkg_at_form_t form, const char *arguments, char *data, size_t data_size);
 int _linkg_at_handler_rf_test(const linkg_at_request_context_t *context, linkg_at_form_t form, const char *arguments, char *data, size_t data_size);
 int _linkg_at_handler_ssh(const linkg_at_request_context_t *context, linkg_at_form_t form, const char *arguments, char *data, size_t data_size);
+int _linkg_at_handler_adb(const linkg_at_request_context_t *context, linkg_at_form_t form, const char *arguments, char *data, size_t data_size);
 
 #endif // LINKG_AT_INTERNAL_H

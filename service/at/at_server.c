@@ -293,6 +293,8 @@ static void _linkg_at_server_thread(linkg_thread_t *thread, void *user_data)
     struct pollfd descriptors[2] = {0};
     socklen_t     error_length;
     int           socket_error;
+    int           ssh_timeout;
+    int           adb_timeout;
     int           ret;
 
     (void)user_data;
@@ -311,8 +313,18 @@ static void _linkg_at_server_thread(linkg_thread_t *thread, void *user_data)
     while (linkg_thread_is_running(thread))
     {
         _linkg_at_ssh_tick();
+        _linkg_at_adb_tick();
 
-        ret = poll(descriptors, 2U, _linkg_at_ssh_poll_timeout());
+        ssh_timeout = _linkg_at_ssh_poll_timeout();
+        adb_timeout = _linkg_at_adb_poll_timeout();
+
+        if (ssh_timeout < 0 ||
+            (adb_timeout >= 0 && adb_timeout < ssh_timeout))
+        {
+            ssh_timeout = adb_timeout;
+        }
+
+        ret = poll(descriptors, 2U, ssh_timeout);
         if (ret < 0)
         {
             if (errno == EINTR)
@@ -346,6 +358,7 @@ static void _linkg_at_server_thread(linkg_thread_t *thread, void *user_data)
         }
 
         _linkg_at_ssh_tick();
+        _linkg_at_adb_tick();
 
         if ((descriptors[1].revents & (POLLHUP | POLLNVAL)) != 0)
         {
@@ -373,9 +386,11 @@ static void _linkg_at_server_thread(linkg_thread_t *thread, void *user_data)
         }
     }
 
-    // 线程异常退出时也尝试回收本次SSH维护服务。
+    // 线程异常退出时也尝试回收本次SSH及ADB维护服务。
     _linkg_at_auth_reset();
+
     (void)_linkg_at_ssh_shutdown();
+    (void)_linkg_at_adb_shutdown();
 }
 
 /****************************** 生命周期 ******************************/
@@ -411,6 +426,7 @@ int _linkg_at_server_init(void)
  */
 int _linkg_at_server_start(void)
 {
+    int adb_ret;
     int ret;
 
     if (!g_at_server.initialized)
@@ -423,10 +439,17 @@ int _linkg_at_server_start(void)
         return -EALREADY;
     }
 
-    ret = _linkg_at_ssh_shutdown();
+    ret     = _linkg_at_ssh_shutdown();
+    adb_ret = _linkg_at_adb_shutdown();
+
     if (ret != 0)
     {
         return ret;
+    }
+
+    if (adb_ret != 0)
+    {
+        return adb_ret;
     }
 
     _linkg_at_auth_reset();
@@ -434,11 +457,15 @@ int _linkg_at_server_start(void)
     ret = _linkg_at_server_open_socket();
     if (ret != 0)
     {
-        LINKG_LOG_ERROR("AT: bind UDP port failed, port=%u, error=%d", LINKG_RESOURCE_UDP_PORT_AT, ret);
+        LINKG_LOG_ERROR("AT: bind UDP port failed, port=%u, error=%d",
+                        LINKG_RESOURCE_UDP_PORT_AT,
+                        ret);
+
         return ret;
     }
 
     _linkg_at_ssh_prepare();
+    _linkg_at_adb_prepare();
 
     ret = linkg_thread_start(&g_at_server.thread);
     if (ret != 0)
@@ -457,6 +484,7 @@ int _linkg_at_server_start(void)
  */
 int _linkg_at_server_stop(void)
 {
+    int adb_ret;
     int ret;
 
     if (!g_at_server.initialized)
@@ -476,7 +504,10 @@ int _linkg_at_server_stop(void)
     _linkg_at_server_close_socket();
     _linkg_at_auth_reset();
 
-    return _linkg_at_ssh_shutdown();
+    ret     = _linkg_at_ssh_shutdown();
+    adb_ret = _linkg_at_adb_shutdown();
+
+    return ret != 0 ? ret : adb_ret;
 }
 
 /**

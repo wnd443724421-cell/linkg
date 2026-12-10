@@ -767,7 +767,7 @@ int linkg_os_set_user_password(const char *username, const char *password)
     return 0;
 }
 
-/****************************** SSH服务管理 ******************************/
+/****************************** 系统服务管理 ******************************/
 
 /**
  * @brief 设置SSH远程维护服务状态。
@@ -799,11 +799,9 @@ int linkg_os_set_ssh_enable(bool enable)
 }
 
 /**
- * @brief 查询系统中是否仍存在Dropbear进程，包括未退出的维护会话。
- *
- * 进程查询与LQ10的pidof语义一致，但直接读取procfs以区分查询失败和进程不存在。
+ * @brief 查询指定名称的进程，区分查询失败和进程不存在。
  */
-int linkg_os_get_ssh_running(bool *running)
+static int _linkg_os_get_named_process_running(const char *process_name, bool *running)
 {
     struct dirent *entry;
     DIR           *directory;
@@ -814,7 +812,7 @@ int linkg_os_get_ssh_running(bool *running)
     int            ret;
     int            saved_errno;
 
-    if (running == NULL)
+    if (process_name == NULL || running == NULL)
     {
         return -EINVAL;
     }
@@ -888,8 +886,14 @@ int linkg_os_get_ssh_running(bool *running)
             break;
         }
 
+        if (length > 0 && name[length - 1] == '\n')
+        {
+            length--;
+        }
+
         name[length] = '\0';
-        if (strcmp(name, "dropbear\n") == 0 || strcmp(name, "dropbear") == 0)
+
+        if (strcmp(name, process_name) == 0)
         {
             *running = true;
             break;
@@ -899,6 +903,68 @@ int linkg_os_get_ssh_running(bool *running)
     closedir(directory);
 
     return ret;
+}
+
+/**
+ * @brief 查询Dropbear进程，包括未退出的维护会话。
+ */
+int linkg_os_get_ssh_running(bool *running)
+{
+    return _linkg_os_get_named_process_running("dropbear", running);
+}
+
+/**
+ * @brief 设置ADB服务开机自启动状态。
+ */
+int linkg_os_set_adb_autostart(bool enable)
+{
+    int ret;
+
+    ret = linkg_os_run("/etc/init.d/adbd", enable ? "enable" : "disable", NULL);
+    if (ret != 0)
+    {
+        LINKG_OS_ERROR("ADB autostart control failed, enable=%u, error=%d",
+                       enable ? 1U : 0U,
+                       ret);
+    }
+
+    return ret;
+}
+
+/**
+ * @brief 设置ADB服务运行状态，不修改开机自启动策略。
+ */
+int linkg_os_set_adb_enable(bool enable)
+{
+    int ret;
+
+    if (enable)
+    {
+        LINKG_LOG_INFO("OS: starting ADB service (adbd)");
+        ret = linkg_os_run("/etc/init.d/adbd", "start", NULL);
+    }
+    else
+    {
+        LINKG_LOG_INFO("OS: stopping ADB service (adbd)");
+        ret = linkg_os_run("/etc/init.d/adbd", "stop", NULL);
+    }
+
+    if (ret != 0)
+    {
+        LINKG_OS_ERROR("ADB service control failed, enable=%u, error=%d",
+                       enable ? 1U : 0U,
+                       ret);
+    }
+
+    return ret;
+}
+
+/**
+ * @brief 查询ADB服务实际进程状态。
+ */
+int linkg_os_get_adb_running(bool *running)
+{
+    return _linkg_os_get_named_process_running("adbd", running);
 }
 
 /****************************** 进程管理 ******************************/

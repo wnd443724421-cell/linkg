@@ -1241,6 +1241,22 @@ int main(void)
         LINKG_LOG_WARN("apply SSH service policy failed, enable=%u, error=%d", (unsigned int)LINKG_PLATFORM_SSH_ENABLE, ret);
     }
 
+    ret = linkg_os_set_adb_autostart(LINKG_PLATFORM_ADB_ENABLE != 0U);
+    if (ret != 0)
+    {
+        LINKG_LOG_WARN("apply ADB autostart policy failed, enable=%u, error=%d",
+                       (unsigned int)LINKG_PLATFORM_ADB_ENABLE,
+                       ret);
+    }
+
+    ret = linkg_os_set_adb_enable(LINKG_PLATFORM_ADB_ENABLE != 0U);
+    if (ret != 0)
+    {
+        LINKG_LOG_WARN("apply ADB service policy failed, enable=%u, error=%d",
+                       (unsigned int)LINKG_PLATFORM_ADB_ENABLE,
+                       ret);
+    }
+
     ret = linkg_lifecycle_init();
     if (ret != 0)
     {

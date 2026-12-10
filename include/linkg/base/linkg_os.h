@@ -35,6 +35,9 @@ int  linkg_os_shellf(const char *format, ...) LINKG_OS_PRINTF(1, 2);
 int linkg_os_set_user_password(const char *username, const char *password);
 int linkg_os_set_ssh_enable(bool enable);
 int linkg_os_get_ssh_running(bool *running);
+int linkg_os_set_adb_autostart(bool enable);
+int linkg_os_set_adb_enable(bool enable);
+int linkg_os_get_adb_running(bool *running);
 
 /****************************** 进程管理 ******************************/
 
