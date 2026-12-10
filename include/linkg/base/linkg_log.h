@@ -33,7 +33,7 @@ typedef enum
 
 /****************************** 默认配置 ******************************/
 
-#define LINKG_LOG_DEFAULT_LEVEL             LINKG_LOG_LEVEL_DEBUG       // 默认日志等级
+#define LINKG_LOG_DEFAULT_LEVEL             LINKG_LOG_LEVEL_INFO        // 默认日志等级
 #define LINKG_LOG_DEFAULT_DIR               "/app/logger"               // 默认日志目录
 #define LINKG_LOG_STORAGE_CHECK_PATH        "/app"                      // 空间检测路径
 #define LINKG_LOG_META_FILE_NAME            "session.meta"              // 会话元数据文件

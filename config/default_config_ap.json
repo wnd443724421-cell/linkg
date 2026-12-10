@@ -37,7 +37,7 @@
             "ap": {
                 "ssid": "LinkG",
                 "password": "12345678",
-                "channel": 184,
+                "channel": 149,
                 "security": "wpa2-psk"
             },
             "sta": {
@@ -50,7 +50,7 @@
                 "narrow_params": {
                     "mode": "fixed",
                     "bandwidth": 10,
-                    "manual_rate": 4
+                    "manual_rate": 1
                 },
                 "wide_params": {
                     "ap_bandwidth": 40,

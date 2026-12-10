@@ -13,7 +13,7 @@
 
 #define WIFI_PLATFORM_INTERFACE_NAME           LINKG_RESOURCE_INTERFACE_WIFI                                    // Wi-Fi网络接口名称
 #ifndef LINKG_WIFI_ENABLE_EXTENDED_CHANNELS
-#define LINKG_WIFI_ENABLE_EXTENDED_CHANNELS    1                                                                // 0=用户信道，1=测试或已许可的扩展信道
+#define LINKG_WIFI_ENABLE_EXTENDED_CHANNELS    0                                                                // 0=用户信道，1=测试或已许可的扩展信道
 #endif
 
 /****************************** 驱动配置 ******************************/
