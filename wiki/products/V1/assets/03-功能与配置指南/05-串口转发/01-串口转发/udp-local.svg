@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="386" viewBox="0 0 1120 386" role="img" aria-labelledby="title desc">
+  <title id="title">UDP Local（本地监听）</title>
+  <desc id="desc">网络设备先发非空 UDP 数据，LinkG 学习最近来包的来源 IP 和端口，再将串口数据发送到该来源。</desc>
+  <defs>
+    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10z" fill="#2563eb"/></marker>
+    <marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10z" fill="#0d9488"/></marker>
+  </defs>
+  <rect width="1120" height="386" rx="14" fill="#f8fafc"/>
+  <rect x="24" y="58" width="1072" height="304" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+    <text x="560" y="38" font-size="23" font-weight="700" fill="#0f172a">UDP Local（本地监听）</text>
+    <rect x="48" y="86" width="280" height="228" rx="10" fill="#dbeafe" stroke="#60a5fa" stroke-width="1.8"/>
+    <text x="188" y="116" font-size="22" font-weight="700" fill="#0f172a">LinkG</text>
+    <text x="188" y="144" font-size="18" font-weight="400" fill="#475569">UDP 本地监听</text>
+    <text x="188" y="170" font-size="17" font-weight="600" fill="#1d4ed8">填写本机 IP 和监听端口</text>
+    <rect x="64" y="185" width="248" height="82" rx="10" fill="#fff" stroke="#b8c5d4" stroke-width="1.8"/>
+    <text x="188" y="216" font-size="19" font-weight="700" fill="#1d4ed8">② 自动学习对端</text>
+    <text x="188" y="243" font-size="17" font-weight="400" fill="#475569">记录来源 IP 和端口</text>
+    <rect x="792" y="86" width="280" height="228" rx="10" fill="#fff" stroke="#b8c5d4" stroke-width="1.8"/>
+    <text x="932" y="128" font-size="22" font-weight="700" fill="#0f172a">网络设备</text>
+    <text x="932" y="159" font-size="18" font-weight="400" fill="#475569">UDP 数据收发</text>
+    <text x="932" y="190" font-size="17" font-weight="400" fill="#475569">使用自身 IP 和源端口</text>
+    <text x="560" y="115" font-size="18" font-weight="600" fill="#1d4ed8">① 先向监听端口发送非空数据</text>
+    <path d="M780 137H340" fill="none" stroke="#2563eb" stroke-width="2.5" marker-end="url(#blue)"/>
+    <text x="560" y="250" font-size="18" font-weight="600" fill="#0f766e">③ 串口数据发往已学习的对端（TX）</text>
+    <path d="M340 272H780" fill="none" stroke="#0d9488" stroke-width="2.5" marker-end="url(#green)"/>
+    <text x="560" y="346" font-size="16" font-weight="400" fill="#475569">最近一次有效来包决定发送目标；未学习到对端前，无法向网络发送串口数据。</text>
+
+  </g>
+</svg>

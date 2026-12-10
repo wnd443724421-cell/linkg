@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="300" viewBox="0 0 1120 300" role="img" aria-labelledby="title desc">
+  <title id="title">TCP Local（本地监听）</title>
+  <desc id="desc">网络设备主动连接 LinkG 的监听地址和端口，连接建立后按转发方向收发。</desc>
+  <defs>
+    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10z" fill="#2563eb"/></marker>
+    <marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10z" fill="#0d9488"/></marker>
+  </defs>
+  <rect width="1120" height="300" rx="14" fill="#f8fafc"/>
+  <rect x="24" y="58" width="1072" height="218" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+    <text x="560" y="38" font-size="23" font-weight="700" fill="#0f172a">TCP Local（本地监听）</text>
+    <rect x="48" y="88" width="280" height="148" rx="10" fill="#dbeafe" stroke="#60a5fa" stroke-width="1.8"/>
+    <text x="188" y="125" font-size="22" font-weight="700" fill="#0f172a">LinkG</text>
+    <text x="188" y="155" font-size="17" font-weight="400" fill="#475569">TCP 服务端</text>
+    <text x="188" y="182" font-size="17" font-weight="600" fill="#1d4ed8">填写本机 IP 和监听端口</text>
+    <rect x="792" y="88" width="280" height="148" rx="10" fill="#fff" stroke="#b8c5d4" stroke-width="1.8"/>
+    <text x="932" y="125" font-size="22" font-weight="700" fill="#0f172a">网络设备</text>
+    <text x="932" y="155" font-size="17" font-weight="400" fill="#475569">TCP 客户端</text>
+    <text x="932" y="182" font-size="17" font-weight="400" fill="#475569">主动发起连接</text>
+    <text x="560" y="112" font-size="19" font-weight="600" fill="#1d4ed8">① 主动建立 TCP 连接</text>
+    <path d="M780 132H340" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#blue)"/>
+    <text x="560" y="181" font-size="19" font-weight="600" fill="#0f766e">② 连接建立后收发数据</text>
+    <path d="M340 201H780" fill="none" stroke="#0d9488" stroke-width="2.5" marker-start="url(#green)" marker-end="url(#green)"/>
+    <text x="560" y="260" font-size="16" font-weight="400" fill="#475569">连接建立后，实际数据传输方向由转发规则决定。</text>
+
+  </g>
+</svg>

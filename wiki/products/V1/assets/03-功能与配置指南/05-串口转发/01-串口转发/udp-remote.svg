@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="300" viewBox="0 0 1120 300" role="img" aria-labelledby="title desc">
+  <title id="title">UDP Remote（远端目标）</title>
+  <desc id="desc">LinkG 向固定远端 IP 和端口发送 UDP 数据，对端可向实际发包的源地址和端口回复。</desc>
+  <defs>
+    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10z" fill="#2563eb"/></marker>
+    <marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10z" fill="#0d9488"/></marker>
+  </defs>
+  <rect width="1120" height="300" rx="14" fill="#f8fafc"/>
+  <rect x="24" y="58" width="1072" height="218" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+    <text x="560" y="38" font-size="23" font-weight="700" fill="#0f172a">UDP Remote（远端目标）</text>
+    <rect x="48" y="88" width="280" height="148" rx="10" fill="#fff" stroke="#b8c5d4" stroke-width="1.8"/>
+    <text x="188" y="125" font-size="22" font-weight="700" fill="#0f172a">LinkG</text>
+    <text x="188" y="155" font-size="17" font-weight="400" fill="#475569">UDP 数据收发</text>
+    <text x="188" y="182" font-size="17" font-weight="400" fill="#475569">本地端口自动分配</text>
+    <rect x="792" y="88" width="280" height="148" rx="10" fill="#dbeafe" stroke="#60a5fa" stroke-width="1.8"/>
+    <text x="932" y="125" font-size="22" font-weight="700" fill="#0f172a">远端网络设备</text>
+    <text x="932" y="155" font-size="17" font-weight="400" fill="#475569">固定 UDP 目标</text>
+    <text x="932" y="182" font-size="17" font-weight="600" fill="#1d4ed8">填写远端 IP 和端口</text>
+    <text x="560" y="112" font-size="18" font-weight="600" fill="#1d4ed8">向固定 IP 和端口发送数据（TX）</text>
+    <path d="M340 132H780" fill="none" stroke="#2563eb" stroke-width="2.5" marker-end="url(#blue)"/>
+    <text x="560" y="181" font-size="18" font-weight="600" fill="#0f766e">回复至发包的源 IP 和源端口（RX）</text>
+    <path d="M780 201H340" fill="none" stroke="#0d9488" stroke-width="2.5" marker-end="url(#green)"/>
+    <text x="560" y="260" font-size="16" font-weight="400" fill="#475569">无需建立连接；仅接收来自所配置远端 IP 和端口的数据（允许 RX 时）。</text>
+
+  </g>
+</svg>
