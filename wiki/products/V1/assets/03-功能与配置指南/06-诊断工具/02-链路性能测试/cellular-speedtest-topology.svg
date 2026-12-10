@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="304" viewBox="0 0 1120 304" role="img" aria-labelledby="title desc">
+  <title id="title">蜂窝测速通信路径</title>
+  <desc id="desc">公网测速服务器经 4G 或 5G 运营商网络向 LinkG 发送下行数据，LinkG 经同一运营商网络向公网测速服务器发送上行数据。</desc>
+  <defs>
+    <marker id="down-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10z" fill="#2563eb"/>
+    </marker>
+    <marker id="up-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10z" fill="#0f766e"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="304" rx="14" fill="#f8fafc"/>
+  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+    <text x="560" y="39" font-size="22" font-weight="700" fill="#0f172a">蜂窝测速通信路径</text>
+    <rect x="24" y="58" width="1072" height="220" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <g fill="#fff" stroke="#93c5fd" stroke-width="2">
+      <rect x="48" y="94" width="236" height="148" rx="9"/>
+      <rect x="434" y="94" width="252" height="148" rx="9" fill="#dbeafe" stroke="#60a5fa"/>
+      <rect x="836" y="94" width="236" height="148" rx="9"/>
+    </g>
+    <g font-size="20" font-weight="700" fill="#0f172a">
+      <text x="166" y="163">LinkG</text>
+      <text x="560" y="163">4G / 5G 运营商网络</text>
+      <text x="954" y="163">公网测速服务器</text>
+    </g>
+    <g font-size="16" fill="#475569">
+      <text x="166" y="190">使用本机移动数据</text>
+      <text x="560" y="190">通过 SIM 卡接入</text>
+      <text x="954" y="190">公共服务器或自定义服务器</text>
+    </g>
+    <g fill="#1d4ed8" font-size="16" font-weight="600">
+      <text x="359" y="134">下行</text>
+      <text x="761" y="134">下行</text>
+    </g>
+    <g stroke="#2563eb" stroke-width="2.5" marker-end="url(#down-arrow)">
+      <path d="M421 149H297"/>
+      <path d="M823 149H699"/>
+    </g>
+    <g fill="#0f766e" font-size="16" font-weight="600">
+      <text x="359" y="188">上行</text>
+      <text x="761" y="188">上行</text>
+    </g>
+    <g stroke="#0f766e" stroke-width="2.5" marker-end="url(#up-arrow)">
+      <path d="M297 203H421"/>
+      <path d="M699 203H823"/>
+    </g>
+  </g>
+</svg>
