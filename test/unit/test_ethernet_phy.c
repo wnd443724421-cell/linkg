@@ -25,12 +25,15 @@ typedef struct
 {
     uint64_t      us;            // 模拟单调时钟
     uint64_t      delay;         // 当前读数耗时
+    uint64_t      mii_delay;     // 查询PHY地址时的阻塞时长
+    unsigned      delay_read;    // 1为普通采样或复位确认，2为写前复查
     int           index;         // 接口编号
     bool          up;            // 管理状态
     unsigned      carrier;       // 内核链路状态
     uint16_t      address;       // MDIO地址
     uint16_t      reg[32];       // 模拟寄存器
     unsigned long fail_ioctl;    // 读取错误注入
+    int           fail_errno;    // 真实ioctl返回的错误
     unsigned      fail_write;    // 第几次写入报错
     bool          fail_socket;   // 禁止创建监控套接字
     bool          ignore_mode;   // ioctl成功但硬件未切换
@@ -188,9 +191,14 @@ int __wrap_ioctl(int fd, unsigned long cmd, ...)
     {
         inject_change();
     }
+    if (cmd == SIOCGMIIPHY && dev.reads == dev.delay_read)
+    {
+        dev.us       += dev.mii_delay;
+        dev.mii_delay = 0U;
+    }
     if (cmd == dev.fail_ioctl)
     {
-        errno = EACCES;
+        errno = dev.fail_errno;
         return -1;
     }
     if (cmd == SIOCGIFINDEX)
@@ -266,7 +274,7 @@ static void fresh(void)
 {
     linkg_ethernet_phy_release();
     g_phy      = (phy_context_t){.fd = -1};
-    dev        = (device_t){.index = 3, .up = true};
+    dev        = (device_t){.index = 3, .up = true, .fail_errno = EACCES};
     dev.reg[0]  = 0x1140U;
     dev.reg[2]  = 0x4f51U;
     dev.reg[3]  = 0xe91bU;
@@ -372,7 +380,7 @@ static void threshold(void)
 }
 
 /**
- * @brief 复查carrier后刚好建链、末次读取失败或整次复查超时，均须取消并重新计时。
+ * @brief 写前已上线或读取失败时重新计时。仅复查耗时过长时，等下轮重新核实。
  */
 static void last_link_check(void)
 {
@@ -385,10 +393,19 @@ static void last_link_check(void)
         dev.race = race;
         at(6000);
         TEST_CHECK_EQ(dev.writes, 0);
-        TEST_CHECK(!g_phy.pending && !g_phy.watch.valid && !g_phy.read_only);
+        TEST_CHECK(!g_phy.pending && !g_phy.read_only);
         TEST_CHECK_EQ(g_phy.tried, 0);
         dev.race       = 0U;
         dev.fail_ioctl = 0U;
+        if (race == 15U)
+        {
+            TEST_CHECK(g_phy.watch.valid && g_phy.watch.since_us == 500001U);
+            at(7000);
+            TEST_CHECK_EQ(dev.reads, 2);
+            TEST_CHECK_EQ(dev.writes, 2);
+            continue;
+        }
+        TEST_CHECK(!g_phy.watch.valid);
         link_state(0, 0);
         run(7000, 12500);
         at(12999);
@@ -401,19 +418,208 @@ static void last_link_check(void)
 }
 
 /**
- * @brief 超长读数、样本间隙、回退、停用和读取错误均打断持续证据。
+ * @brief 从断链起点开始，在指定的采样环节模拟一次查询PHY地址阻塞。
+ */
+static void block_stage(unsigned stage, unsigned ms)
+{
+    fresh();
+    run(0, stage == 2U ? 6000 : 5500);
+    dev.delay_read = stage == 1U ? 2U : 1U;
+    dev.mii_delay  = ms * 1000U;
+    at(stage == 2U ? 6500 : 6000);
+}
+
+/**
+ * @brief 分别验证普通采样、写前复查和复位确认的阻塞，不重复写入且仍能尝试另一方向。
+ */
+static void slow_stages(void)
+{
+    const unsigned   delays[] = {1140U, 1530U};
+    const char *const names[] = {"sample", "precheck", "confirm"};
+
+    for (unsigned i = 0; i < sizeof(delays) / sizeof(*delays); i++)
+    {
+        unsigned ms = delays[i];
+
+        for (unsigned stage = 0U; stage < 3U; stage++)
+        {
+            unsigned first_ms;
+            unsigned verified_ms;
+
+            block_stage(stage, ms);
+            TEST_CHECK_EQ(dev.mii_delay, 0);
+            TEST_CHECK_EQ(dev.reads, dev.delay_read);
+            if (stage == 2U)
+            {
+                TEST_CHECK(g_phy.pending && !g_phy.read_only && !g_phy.owned);
+                TEST_CHECK_EQ(g_phy.pause_us, ms * 1000U);
+            }
+            else
+            {
+                TEST_CHECK_EQ(dev.writes, 0);
+                TEST_CHECK(g_phy.watch.valid && !g_phy.pending);
+                TEST_CHECK_EQ(g_phy.watch.since_us, ms * 1000U);
+                TEST_CHECK_EQ(g_phy.watch.last_us, (6000U + ms) * 1000U);
+                at(6500U + ms);
+                TEST_CHECK_EQ(dev.reads, 2);
+                TEST_CHECK(g_phy.pending && !g_phy.read_only);
+            }
+            TEST_CHECK_EQ(dev.writes, 2);
+            TEST_CHECK_EQ(dev.values[0], 0x8022);
+            first_ms = g_phy.reset_us / 1000U;
+            at(7000U + ms);
+            TEST_CHECK_EQ(dev.reads, 1);
+            TEST_CHECK(!g_phy.pending && !g_phy.read_only && g_phy.owned);
+            verified_ms = dev.us / 1000U;
+            run(7500U + ms, 12500U + ms);
+            at(12999U + ms);
+            TEST_CHECK_EQ(dev.writes, 2);
+            at(13000U + ms);
+            TEST_CHECK_EQ(dev.writes, 4);
+            TEST_CHECK_EQ(dev.values[2], 0x8002);
+            printf("stage=%s delay_ms=%u first_ms=%u verified_ms=%u next_ms=%u writes=%u\n",
+                   names[stage], ms, first_ms, verified_ms, (unsigned)(g_phy.reset_us / 1000U), dev.writes);
+
+            // 同一阻塞后已上线，确认时只允许之前已发出的那一组写入。
+            block_stage(stage, ms);
+            link_state(0x0c40U, 1U);
+            run((stage == 2U ? 7000U : 6500U) + ms, 14000U + ms);
+            TEST_CHECK(g_phy.watch.stable && !g_phy.pending && !g_phy.read_only);
+            TEST_CHECK_EQ(dev.writes, stage == 2U ? 2 : 0);
+        }
+    }
+}
+
+/**
+ * @brief 慢读耗时不计入断链或稳定时长。采集空档、上线和配置变动仍中断计时。
+ */
+static void slow_sample(void)
+{
+    fresh();
+    run(0, 4500);
+    dev.delay = 1530000U;
+    at(5000);
+    at(7030);
+    at(7529);
+    TEST_CHECK_EQ(dev.writes, 0);
+    at(7530);
+    TEST_CHECK_EQ(dev.writes, 2);
+
+    fresh();
+    link_state(0x0c40U, 1U);
+    run(0, 4000);
+    dev.delay = 1140000U;
+    at(4500);
+    at(6139);
+    TEST_CHECK(!g_phy.watch.stable);
+    at(6140);
+    TEST_CHECK(g_phy.watch.stable && g_phy.watch.since_us == 1140000U);
+    TEST_CHECK_EQ(dev.writes, 0);
+
+    // 慢读期间任一侧上线，或下一轮才看到上线，均不能沿用之前的断链时间。
+    for (unsigned i = 0; i < 3U; i++)
+    {
+        fresh();
+        run(0, 5500);
+        link_state(i == 0U ? 0x0400U : 0U, i == 1U ? 1U : 0U);
+        dev.delay = 500001U;
+        at(6000);
+        link_state(0U, i == 2U ? 1U : 0U);
+        at(7000);
+        link_state(0U, 0U);
+        run(7500, 12500);
+        TEST_CHECK_EQ(dev.writes, 0);
+    }
+
+    // 采样前后已有长空档，不能用慢读填补。
+    fresh();
+    run(0, 5000);
+    dev.delay = 1100000U;
+    at(6501);
+    at(8101);
+    TEST_CHECK_EQ(dev.writes, 0);
+    TEST_CHECK_EQ(g_phy.watch.since_us, 8101000U);
+
+    fresh();
+    run(0, 5500);
+    dev.delay = 1140000U;
+    at(6000);
+    at(8641);
+    TEST_CHECK_EQ(dev.writes, 0);
+    TEST_CHECK_EQ(g_phy.watch.since_us, 8641000U);
+
+    fresh();
+    run(0, 5500);
+    dev.reg[4] ^= 0x20U;
+    dev.delay = 1140000U;
+    at(6000);
+    at(7640);
+    TEST_CHECK_EQ(dev.writes, 0);
+
+    // ioctl本身返回ETIME时，即使同时阻塞，也不能沿用断链计时。
+    fresh();
+    run(0, 5500);
+    dev.delay_read = 1U;
+    dev.mii_delay  = 1140000U;
+    dev.fail_ioctl = SIOCGMIIREG;
+    dev.fail_errno = ETIME;
+    at(6000);
+    TEST_CHECK(!g_phy.watch.valid);
+    dev.fail_ioctl = 0U;
+    at(7640);
+    TEST_CHECK_EQ(dev.writes, 0);
+}
+
+/**
+ * @brief 慢读不掩盖真实错误，复位补偿最多一次，超过期限或无法确认仍永久停写。
+ */
+static void slow_confirm_failures(void)
+{
+    for (unsigned i = 0; i < 7U; i++)
+    {
+        fresh();
+        run(0, 6000);
+        dev.delay_read = 1U;
+        dev.mii_delay  = i == 0U ? 2000001U : 1530000U;
+        if (i == 1U)
+        {
+            dev.reg[4] ^= 0x20U;
+        }
+        if (i == 2U)
+        {
+            dev.fail_ioctl = SIOCGMIIREG;
+        }
+        at(6500);
+        if (i >= 3U)
+        {
+            TEST_CHECK(g_phy.pending && !g_phy.read_only);
+            if (i == 3U)
+            {
+                dev.delay = 500001U;
+            }
+            if (i == 4U)
+            {
+                dev.reg[16] ^= 0x20U;
+            }
+            if (i == 5U)
+            {
+                dev.fail_ioctl = SIOCETHTOOL;
+                dev.fail_errno = ETIME;
+            }
+            at(i == 6U ? 9531 : 8530);
+        }
+        TEST_CHECK(!g_phy.pending && g_phy.read_only);
+        dev.fail_ioctl = 0U;
+        run(10000, 30000);
+        TEST_CHECK_EQ(dev.writes, 2);
+    }
+}
+
+/**
+ * @brief 样本间隙、回退、停用和读取错误均打断持续证据。
  */
 static void continuity(void)
 {
-    fresh();
-    run(0, 5500);
-    dev.delay = 500001U;
-    at(6000);
-    run(7000, 12500);
-    TEST_CHECK_EQ(dev.writes, 0);
-    at(13000);
-    TEST_CHECK_EQ(dev.writes, 2);
-
     fresh();
     run(0, 5000);
     run(6501, 12001);
@@ -1167,6 +1373,9 @@ int main(int argc, char **argv)
     {
         TEST_RUN(online);
         TEST_RUN(threshold);
+        TEST_RUN(slow_stages);
+        TEST_RUN(slow_sample);
+        TEST_RUN(slow_confirm_failures);
         TEST_RUN(last_link_check);
         TEST_RUN(continuity);
         TEST_RUN(full_round);

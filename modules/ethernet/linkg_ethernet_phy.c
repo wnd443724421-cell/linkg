@@ -32,6 +32,7 @@
 #define PHY_STATUS                  0x11U       // 实时状态寄存器
 #define PHY_LIVE                    0x0400U     // 实时链路有效
 #define PHY_RESOLVED                0x0800U     // 速率和双工解析完成
+#define PHY_STATUS_MDIX             0x0040U     // 0x11 bit6，实际线对方向
 #define PHY_MODE_MASK               0x0060U     // 仅修改控制寄存器的位6和位5
 #define PHY_MDI                     0x0000U     // 固定MDI
 #define PHY_MDIX                    0x0020U     // 固定MDI-X
@@ -60,19 +61,21 @@ typedef struct
 
 typedef struct
 {
-    phy_config_t config;  // 同一轮采集的配置
-    uint64_t     time_us; // 采集结束时刻
-    uint16_t     status;  // 物理实时状态
-    bool         carrier; // 内核链路状态
+    phy_config_t config;   // 同一轮采集的配置
+    uint64_t     start_us; // 采集开始时刻
+    uint64_t     time_us;  // 采集结束时刻
+    uint16_t     status;   // 物理实时状态
+    bool         carrier;  // 内核链路状态
 } phy_sample_t;
 
 typedef struct
 {
-    uint64_t last_us;  // 最近有效样本
-    uint64_t since_us; // 连续双离线或稳定候选起点
+    uint64_t last_us;  // 最近一次连续采集的结束时刻
+    uint64_t since_us; // 扣除慢读耗时后的连续双离线或稳定候选起点
     unsigned state;    // 上次物理链路、解析和carrier组合
     bool     valid;    // 时间戳0也能作为首样
     bool     stable;   // 本次在线已报告稳定
+    bool     slow;     // 上次完整采集耗时过长
 } phy_watch_t;
 
 typedef struct
@@ -86,6 +89,7 @@ typedef struct
     uint64_t     cooldown_us;  // 冷却到期时刻
     bool         pending;      // 软件复位等待确认
     uint64_t     reset_us;     // 发起复位的时刻
+    uint64_t     pause_us;     // 仅补偿一次成功的复位慢读，下一轮必须确认
     bool         read_only;    // 写入有歧义，本进程禁止再次写入
     uint64_t     next_warn_us; // 限频告警时刻
 } phy_context_t;
@@ -217,13 +221,15 @@ static int _phy_read(phy_sample_t *sample)
 }
 
 /**
- * @brief 限制整次观察的耗时，拒绝时钟回退和不允许接管的控制状态。
+ * @brief 记录完整采样区间，拒绝时钟回退和不允许接管的控制状态。
  */
 static int _phy_sample(phy_sample_t *sample, bool verify_down)
 {
     const uint16_t forbidden = BMCR_LOOPBACK | BMCR_PDOWN | BMCR_ISOLATE | BMCR_ANRESTART | BMCR_CTST;
-    uint64_t       start_us  = linkg_time_monotonic_us();
-    int            ret       = _phy_read(sample);
+    int            ret;
+
+    sample->start_us = linkg_time_monotonic_us();
+    ret              = _phy_read(sample);
 
     // 查询carrier期间PHY可能已上线。仅在写前双侧仍离线时补读实时状态，计入同一次采样耗时。
     if (ret == 0 && verify_down && !sample->carrier && (sample->status & PHY_LIVE) == 0U)
@@ -231,8 +237,8 @@ static int _phy_sample(phy_sample_t *sample, bool verify_down)
         ret = _phy_mii(SIOCGMIIREG, PHY_STATUS, &sample->status);
     }
     sample->time_us = linkg_time_monotonic_us();
-    if (sample->time_us < start_us || sample->time_us - start_us > PHY_SAMPLE_US ||
-        (g_phy.watch.valid && start_us < g_phy.watch.last_us))
+    if (sample->time_us < sample->start_us ||
+        (g_phy.watch.valid && sample->start_us < g_phy.watch.last_us))
     {
         return -ETIME;
     }
@@ -285,6 +291,7 @@ static const char *_phy_name(uint16_t control)
 static void _phy_interrupt(int error, uint64_t now_us)
 {
     g_phy.watch.valid = false;
+    g_phy.watch.slow  = false;
     if (error == -ENODEV || error == -EPROTO || error == -EINPROGRESS || error == -ESTALE)
     {
         // 归属失效不解除冷却。冷却仅在期限届满或连续稳定上线后结束。
@@ -319,15 +326,26 @@ static void _phy_uncertain(const char *phase, int error, uint64_t now_us)
  */
 static bool _phy_confirm(const phy_sample_t *sample, int error)
 {
-    uint64_t now_us = sample->time_us;
+    uint64_t now_us   = sample->time_us;
+    uint64_t read_us  = now_us - sample->start_us;
+    bool     slow     = error == 0 && read_us > PHY_SAMPLE_US;
+    uint64_t pause_us = slow ? read_us : g_phy.pause_us;
 
-    if (now_us < g_phy.reset_us || now_us - g_phy.reset_us > PHY_RESET_US ||
+    // 只补偿一次完整慢读，至多补偿一个复位窗口，不能延长已过期的确认。
+    if (slow && (g_phy.pause_us != 0U || read_us > PHY_RESET_US))
+    {
+        _phy_uncertain("reset slow readback", -ETIME, now_us);
+        return false;
+    }
+    if (sample->start_us < g_phy.reset_us || now_us < sample->start_us ||
+        now_us - g_phy.reset_us > PHY_RESET_US + pause_us ||
         (error == -EINPROGRESS && now_us - g_phy.reset_us == PHY_RESET_US))
     {
         _phy_uncertain("reset timeout", -ETIMEDOUT, now_us);
         return false;
     }
-    if (error == -EINPROGRESS)
+    // 仅在尚未观察到复位完成时允许继续等待复位位自清。
+    if (error == -EINPROGRESS && g_phy.pause_us == 0U)
     {
         return false;
     }
@@ -344,6 +362,14 @@ static bool _phy_confirm(const phy_sample_t *sample, int error)
                        sample->config.advertise, g_phy.expected.advertise, sample->config.gigabit, g_phy.expected.gigabit,
                        sample->config.control, g_phy.expected.control);
         _phy_uncertain("reset verification", -ESTALE, now_us);
+        return false;
+    }
+
+    // 复位位已清零且配置一致，保留pending，下一轮只读确认，不重发写入。
+    if (slow)
+    {
+        g_phy.pause_us = read_us;
+        LINKG_LOG_INFO("Ethernet PHY reset readback deferred, elapsed_us=%" PRIu64, read_us);
         return false;
     }
 
@@ -385,6 +411,44 @@ static uint16_t _phy_next(uint16_t control)
 }
 
 /**
+ * @brief 慢读只延续已有的同状态计时，不能据此确认稳定或写入PHY。
+ */
+static bool _phy_defer_slow(const phy_sample_t *sample, unsigned state)
+{
+    phy_watch_t *watch     = &g_phy.watch;
+    uint64_t    elapsed_us = sample->time_us - sample->start_us;
+
+    if (elapsed_us <= PHY_SAMPLE_US)
+    {
+        watch->slow = false;
+        return false;
+    }
+
+    // 推迟计时起点以扣除本次慢读。采集前后的空档仍各自受间隔上限约束。
+    if (watch->valid && watch->state == state && sample->start_us - watch->last_us <= PHY_GAP_US)
+    {
+        watch->since_us += elapsed_us;
+        watch->last_us   = sample->time_us;
+    }
+    else
+    {
+        watch->valid = false;
+    }
+
+    if (watch->slow && sample->time_us >= g_phy.next_warn_us)
+    {
+        LINKG_LOG_WARN("Ethernet PHY repeated slow samples, elapsed_us=%" PRIu64, elapsed_us);
+        g_phy.next_warn_us = sample->time_us + PHY_WARNING_US;
+    }
+    else
+    {
+        LINKG_LOG_DEBUG("Ethernet PHY slow sample, elapsed_us=%" PRIu64, elapsed_us);
+    }
+    watch->slow = true;
+    return true;
+}
+
+/**
  * @brief 再取完整样本，复查后仅写方向掩码和复位位。不依赖复位前的方向回读。
  */
 static void _phy_switch(const linkg_thread_t *owner, pthread_mutex_t *control_lock)
@@ -393,6 +457,7 @@ static void _phy_switch(const linkg_thread_t *owner, pthread_mutex_t *control_lo
     uint16_t     mode;
     uint16_t     control;
     uint16_t     reset;
+    bool         down;
     const char   *phase = "mode write";
     int          ret;
 
@@ -407,8 +472,12 @@ static void _phy_switch(const linkg_thread_t *owner, pthread_mutex_t *control_lo
         _phy_interrupt(ret != 0 ? ret : -ESTALE, check.time_us);
         return;
     }
-    if ((check.status & PHY_LIVE) != 0U || check.carrier ||
-        check.time_us - g_phy.watch.last_us > PHY_GAP_US)
+    down = (check.status & PHY_LIVE) == 0U && !check.carrier;
+    if (down && _phy_defer_slow(&check, 0U))
+    {
+        return;
+    }
+    if (!down || check.time_us - g_phy.watch.last_us > PHY_GAP_US)
     {
         g_phy.watch.valid = false;
         LINKG_LOG_INFO("Ethernet PHY switch cancelled, live=%d, carrier=%d",
@@ -435,6 +504,7 @@ static void _phy_switch(const linkg_thread_t *owner, pthread_mutex_t *control_lo
     g_phy.watch.valid      = false;
     g_phy.expected.control = control;
     g_phy.reset_us         = check.time_us;
+    g_phy.pause_us         = 0U;
     ret = _phy_mii(SIOCSMIIREG, PHY_CONTROL, &control);
     if (ret == 0)
     {
@@ -467,6 +537,10 @@ static bool _phy_due(const phy_sample_t *sample)
     bool        resolved = live && (sample->status & PHY_RESOLVED) != 0U;
     unsigned    state    = (live ? 1U : 0U) | (resolved ? 2U : 0U) | (sample->carrier ? 4U : 0U);
 
+    if (_phy_defer_slow(sample, state))
+    {
+        return false;
+    }
     if (g_phy.cooldown_us != 0U && now_us >= g_phy.cooldown_us)
     {
         g_phy.cooldown_us = 0U;
@@ -493,8 +567,10 @@ static bool _phy_due(const phy_sample_t *sample)
         watch->stable     = true;
         g_phy.tried       = 0U;
         g_phy.cooldown_us = 0U;
-        LINKG_LOG_INFO("Ethernet PHY stable, mode=%s, stable_us=%" PRIu64 ", sample_us=%" PRIu64,
-                       _phy_name(sample->config.control), now_us - watch->since_us, now_us);
+        LINKG_LOG_INFO("Ethernet PHY stable, mode=%s, actual=%s, stable_us=%" PRIu64 ", sample_us=%" PRIu64,
+                        _phy_name(sample->config.control),
+                        (sample->status & PHY_STATUS_MDIX) != 0U ? "MDI-X" : "MDI",
+                        now_us - watch->since_us, now_us);
     }
     return !live && !sample->carrier && g_phy.cooldown_us == 0U && now_us - watch->since_us >= PHY_DOWN_US;
 }
@@ -506,7 +582,7 @@ static bool _phy_due(const phy_sample_t *sample)
  */
 void linkg_ethernet_phy_init(void)
 {
-    g_phy.watch.valid = false;
+    g_phy.watch = (phy_watch_t){0};
     if (!LINKG_ETHERNET_PHY_RECOVERY || strcmp(LINKG_RESOURCE_INTERFACE_ETHERNET, "eth0") != 0)
     {
         return;
