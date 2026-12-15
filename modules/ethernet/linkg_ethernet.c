@@ -446,8 +446,14 @@ static int _linkg_ethernet_run(linkg_thread_t *owner_thread)
 
         // 板内链路独立取样，IPv4、MAC和ARP就绪状态不参与PHY恢复判定。
         linkg_ethernet_phy_tick(owner_thread, &g_ethernet.control_lock);
-        ret = _linkg_ethernet_read_state(&ready, &address, mac);
-        ready = ret == 0 && ready;
+
+        // 复位待确认时跳过额外的carrier查询，避免等待RTNL锁占用确认窗口。
+        ready = false;
+        if (!linkg_ethernet_phy_pending())
+        {
+            ret   = _linkg_ethernet_read_state(&ready, &address, mac);
+            ready = ret == 0 && ready;
+        }
 
         if (!ready)
         {

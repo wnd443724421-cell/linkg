@@ -26,6 +26,7 @@ typedef struct
     uint64_t      us;            // 模拟单调时钟
     uint64_t      delay;         // 当前读数耗时
     uint64_t      mii_delay;     // 查询PHY地址时的阻塞时长
+    uint64_t      reset_delay;   // BMCR复位写入耗时
     unsigned      delay_read;    // 1为普通采样或复位确认，2为写前复查
     int           index;         // 接口编号
     bool          up;            // 管理状态
@@ -46,6 +47,7 @@ typedef struct
     bool          replay;        // 轨迹首个拟写即结束
     unsigned      polls;         // 真实监控循环次数
     unsigned      pause_at;      // 开始真实等待停止的轮次
+    unsigned      carrier_reads; // 普通网口状态查询次数
     unsigned      arp;           // ARP请求次数
     unsigned      ipv4;          // 设置地址次数
     unsigned      irq;           // IRQ绑定次数
@@ -122,6 +124,7 @@ static int write_register(const struct mii_ioctl_data *data)
     }
     if (data->reg_num == 0U)
     {
+        dev.us += dev.reset_delay;
         if (!dev.ignore_mode)
         {
             dev.reg[16] = dev.values[n - 1U];
@@ -1066,6 +1069,7 @@ int linkg_network_interface_is_up(const char *name, bool *up)
 int linkg_network_interface_carrier_is_up(const char *name, bool *up)
 {
     require(!strcmp(name, "eth0"));
+    dev.carrier_reads++;
     *up = dev.carrier != 0U;
     return 0;
 }
@@ -1162,6 +1166,82 @@ static void monitor(unsigned count)
     TEST_CHECK((end.tv_sec - start.tv_sec) * 1000000000LL + end.tv_nsec - start.tv_nsec < 450000000LL);
     TEST_CHECK_EQ(g_phy.fd, -1);
     TEST_CHECK_EQ(linkg_ethernet_stop(), 0);
+}
+
+/**
+ * @brief 写复位耗时不占用确认窗口。两轮切换都应跳过写入后的普通查询，确认后立即恢复查询。
+ */
+static void reset_window(void)
+{
+    const unsigned              delays[] = {1140U, 1500U, 1501U, 1530U};
+    linkg_network_ipv4_config_t config   = {0};
+
+    for (unsigned i = 0; i < sizeof(delays) / sizeof(*delays); i++)
+    {
+        fresh();
+        linkg_ethernet_phy_release();
+        dev.reset_delay = delays[i] * 1000U;
+        TEST_CHECK_EQ(sem_init(&waiting, 0, 0), 0);
+        TEST_CHECK_EQ(linkg_ethernet_init(&config), 0);
+        monitor(27);
+        TEST_CHECK_EQ(linkg_ethernet_deinit(), 0);
+        TEST_CHECK_EQ(sem_destroy(&waiting), 0);
+        TEST_CHECK_EQ(dev.writes, 4);
+        TEST_CHECK_EQ(dev.values[0], 0x8022);
+        TEST_CHECK_EQ(dev.values[2], 0x8002);
+        TEST_CHECK_EQ(g_phy.reset_us, 12500000U + 2U * dev.reset_delay);
+        TEST_CHECK(g_phy.owned && !g_phy.pending && !g_phy.read_only);
+        TEST_CHECK_EQ(dev.carrier_reads, 25);
+    }
+}
+
+/**
+ * @brief 复位未确认时重启监控，套接字创建失败仍应查询网口并发送ARP，重新接管时不得重发复位。
+ */
+static void check_pending_restart(void)
+{
+    dev.hold_reset = true;
+    monitor(14);
+    TEST_CHECK_EQ(dev.writes, 2);
+    TEST_CHECK_EQ(dev.carrier_reads, 12);
+    TEST_CHECK(g_phy.pending);
+
+    // 套接字不可用时仅保留待确认记录，普通监控不应被挂起。
+    dev.fail_socket = true;
+    dev.reg[0]      = 0x1140U;
+    link_state(0x0c40U, 1U);
+    monitor(6);
+    TEST_CHECK(g_phy.pending && !g_phy.read_only);
+    TEST_CHECK_EQ(dev.arp, 2);
+    TEST_CHECK_EQ(dev.carrier_reads, 18);
+    TEST_CHECK(!linkg_ethernet_phy_pending());
+    TEST_CHECK_EQ(dev.writes, 2);
+
+    // 套接字恢复时原确认窗口已过期，保持只读且继续普通监控。
+    dev.fail_socket = false;
+    monitor(6);
+    TEST_CHECK(!g_phy.pending && g_phy.read_only);
+    TEST_CHECK_EQ(dev.carrier_reads, 24);
+    TEST_CHECK_EQ(dev.arp, 4);
+    link_state(0, 0);
+    monitor(16);
+    TEST_CHECK_EQ(dev.writes, 2);
+}
+
+/**
+ * @brief 在同一次模块初始化中重启监控线程，断言失败后也释放测试资源。
+ */
+static void pending_restart(void)
+{
+    linkg_network_ipv4_config_t config = {0};
+
+    fresh();
+    linkg_ethernet_phy_release();
+    TEST_CHECK_EQ(sem_init(&waiting, 0, 0), 0);
+    TEST_CHECK_EQ(linkg_ethernet_init(&config), 0);
+    check_pending_restart();
+    TEST_CHECK_EQ(linkg_ethernet_deinit(), 0);
+    TEST_CHECK_EQ(sem_destroy(&waiting), 0);
 }
 
 /**
@@ -1352,6 +1432,7 @@ static void disabled(void)
 {
     fresh();
     run(0, 120000);
+    TEST_CHECK(!linkg_ethernet_phy_pending());
     TEST_CHECK_EQ(dev.sockets, 0);
     TEST_CHECK_EQ(dev.writes, 0);
 }
@@ -1384,6 +1465,8 @@ int main(int argc, char **argv)
         TEST_RUN(ownership);
         TEST_RUN(rejected);
         TEST_RUN(uncertain);
+        TEST_RUN(reset_window);
+        TEST_RUN(pending_restart);
         TEST_RUN(lifecycle);
     }
     else

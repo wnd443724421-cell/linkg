@@ -503,7 +503,6 @@ static void _phy_switch(const linkg_thread_t *owner, pthread_mutex_t *control_lo
 
     g_phy.watch.valid      = false;
     g_phy.expected.control = control;
-    g_phy.reset_us         = check.time_us;
     g_phy.pause_us         = 0U;
     ret = _phy_mii(SIOCSMIIREG, PHY_CONTROL, &control);
     if (ret == 0)
@@ -511,6 +510,9 @@ static void _phy_switch(const linkg_thread_t *owner, pthread_mutex_t *control_lo
         phase = "reset write";
         ret = _phy_mii(SIOCSMIIREG, MII_BMCR, &reset);
     }
+
+    // 复位写入成功后开始确认计时。写入失败时仍从写前复查结束时刻统计耗时。
+    g_phy.reset_us = ret == 0 ? linkg_time_monotonic_us() : check.time_us;
     pthread_mutex_unlock(control_lock);
 
     LINKG_LOG_INFO("Ethernet PHY %s -> %s, down_us=%" PRIu64 ", live=0, carrier=0, write_result=%d",
@@ -644,6 +646,14 @@ void linkg_ethernet_phy_tick(const linkg_thread_t *owner, pthread_mutex_t *contr
     {
         _phy_switch(owner, control_lock);
     }
+}
+
+/**
+ * @brief 仅在当前监控线程能够继续确认复位时，推迟普通网口查询。
+ */
+bool linkg_ethernet_phy_pending(void)
+{
+    return g_phy.fd >= 0 && g_phy.pending;
 }
 
 /**
