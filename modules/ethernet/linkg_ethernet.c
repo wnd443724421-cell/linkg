@@ -629,6 +629,7 @@ int linkg_ethernet_init(const linkg_network_ipv4_config_t *config)
 
     pthread_mutex_unlock(&g_ethernet.lock);
 
+    /*
     // 在Ethernet网络配置和业务启动前仅复位一次；服务stop/start不重复复位。
     ret = _linkg_ethernet_reset_switch();
     if (ret != 0)
@@ -637,7 +638,7 @@ int linkg_ethernet_init(const linkg_network_ipv4_config_t *config)
                        LINKG_RESOURCE_GPIO_ETHERNET_RESET,
                        ret);
     }
-
+    */
     ret = linkg_thread_init(&g_ethernet.thread, LINKG_ETHERNET_THREAD_NAME, _linkg_ethernet_thread, NULL);
     if (ret != 0)
     {

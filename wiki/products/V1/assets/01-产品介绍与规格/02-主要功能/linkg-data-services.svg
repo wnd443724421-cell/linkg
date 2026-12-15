@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="380" viewBox="0 0 1080 380" role="img" aria-labelledby="title desc">
   <title id="title">LinkG 公网访问与设备间网络通信</title>
-  <desc id="desc">本地设备通过以太网连接本机 LinkG。公网访问经本机 4G/5G 蜂窝网络连接云平台或公网服务；设备间网络通信经 Wi-Fi 或蜂窝链路连接对端 LinkG，再通过以太网连接远端设备。两类用途具有不同的网络配置条件。</desc>
+  <desc id="desc">本地设备通过以太网连接本机 LinkG。公网访问经本机 4G/5G 蜂窝网络连接云平台或公网服务；设备间网络通信经 无线直连 或蜂窝链路连接对端 LinkG，再通过以太网连接远端设备。两类用途具有不同的网络配置条件。</desc>
   <defs>
     <marker id="gray" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#64748b"/></marker>
     <marker id="green" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#0f766e"/></marker>
@@ -25,7 +25,7 @@
     <text x="872" y="124" font-size="14" fill="#115e59">云平台 / 公网服务</text>
     <path d="M455 220H485V280H700" fill="none" stroke="#2563eb" stroke-width="3" marker-start="url(#blue)" marker-end="url(#blue)"/>
     <text x="588" y="242" font-size="17" font-weight="700" fill="#1d4ed8">设备间网络通信</text>
-    <text x="588" y="264" font-size="14" fill="#1d4ed8">Wi-Fi / 蜂窝链路</text>
+    <text x="588" y="264" font-size="14" fill="#1d4ed8">无线直连 / 蜂窝链路</text>
     <rect x="700" y="237" width="150" height="85" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
     <text x="775" y="274" font-size="19" font-weight="700" fill="#1e3a8a">对端 LinkG</text>
     <text x="775" y="302" font-size="14" fill="#1d4ed8">组网通信</text>

@@ -3,7 +3,7 @@
 
     let refreshing = false;
 
-    const STATES = {idle: "尚未执行", starting: "正在准备扫描", running: "正在扫描", restoring: "正在恢复 Wi-Fi", completed: "扫描完成 · Wi-Fi 服务已启动", cancelled: "已取消 · Wi-Fi 服务已启动", failed: "任务失败"};
+    const STATES = {idle: "尚未执行", starting: "正在准备扫描", running: "正在扫描", restoring: "正在恢复无线直连", completed: "扫描完成 · 无线直连服务已启动", cancelled: "已取消 · 无线直连服务已启动", failed: "任务失败"};
     let root = null;
     let timer = null;
     let session = 0;
@@ -266,11 +266,11 @@
         field("scanNetworkTabCount").textContent = String(data.bss.length);
         const message = field("scanMessage");
         message.classList.toggle("is-error", data.state === "failed");
-        message.textContent = actionMessage || (data.restore_error ? "Wi-Fi 恢复失败（" + data.restore_error + "），请通过网线检查设备连接，必要时重启设备。" :
-            data.state === "failed" ? "扫描未完成（" + data.scan_error + "），Wi-Fi 服务已恢复。已取得的数据仍供参考。" :
-            data.state === "restoring" ? "测量已结束，正在清理扫描资源并按原配置启动 Wi-Fi，请继续等待。" :
-            data.active ? "扫描在设备后台执行；离开页面不会停止任务。取消后也需等待 Wi-Fi 恢复。" :
-            data.job_id ? "已按原配置启动 Wi-Fi 服务，对端重新关联可能还需要片刻；扫描不会自动修改信道。" : "结果保留到下一次扫描或应用重启。");
+        message.textContent = actionMessage || (data.restore_error ? "无线直连恢复失败（" + data.restore_error + "），请通过网线检查设备连接，必要时重启设备。" :
+            data.state === "failed" ? "扫描未完成（" + data.scan_error + "），无线直连服务已恢复。已取得的数据仍供参考。" :
+            data.state === "restoring" ? "测量已结束，正在清理扫描资源并按原配置启动无线直连，请继续等待。" :
+            data.active ? "扫描在设备后台执行；离开页面不会停止任务。取消后也需等待无线直连恢复。" :
+            data.job_id ? "已按原配置启动无线直连服务，对端重新关联可能还需要片刻；扫描不会自动修改信道。" : "结果保留到下一次扫描或应用重启。");
         renderResult(data);
         buttons();
     }

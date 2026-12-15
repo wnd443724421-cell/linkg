@@ -9,7 +9,7 @@
     <section class="page-card">
         <div class="page-card-header"><h2 class="page-card-title">扫描控制</h2><span id="scanScope" class="scan-hint">正在读取信道范围</span></div>
         <div class="page-card-body">
-            <p class="scan-notice">扫描会暂时中断本机 Wi-Fi 通信，完成或取消后自动恢复原配置。通过 Wi-Fi 组网地址访问时，页面可能暂时断开，请等待自动重连。</p>
+            <p class="scan-notice">扫描会暂时中断本机无线直连通信，完成或取消后自动恢复原配置。通过直连链路访问组网地址时，页面可能暂时断开，请等待自动重连。</p>
             <div class="scan-control-row">
                 <div class="scan-buttons">
                     <button id="scanStart" class="scan-button primary" type="button" disabled>开始扫描</button>
@@ -45,7 +45,7 @@
     </section>
     <section id="scanNetworkPanel" class="page-card scan-result-panel" role="tabpanel" aria-labelledby="scanNetworkTab" hidden>
         <div class="page-card-header"><h2 class="page-card-title">本次检测发现的无线网络</h2><span id="scanBssCount" class="scan-hint">0 个网络</span></div>
-        <div class="scan-table-wrap"><table class="scan-table scan-networks"><thead><tr><th>信道 / 频率</th><th>Wi-Fi 名称（SSID）</th><th>信号（RSSI）</th><th>BSSID</th></tr></thead><tbody id="scanNetworks"><tr><td colspan="4" class="scan-empty">扫描后显示附近无线网络</td></tr></tbody></table></div>
+        <div class="scan-table-wrap"><table class="scan-table scan-networks"><thead><tr><th>信道 / 频率</th><th>无线网络名称（SSID）</th><th>信号（RSSI）</th><th>BSSID</th></tr></thead><tbody id="scanNetworks"><tr><td colspan="4" class="scan-empty">扫描后显示附近无线网络</td></tr></tbody></table></div>
         <div class="scan-footnotes"><p>按信道编号排列，同信道内按信号由强到弱显示。相同名称的网络以 BSSID 区分；列表包含 LinkG 自身组网 AP，不代表这些网络都在持续占用信道。RSSI 为本次任务最近一次观测值，未发现 AP 也不代表没有干扰。</p><p id="scanBssNote"></p></div>
     </section>
 </div>

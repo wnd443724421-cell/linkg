@@ -91,32 +91,6 @@
         return config != null && !reading && !saving && !remoteApplying && !uncertain;
     }
 
-    function setMenuOpen(open)
-    {
-        document.body.classList.toggle("serial-menu-open", open);
-        field("serialMenu").setAttribute("aria-expanded", open ? "true" : "false");
-        field("serialMenuBackdrop").hidden = !open;
-    }
-
-    function toggleMenu()
-    {
-        setMenuOpen(!document.body.classList.contains("serial-menu-open"));
-    }
-
-    function closeMenu()
-    {
-        setMenuOpen(false);
-    }
-
-    function handleKeydown(event)
-    {
-        if (event.key === "Escape" && document.body.classList.contains("serial-menu-open"))
-        {
-            closeMenu();
-            field("serialMenu").focus();
-        }
-    }
-
     /****************************** 配置渲染 ******************************/
 
     function selectPort(number)
@@ -982,8 +956,6 @@
         }
         root = document.getElementById("serialPage");
         session++;
-        document.body.classList.add("serial-active");
-        setMenuOpen(false);
         config = null;
         reading = saving = statusBusy = remoteApplying = dirty = uncertain = false;
         pendingJob = submitted = null;
@@ -993,15 +965,12 @@
         selectedPort = null;
         field("serialTabs").addEventListener("click", handleTabClick);
         field("serialTabs").addEventListener("keydown", handleTabKeydown);
-        field("serialMenu").addEventListener("click", toggleMenu);
-        field("serialMenuBackdrop").addEventListener("click", closeMenu);
         field("serialReload").addEventListener("click", reload);
         field("serialReset").addEventListener("click", resetDraft);
         field("serialForm").addEventListener("submit", save);
         field("serialPorts").addEventListener("click", handleClick);
         field("serialPorts").addEventListener("input", draftChanged);
         field("serialPorts").addEventListener("change", draftChanged);
-        document.addEventListener("keydown", handleKeydown);
         readConfig(session);
         refresh(session);
     }
@@ -1014,17 +983,12 @@
         }
         field("serialTabs").removeEventListener("click", handleTabClick);
         field("serialTabs").removeEventListener("keydown", handleTabKeydown);
-        field("serialMenu").removeEventListener("click", toggleMenu);
-        field("serialMenuBackdrop").removeEventListener("click", closeMenu);
         field("serialReload").removeEventListener("click", reload);
         field("serialReset").removeEventListener("click", resetDraft);
         field("serialForm").removeEventListener("submit", save);
         field("serialPorts").removeEventListener("click", handleClick);
         field("serialPorts").removeEventListener("input", draftChanged);
         field("serialPorts").removeEventListener("change", draftChanged);
-        document.removeEventListener("keydown", handleKeydown);
-        setMenuOpen(false);
-        document.body.classList.remove("serial-active");
         clearTimeout(timer);
         rateSamples.clear();
         rateJob = null;

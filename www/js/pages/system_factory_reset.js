@@ -88,14 +88,14 @@
             }
             catch (ignored)
             {
-                // 恢复出厂后网络地址或Wi-Fi凭据可能改变，超时不代表恢复失败。
+                // 恢复出厂后管理地址或无线网络凭据可能改变，超时不代表恢复失败。
             }
 
             if (Date.now() >= deadline)
             {
                 connected = false;
                 busy = false;
-                status("尚未确认设备重新连接。恢复默认配置可能改变管理地址、Wi-Fi名称和密码，请按出厂参数重新连接。", "warning");
+                status("尚未确认设备重新连接。恢复默认配置可能改变管理地址、无线网络名称和密码，请按出厂参数重新连接。", "warning");
                 controls();
                 return;
             }
@@ -109,7 +109,7 @@
     {
         if (busy || !connected || !instance) { return; }
 
-        if (!window.confirm("确定要恢复出厂配置并重启设备吗？\n当前用户配置将被出厂配置覆盖，管理地址和 Wi-Fi 设置可能改变。"))
+        if (!window.confirm("确定要恢复出厂配置并重启设备吗？\n当前用户配置将被出厂配置覆盖，管理地址、无线网络名称和密码可能改变。"))
         {
             return;
         }

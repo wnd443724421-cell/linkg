@@ -239,6 +239,9 @@
             busy = true;
         }
 
+        // 先按设备原文识别阶段，再转换通用模块和服务的显示名称。
+        if (label === "正在等待5G模组恢复") { label = "正在等待蜂窝模块恢复"; }
+        if (label === "正在恢复5G服务") { label = "正在恢复蜂窝网络服务"; }
         setState(label, percent, kind, note, busy);
         field("ErrorPanel").hidden = !failed;
         if (failed)

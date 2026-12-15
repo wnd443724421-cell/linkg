@@ -23,11 +23,6 @@
     flex-wrap: wrap;
 }
 
-.uart-diag-mobile-menu,
-.uart-diag-menu-backdrop {
-    display: none;
-}
-
 .uart-diag-notice {
     display: flex;
     align-items: flex-start;
@@ -577,48 +572,6 @@
 }
 }
 
-@media (max-width: 959px) {
-    body.uart-diagnostic-active {
-    min-width: 0;
-}
-
-    body.uart-diagnostic-active .app-main {
-    margin-left: 0;
-}
-
-    body.uart-diagnostic-active .app-sidebar {
-    z-index: 120;
-    visibility: hidden;
-    transform: translateX(-100%);
-    transition: transform 0.18s ease, visibility 0s linear 0.18s;
-}
-
-    body.uart-diagnostic-active.uart-diagnostic-menu-open .app-sidebar {
-    visibility: visible;
-    transform: translateX(0);
-    box-shadow: 8px 0 24px rgba(31, 41, 55, 0.16);
-    transition-delay: 0s;
-}
-
-    .uart-diag-mobile-menu {
-    display: inline-flex;
-    align-items: center;
-}
-
-    .uart-diag-menu-backdrop:not([hidden]) {
-    position: fixed;
-    z-index: 110;
-    top: var(--linkg-header-height);
-    right: 0;
-    bottom: 0;
-    left: 0;
-    display: block;
-    width: 100%;
-    height: auto;
-    background: rgba(31, 41, 55, 0.28);
-}
-}
-
 @media (max-width: 700px) {
     .uart-diag-header,
     .uart-diag-status-header,
@@ -651,7 +604,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    body.uart-diagnostic-active .app-sidebar,
     .uart-diag-progress-track > span {
     transition: none;
 }

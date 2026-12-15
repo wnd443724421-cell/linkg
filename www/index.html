@@ -90,16 +90,16 @@
                         </button>
 
                         <div class="menu-list">
-                            <a href="#/link/wifi"
-                                data-route="link/wifi"
+                            <a href="#/link/wireless"
+                                data-route="link/wireless" data-module="link/wifi"
                                 data-page="/view/link_wifi.html">
-                                Wi-Fi
+                                无线直连
                             </a>
 
                             <a href="#/link/cellular"
                                 data-route="link/cellular"
                                 data-page="/view/link_cellular.html">
-                                5G
+                                蜂窝网络
                             </a>
                         </div>
                     </div>
@@ -138,7 +138,7 @@
                                 data-page="/view/diagnostics_speedtest.html">
                                 链路性能测试
                             </a>
-                            <a href="#/diagnostics/wifi-scan" data-route="diagnostics/wifi-scan" data-page="/view/diagnostics_wifi_scan.html">信道扫描</a>
+                            <a href="#/diagnostics/channel-scan" data-route="diagnostics/channel-scan" data-module="diagnostics/wifi-scan" data-page="/view/diagnostics_wifi_scan.html">信道扫描</a>
                         </div>
                     </div>
 
@@ -218,6 +218,14 @@
                 return path + separator + "v=" + encodeURIComponent(version);
             }
 
+            // 加载失败时显示功能名称，资源路径保持不变。
+            function resourceLabel(path)
+            {
+                if (path.includes("wifi_scan")) { return "信道扫描"; }
+                if (path.includes("wifi")) { return "无线直连"; }
+                return path;
+            }
+
             /**
              * 动态加载带Web版本号的CSS文件。
              */
@@ -234,7 +242,7 @@
                     };
 
                     link.onerror = function () {
-                        reject(new Error("样式文件加载失败：" + path));
+                        reject(new Error("样式文件加载失败：" + resourceLabel(path)));
                     };
 
                     document.head.appendChild(link);
@@ -257,7 +265,7 @@
                     };
 
                     script.onerror = function () {
-                        reject(new Error("脚本文件加载失败：" + path));
+                        reject(new Error("脚本文件加载失败：" + resourceLabel(path)));
                     };
 
                     document.body.appendChild(script);

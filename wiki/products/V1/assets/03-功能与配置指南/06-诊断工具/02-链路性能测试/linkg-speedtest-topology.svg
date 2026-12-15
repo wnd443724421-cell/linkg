@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="326" viewBox="0 0 1120 326" role="img" aria-labelledby="title desc">
   <title id="title">LinkG 链路测速通信路径</title>
-  <desc id="desc">LinkG 客户端组网地址为 172.28.2.1，LinkG 服务端监听 172.28.1.1 的 5600 端口。下行从服务端到客户端，上行从客户端到服务端。当前切换策略选择实际承载的 Wi-Fi 或 5G 链路。</desc>
+  <desc id="desc">LinkG 客户端组网地址为 172.28.2.1，LinkG 服务端监听 172.28.1.1 的 5600 端口。下行从服务端到客户端，上行从客户端到服务端。当前切换策略选择实际承载的 无线直连 或 5G 链路。</desc>
   <defs>
     <marker id="down-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M0 0 10 5 0 10z" fill="#2563eb"/>
@@ -29,7 +29,7 @@
       <text x="177" y="205">172.28.2.1</text>
       <text x="943" y="205">172.28.1.1:5600</text>
     </g>
-    <text x="560" y="115" font-size="19" font-weight="700" fill="#0f172a">Wi-Fi / 5G 通信链路</text>
+    <text x="560" y="115" font-size="19" font-weight="700" fill="#0f172a">无线直连 / 5G 通信链路</text>
     <text x="560" y="150" font-size="16" font-weight="600" fill="#1d4ed8">下行　服务端发往客户端</text>
     <path d="M799 167H321" stroke="#2563eb" stroke-width="2.5" marker-end="url(#down-arrow)"/>
     <text x="560" y="204" font-size="16" font-weight="600" fill="#0f766e">上行　客户端发往服务端</text>

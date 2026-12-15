@@ -94,10 +94,10 @@
         return "--";
     }
 
-    /****************************** Wi-Fi辅助 ******************************/
+    /****************************** 无线直连辅助 ******************************/
 
     /**
-     * 格式化Wi-Fi工作模式。
+     * 格式化无线直连工作模式。
      */
     function formatWifiWorkMode(wifi)
     {
@@ -431,13 +431,13 @@
     }
 
     /**
-     * 渲染Wi-Fi信息。
+     * 渲染无线直连信息。
      */
     function renderWifiInfo(wifi)
     {
         if (wifi == null)
         {
-            throw new Error("Wi-Fi概览数据不存在");
+            throw new Error("无线直连概览数据不存在");
         }
 
         setText("overviewWifiMode", formatRole(wifi.mode));

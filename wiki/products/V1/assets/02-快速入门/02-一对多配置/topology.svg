@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="440" viewBox="0 0 1120 440" role="img" aria-labelledby="title desc">
 <title id="title">LinkG 一对多通信拓扑</title>
-<desc id="desc">配置完成后，电脑通过网线连接 AP 节点 1，AP 分别通过宽带 Wi-Fi 无线直连及可选的 4G/5G 蜂窝网络与 STA 节点 2 和 STA 节点 3 通信。</desc>
+<desc id="desc">配置完成后，电脑通过网线连接 AP 节点 1，AP 分别通过宽带 无线直连及可选的 4G/5G 蜂窝网络与 STA 节点 2 和 STA 节点 3 通信。</desc>
 <rect width="1120" height="440" rx="14" fill="#f8fafc"/>
 <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
   <text x="560" y="35" font-size="22" font-weight="700" fill="#0f172a">LinkG 一对多通信拓扑</text>
@@ -11,8 +11,8 @@
   </g>
   <text x="285" y="205" font-size="16" fill="#475569">网线</text>
   <g font-size="18" font-weight="600" fill="#1d4ed8">
-    <text x="730" y="85">无线直连（Wi-Fi）</text>
-    <text x="730" y="262">无线直连（Wi-Fi）</text>
+    <text x="730" y="85">无线直连</text>
+    <text x="730" y="262">无线直连</text>
   </g>
   <g font-size="17" font-weight="600" fill="#115e59">
     <text x="730" y="152">4G/5G 蜂窝通信（可选）</text>

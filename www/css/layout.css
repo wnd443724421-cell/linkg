@@ -383,7 +383,7 @@
     .menu-page, .menu-title, .menu-list, .menu-list a, .menu-arrow { transition: none; }
 }
 
-/* 统一窄屏导航及内容区域，专用 UART 页面沿用自身的菜单交互。 */
+/* 统一窄屏导航及内容区域。 */
 .app-mobile-nav-toggle, .app-mobile-nav-backdrop { display: none; }
 @media (max-width: 959px) {
     .app-header { min-width: 0; }
@@ -399,8 +399,6 @@
         background: var(--linkg-color-surface); color: var(--linkg-color-text);
         font: inherit; font-size: 12px; cursor: pointer;
     }
-    body.serial-active .app-mobile-nav-toggle,
-    body.uart-diagnostic-active .app-mobile-nav-toggle { display: none; }
     .app-main { min-width: 0; margin-left: 0; overflow-x: hidden; }
     .page-content { min-width: 0; padding: 18px 14px 28px; }
     .page-content > *, .page-card, .page, .page-header { min-width: 0; max-width: 100%; }

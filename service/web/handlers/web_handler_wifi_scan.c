@@ -137,7 +137,7 @@ int _linkg_web_handler_wifi_scan_start(const cJSON *param, char **response)
         !cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(param, "confirm")) ||
         !cJSON_IsString(instance) || current == NULL || strcmp(instance->valuestring, current) != 0)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_SCAN_START, "请刷新页面并确认扫描会暂时中断Wi-Fi通信", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_SCAN_START, "请刷新页面并确认扫描会暂时中断本机无线直连通信", response);
     }
     hotspot_only = cJSON_IsTrue(hotspot);
     if (hotspot_only && (linkg_network_get_running_role(&running_role) != 0 || running_role != LINKG_DEVICE_ROLE_STA))
@@ -153,7 +153,7 @@ int _linkg_web_handler_wifi_scan_start(const cJSON *param, char **response)
     if (ret != 0)
     {
         cJSON_Delete(data);
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_SCAN_START, "Wi-Fi尚未就绪或正忙，无法启动扫描", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_SCAN_START, "无线直连尚未就绪或正忙，无法启动扫描", response);
     }
     if (cJSON_AddNumberToObject(data, "job_id", job_id) == NULL)
     {
@@ -277,5 +277,5 @@ int _linkg_web_handler_wifi_scan_stop(const cJSON *param, char **response)
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_SCAN_STOP, "任务已结束或编号已变化，请刷新状态", response);
     }
-    return _linkg_web_response_success(LINKG_WEB_CMD_WIFI_SCAN_STOP, NULL, "已请求取消，仍需等待Wi-Fi服务恢复", response);
+    return _linkg_web_response_success(LINKG_WEB_CMD_WIFI_SCAN_STOP, NULL, "已请求取消，仍需等待无线直连服务恢复", response);
 }

@@ -220,7 +220,7 @@ int _linkg_web_handler_wifi_config_get(const cJSON *param, char **response)
     if (ret != 0)
     {
         cJSON_Delete(data);
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_GET, "构造WiFi配置失败", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_GET, "构造无线直连配置失败", response);
     }
     return _linkg_web_response_success(LINKG_WEB_CMD_WIFI_CONFIG_GET, data, NULL, response);
 error:
@@ -257,12 +257,12 @@ int _linkg_web_handler_wifi_config_set(const cJSON *param, char **response)
     ret = linkg_json_get_bool(param, "path_enabled", &new_config.paths.wifi.enabled);
     if (ret != LINKG_JSON_OK)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "WiFi路径配置无效", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "直连链路配置无效", response);
     }
     ret = linkg_json_get_object(param, "wifi", &wifi);
     if (ret != LINKG_JSON_OK)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "WiFi配置无效", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "无线直连配置无效", response);
     }
     ret = linkg_network_get_running_role(&running_role);
     if (ret != 0)
@@ -273,7 +273,7 @@ int _linkg_web_handler_wifi_config_set(const cJSON *param, char **response)
     ret = linkg_wifi_config_parse(running_role, wifi, &new_config.links.wifi);
     if (ret != 0)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "WiFi配置校验失败", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "无线直连配置校验失败", response);
     }
     // 非当前角色的配置未提交时，保留已保存值而不是使用解析默认值。
     if (running_role == LINKG_DEVICE_ROLE_AP && cJSON_GetObjectItemCaseSensitive(wifi, "sta") == NULL)
@@ -287,11 +287,11 @@ int _linkg_web_handler_wifi_config_set(const cJSON *param, char **response)
     ret = linkg_wifi_config_validate(&new_config.links.wifi);
     if (ret != 0)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "WiFi配置校验失败", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "无线直连配置校验失败", response);
     }
     if (!new_config.links.wifi.enabled)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "WiFi模块必须保持启用", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "无线模块必须保持启用", response);
     }
     if (_linkg_web_wifi_config_equal(&old_config, &new_config))
     {
@@ -314,7 +314,7 @@ int _linkg_web_handler_wifi_config_set(const cJSON *param, char **response)
     ret = linkg_config_save(&new_config);
     if (ret != 0)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "保存WiFi配置失败", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, "保存无线直连配置失败", response);
     }
     ret = linkg_config_replace(&new_config);
     if (ret != 0)
@@ -332,11 +332,11 @@ int _linkg_web_handler_wifi_config_set(const cJSON *param, char **response)
             if (ret == -EBUSY)
             {
                 restore_network = false;
-                error_message = "WiFi正在恢复或维护，请稍后重试";
+                error_message = "无线直连正在恢复或维护，请稍后重试";
             }
             else
             {
-                error_message = "动态更新WiFi配置失败";
+                error_message = "动态更新无线直连配置失败";
             }
             goto rollback;
         }
@@ -346,7 +346,7 @@ int _linkg_web_handler_wifi_config_set(const cJSON *param, char **response)
         ret = linkg_network_set_wifi_config(&new_config.links.wifi);
         if (ret != 0)
         {
-            error_message = "更新Network WiFi配置失败";
+            error_message = "更新网络服务的无线直连配置失败";
             goto rollback;
         }
 
@@ -365,7 +365,7 @@ int _linkg_web_handler_wifi_config_set(const cJSON *param, char **response)
 
         if (ret != 0)
         {
-            error_message = "请求WiFi重启失败";
+            error_message = "请求重启无线直连失败";
             goto rollback;
         }
     }
@@ -386,7 +386,7 @@ rollback:
     if (restore_ret != 0)
     {
         return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET,
-                                         "WiFi配置更新失败，恢复原配置也失败", response);
+                                         "无线直连配置更新失败，恢复原配置也失败", response);
     }
     return _linkg_web_response_error(LINKG_WEB_CMD_WIFI_CONFIG_SET, error_message, response);
 }

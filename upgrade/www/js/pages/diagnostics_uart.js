@@ -512,46 +512,6 @@
         updateActions();
     }
 
-    /****************************** 菜单 ******************************/
-
-    /**
-     * 设置移动端导航展开状态。
-     */
-    function setMenuOpen(open)
-    {
-        document.body.classList.toggle("uart-diagnostic-menu-open", open);
-        field("uartDiagMenu").setAttribute("aria-expanded", open ? "true" : "false");
-        field("uartDiagMenuBackdrop").hidden = !open;
-    }
-
-    /**
-     * 切换移动端导航菜单。
-     */
-    function toggleMenu()
-    {
-        setMenuOpen(!document.body.classList.contains("uart-diagnostic-menu-open"));
-    }
-
-    /**
-     * 关闭移动端导航菜单。
-     */
-    function closeMenu()
-    {
-        setMenuOpen(false);
-    }
-
-    /**
-     * 处理移动端导航菜单快捷键。
-     */
-    function handleKeydown(event)
-    {
-        if (event.key === "Escape" && document.body.classList.contains("uart-diagnostic-menu-open"))
-        {
-            closeMenu();
-            field("uartDiagMenu").focus();
-        }
-    }
-
     /****************************** 状态查询 ******************************/
 
     /**
@@ -873,17 +833,11 @@
         clearTimeout(timer);
         timer = null;
 
-        document.body.classList.add("uart-diagnostic-active");
-        setMenuOpen(false);
-
-        field("uartDiagMenu").addEventListener("click", toggleMenu);
-        field("uartDiagMenuBackdrop").addEventListener("click", closeMenu);
         field("uartDiagRefresh").addEventListener("click", reload);
         field("uartDiagStart").addEventListener("click", start);
         field("uartDiagStop").addEventListener("click", stop);
         field("uartDiagModeGroup").addEventListener("change", handleSelectionChange);
         field("uartDiagPort").addEventListener("change", handleSelectionChange);
-        document.addEventListener("keydown", handleKeydown);
 
         updatePlan();
         updateActions();
@@ -900,17 +854,12 @@
             return;
         }
 
-        field("uartDiagMenu").removeEventListener("click", toggleMenu);
-        field("uartDiagMenuBackdrop").removeEventListener("click", closeMenu);
         field("uartDiagRefresh").removeEventListener("click", reload);
         field("uartDiagStart").removeEventListener("click", start);
         field("uartDiagStop").removeEventListener("click", stop);
         field("uartDiagModeGroup").removeEventListener("change", handleSelectionChange);
         field("uartDiagPort").removeEventListener("change", handleSelectionChange);
-        document.removeEventListener("keydown", handleKeydown);
 
-        setMenuOpen(false);
-        document.body.classList.remove("uart-diagnostic-active");
         clearTimeout(timer);
         session++;
         root = null;

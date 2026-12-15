@@ -1401,7 +1401,7 @@ int _linkg_web_handler_overview_get(const cJSON *param, char **response)
     ret = _linkg_web_overview_get_wifi_info(&wifi_info);
     if (ret != 0)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_OVERVIEW_GET, "获取Wi-Fi信息失败", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_OVERVIEW_GET, "获取无线直连信息失败", response);
     }
 
     ret = _linkg_web_overview_get_cellular_info(&cellular_info);

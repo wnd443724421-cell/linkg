@@ -12,16 +12,14 @@
     let headerRestartState = {busy:false, phase:"idle", message:"", kind:""};
 
     /**
-     * 统一控制普通页面移动导航，不干扰 UART 专用页面的导航状态。
+     * 统一控制所有页面的窄屏导航。
      */
     function setMobileNavOpen(open)
     {
         const toggle = document.getElementById("appMobileNavToggle");
         const backdrop = document.getElementById("appMobileNavBackdrop");
-        const allowed = !document.body.classList.contains("serial-active") &&
-                        !document.body.classList.contains("uart-diagnostic-active");
 
-        open = open && allowed && window.innerWidth <= 959;
+        open = open && window.innerWidth <= 959;
         document.body.classList.toggle("app-mobile-menu-open", open);
         if (toggle != null)
         {
@@ -272,7 +270,7 @@
             }
 
             content.innerHTML = html;
-            mountRoutePage(route);
+            mountRoutePage(link.dataset.module || route);
         }
         catch (error)
         {
@@ -296,6 +294,19 @@
     function getCurrentRoute()
     {
         const hash = window.location.hash;
+
+        // 旧书签只替换当前历史项，保留页面路径、缓存版本和片段内的参数。
+        const path = hash.split("?", 1)[0];
+        if (path === "#/link/wifi" || path === "#/diagnostics/wifi-scan")
+        {
+            const route = path === "#/link/wifi" ? "link/wireless" : "diagnostics/channel-scan";
+            window.history.replaceState(window.history.state, "", "#/" + route + hash.slice(path.length));
+            return route;
+        }
+        if (path === "#/link/wireless" || path === "#/diagnostics/channel-scan")
+        {
+            return path.substring(2);
+        }
 
         if (hash === "#/switch/policy")
         {

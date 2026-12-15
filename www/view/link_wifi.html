@@ -1,8 +1,8 @@
 <div class="page wifi-page">
     <div class="page-header wifi-page-header">
         <div>
-            <h1 class="page-title">Wi-Fi</h1>
-            <p class="page-description">查看无线链路与对端状态，调整当前角色的无线配置</p>
+            <h1 class="page-title">无线直连</h1>
+            <p class="page-description">查看直连链路与对端状态，调整当前角色的无线直连配置</p>
         </div>
         <div class="page-header-actions">
             <span class="page-refresh-feedback" role="status" aria-live="polite">
@@ -17,14 +17,14 @@
     <div class="wifi-layout">
     <section class="page-card wifi-section wifi-config-panel">
         <div class="page-card-header">
-            <h2 class="page-card-title">Wi-Fi 配置</h2>
+            <h2 class="page-card-title">无线直连配置</h2>
             <span id="wifiConfigRole" class="wifi-role-tag">--</span>
         </div>
         <form id="wifiConfigForm" class="wifi-config-form" novalidate>
             <div class="wifi-path-row">
                 <div>
-                    <strong>Wi-Fi 链路</strong>
-                    <p>关闭后无线运行状态不再采集；Wi-Fi 模块保持启用</p>
+                    <strong>直连链路</strong>
+                    <p>关闭后停止采集无线直连运行状态，无线模块保持启用</p>
                 </div>
                 <label class="wifi-switch">
                     <input id="wifiPathEnabled" type="checkbox">
@@ -93,7 +93,7 @@
                             </div>
                             <div class="wifi-hotspot-scroll">
                                 <div class="wifi-hotspot-columns wifi-hotspot-header">
-                                    <span>SSID</span>
+                                    <span>无线网络名称（SSID）</span>
                                     <span class="wifi-hotspot-mac">MAC 地址</span>
                                     <span class="wifi-hotspot-signal">信号强度</span>
                                     <span class="wifi-hotspot-channel">信道</span>
@@ -139,10 +139,10 @@
                         <label id="wifiProtocolModeField" class="wifi-field" hidden>
                             <span>协议模式</span>
                             <select id="wifiProtocolMode">
-                                <option value="n">Wi-Fi 4 (802.11n)</option>
-                                <option value="ac">Wi-Fi 5 (802.11ac)</option>
-                                <option value="ax">Wi-Fi 6 (802.11ax)</option>
-                                <option value="auto">自动协商（STA）</option>
+                                <option value="n">802.11n</option>
+                                <option value="ac">802.11ac</option>
+                                <option value="ax">802.11ax</option>
+                                <option value="auto">自动协商</option>
                             </select>
                         </label>
                         <label id="wifiNarrowModeField" class="wifi-field" hidden>
@@ -182,7 +182,7 @@
             <h2 class="page-card-title">运行状态</h2>
         </div>
         <div id="wifiStatusEmpty" class="wifi-empty" aria-live="polite">
-            <strong id="wifiStatusEmptyTitle">正在读取 Wi-Fi 状态…</strong>
+            <strong id="wifiStatusEmptyTitle">正在读取无线直连状态…</strong>
             <span id="wifiStatusEmptyText">请稍候</span>
         </div>
         <div id="wifiStatusBody" hidden>
@@ -206,7 +206,7 @@
             </div>
             <div class="wifi-status-grid">
                 <div class="wifi-status-block">
-                    <h3>无线状态</h3>
+                    <h3>无线直连状态</h3>
                     <dl class="wifi-detail-list">
                         <div><dt>MAC 地址</dt><dd id="wifiLocalMac">--</dd></div>
                         <div><dt>工作频率</dt><dd id="wifiFrequency">--</dd></div>

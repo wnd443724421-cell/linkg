@@ -5,9 +5,9 @@
     const WIFI_RELEASE_CHANNELS = [149, 153, 157, 161, 165];
     const WIFI_FALLBACK_CHANNEL = 149;
     const WIFI_PROTOCOL_MODES = [
-        {value: "n", label: "Wi-Fi 4 (802.11n)"},
-        {value: "ac", label: "Wi-Fi 5 (802.11ac)"},
-        {value: "ax", label: "Wi-Fi 6 (802.11ax)"}
+        {value: "n", label: "802.11n"},
+        {value: "ac", label: "802.11ac"},
+        {value: "ax", label: "802.11ax"}
     ];
     const WIFI_CHANNELS = [
         36, 40, 44, 48, 52, 56, 60, 64,
@@ -99,13 +99,13 @@
 
         if (data.path_enabled === false)
         {
-            showStatusEmpty("Wi-Fi 链路未启用", "可在配置区启用链路；当前没有无线运行状态");
+            showStatusEmpty("直连链路未启用", "可在配置区启用链路，查看无线直连运行状态");
             return;
         }
 
         if (data.available === false)
         {
-            showStatusEmpty("无线状态暂不可用", "链路已启用，正在等待 Wi-Fi 状态采集");
+            showStatusEmpty("无线直连状态暂不可用", "直连链路已启用，正在等待采集无线直连状态");
             return;
         }
 
@@ -113,7 +113,7 @@
             (data.role !== "ap" && data.role !== "sta") ||
             local == null || radio == null)
         {
-            throw new Error("Wi-Fi 状态响应数据无效");
+            throw new Error("无线直连状态响应数据无效");
         }
 
         setHidden("wifiStatusEmpty", true);
@@ -238,7 +238,7 @@
         }));
         const isLinkg = function (ssid) { return /^LinkG(?:-|$)/i.test(ssid); };
         const entries = data.bss.filter(function (entry) {
-            // 当前Wi-Fi配置只允许限定ASCII字符；不直接保存WPA转义文本。
+            // 当前无线直连配置只允许限定ASCII字符；不直接保存WPA转义文本。
             return typeof entry.ssid === "string" && validAscii(entry.ssid, 1, 32) &&
                    Number.isFinite(entry.signal_dbm) && Number.isFinite(entry.frequency_mhz);
         }).sort(function (a, b) {
@@ -343,13 +343,13 @@
                 }
                 if (data.active)
                 {
-                    hotspotMessage(data.state === "restoring" ? "正在恢复 Wi-Fi…" : "正在扫描热点…");
+                    hotspotMessage(data.state === "restoring" ? "正在恢复无线直连…" : "正在扫描热点…");
                 }
                 else
                 {
                     if (data.state !== "completed" || data.restore_error || !Array.isArray(data.bss))
                     {
-                        throw new Error(data.restore_error ? "Wi-Fi 恢复失败，请通过网线检查设备" : "热点扫描未完成，请重试");
+                        throw new Error(data.restore_error ? "无线直连恢复失败，请通过网线检查设备" : "热点扫描未完成，请重试");
                     }
                     renderHotspots(data);
                     return;
@@ -418,7 +418,7 @@
     async function scanHotspots()
     {
         if (field("wifiHotspotScan").disabled ||
-            !window.confirm("扫描会暂时中断 Wi-Fi，建议通过网线操作。继续扫描？"))
+            !window.confirm("扫描会暂时中断本机无线直连通信，建议通过网线操作。继续扫描？"))
         {
             return;
         }
@@ -495,7 +495,7 @@
     }
 
     /**
-     * 根据角色和 AP 带宽重建协议列表：80MHz 不提供 Wi-Fi 4。
+     * 根据角色和 AP 带宽重建协议列表：80 MHz 不提供 802.11n。
      * STA 保留底层自动协商能力，界面不允许修改协议限制。
      */
     function updateProtocolOptions(preferred)
@@ -512,7 +512,7 @@
             const option = document.createElement("option");
 
             option.value = "auto";
-            option.textContent = "自动协商（Wi-Fi 4/5/6）";
+            option.textContent = "自动协商";
             fragment.appendChild(option);
             select.replaceChildren(fragment);
             select.value = "auto";
@@ -665,13 +665,13 @@
                 return mode.value === wifi.wideband.wide_params.protocol_mode;
             }))
             {
-                throw new Error("Wi-Fi 协议模式无效");
+                throw new Error("无线直连协议模式无效");
             }
 
             if (wifi.wideband.wide_params.ap_bandwidth === 80 &&
                 wifi.wideband.wide_params.protocol_mode === "n")
             {
-                throw new Error("Wi-Fi 4 不支持 80 MHz，请选择 Wi-Fi 5 或 Wi-Fi 6");
+                throw new Error("802.11n 不支持 80 MHz，请选择 802.11ac 或 802.11ax");
             }
         }
         // STA 的宽带参数是备用 AP 配置，不允许通过 STA 页面改写。
@@ -682,7 +682,7 @@
 
         if (target.security !== "open" && target.security !== "wpa2-psk")
         {
-            throw new Error("Wi-Fi 安全模式无效");
+            throw new Error("无线直连安全模式无效");
         }
 
         if (!validAscii(target.ssid, 1, 32))
@@ -743,7 +743,7 @@
                 (response.data.role !== "ap" && response.data.role !== "sta") ||
                 response.data.wifi == null)
             {
-                throw new Error("Wi-Fi 配置响应数据无效");
+                throw new Error("无线直连配置响应数据无效");
             }
 
             if (response.data.wifi.wideband == null ||
@@ -752,7 +752,7 @@
                     return mode.value === response.data.wifi.wideband.wide_params.protocol_mode;
                 }))
             {
-                throw new Error("Wi-Fi 配置缺少有效的 protocol_mode");
+                throw new Error("无线直连配置缺少有效的协议模式");
             }
 
             configData = response.data;
@@ -819,7 +819,7 @@
                  response.data.apply !== "dynamic" &&
                  response.data.apply !== "restart"))
             {
-                throw new Error("Wi-Fi 配置响应数据无效");
+                throw new Error("无线直连配置响应数据无效");
             }
 
             configData = {
@@ -832,7 +832,7 @@
 
             setConfigMessage(
                 response.data.apply === "restart" ?
-                "配置已应用，Wi-Fi 正在重启" :
+                "配置已应用，无线直连正在重启" :
                 (response.data.apply === "dynamic" ?
                  "配置已应用，速率参数已动态更新" : "当前配置无需变更"),
                 "is-success"
@@ -912,7 +912,7 @@
 
             if (response.data == null)
             {
-                throw new Error("Wi-Fi 状态响应缺少 data");
+                throw new Error("无线直连状态响应缺少数据");
             }
 
             renderStatus(response.data);
@@ -932,7 +932,7 @@
         {
             if (mounted && session === sessionSerial)
             {
-                showStatusEmpty("无线状态读取失败", error.message);
+                showStatusEmpty("无线直连状态读取失败", error.message);
                 setRefreshState("读取失败，正在重试", "is-offline", false);
             }
         }

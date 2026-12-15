@@ -345,18 +345,18 @@
             typeof data.path_enabled !== "boolean" ||
             typeof data.available !== "boolean")
         {
-            throw new Error("5G 状态响应数据无效");
+            throw new Error("蜂窝网络状态响应数据无效");
         }
 
         if (!data.enabled)
         {
-            showStatusEmpty("5G 模块未启用", "可在配置区启用模块和 5G 链路");
+            showStatusEmpty("蜂窝模块未启用", "可在配置区启用蜂窝模块和蜂窝链路");
             return;
         }
 
         if (!data.available)
         {
-            showStatusEmpty("5G 正在连接或重新连接", "模块已启用，正在等待蜂窝网络状态");
+            showStatusEmpty("正在连接蜂窝网络", "蜂窝模块已启用，正在等待网络状态更新");
             return;
         }
 
@@ -366,7 +366,7 @@
 
         if (local == null || network == null || address == null)
         {
-            throw new Error("5G 状态响应缺少运行数据");
+            throw new Error("蜂窝网络状态响应缺少运行数据");
         }
 
         pdpApn = typeof address.pdp_apn === "string" && address.pdp_apn.length > 0 ?
@@ -531,7 +531,7 @@
             !CELLULAR_PIN_PATTERN.test(cellular.pin) ||
             (data.path_enabled && !cellular.enabled))
         {
-            throw new Error("5G 配置响应数据无效");
+            throw new Error("蜂窝网络配置响应数据无效");
         }
     }
 
@@ -568,7 +568,7 @@
 
         if (pathEnabled && !enabled)
         {
-            throw new Error("启用 5G 链路前必须先启用 5G 模块");
+            throw new Error("启用蜂窝链路前必须先启用蜂窝模块");
         }
 
         return {
@@ -669,14 +669,14 @@
                  response.data.apply !== "restart" &&
                  response.data.apply !== "dynamic"))
             {
-                throw new Error("5G 配置响应数据无效");
+                throw new Error("蜂窝网络配置响应数据无效");
             }
 
             configData = param;
             populateConfig();
             setConfigMessage(
                 response.data.apply === "restart" ?
-                "配置已应用，5G 正在重新连接" :
+                "配置已应用，正在重新连接蜂窝网络" :
                 response.data.apply === "dynamic" ?
                 "配置已更新，无需重新连接" : "当前配置无需变更",
                 "is-success"
@@ -737,7 +737,7 @@
         if (data.enabled !== true)
         {
             return {
-                message: "5G 模块未启用",
+                message: "蜂窝模块未启用",
                 tone: "is-offline"
             };
         }
@@ -745,7 +745,7 @@
         if (data.available !== true)
         {
             return {
-                message: "正在等待 5G 网络",
+                message: "正在连接蜂窝网络",
                 tone: "is-warning"
             };
         }
@@ -788,7 +788,7 @@
 
             if (response.data == null)
             {
-                throw new Error("5G 状态响应缺少 data");
+                throw new Error("蜂窝网络状态响应缺少数据");
             }
 
             renderStatus(response.data);
@@ -799,7 +799,7 @@
         {
             if (mounted && session === sessionSerial)
             {
-                showStatusEmpty("5G 状态读取失败", error.message);
+                showStatusEmpty("蜂窝网络状态读取失败", error.message);
                 setRefreshState("读取失败，正在重试", "is-offline", false);
             }
         }

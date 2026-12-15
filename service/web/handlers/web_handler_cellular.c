@@ -626,7 +626,7 @@ int _linkg_web_handler_cellular_config_set(const cJSON *param, char **response)
     ret = linkg_json_get_bool(param, "path_enabled", &new_config.paths.cellular.enabled);
     if (ret != LINKG_JSON_OK)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_CELLULAR_CONFIG_SET, "蜂窝路径配置无效", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_CELLULAR_CONFIG_SET, "蜂窝链路配置无效", response);
     }
 
     ret = linkg_json_get_object(param, "cellular", &cellular);
@@ -662,7 +662,7 @@ int _linkg_web_handler_cellular_config_set(const cJSON *param, char **response)
 
     if (new_config.paths.cellular.enabled && !new_config.links.cellular.enabled)
     {
-        return _linkg_web_response_error(LINKG_WEB_CMD_CELLULAR_CONFIG_SET, "蜂窝模块关闭时不能启用蜂窝路径", response);
+        return _linkg_web_response_error(LINKG_WEB_CMD_CELLULAR_CONFIG_SET, "蜂窝模块关闭时不能启用蜂窝链路", response);
     }
 
     if (_linkg_web_cellular_config_equal(&old_config, &new_config))
@@ -705,7 +705,7 @@ int _linkg_web_handler_cellular_config_set(const cJSON *param, char **response)
         ret = linkg_network_set_cellular_config(&new_config.links.cellular);
         if (ret != 0)
         {
-            error_message = "更新Network蜂窝网络配置失败";
+            error_message = "更新网络服务的蜂窝网络配置失败";
             goto rollback;
         }
 

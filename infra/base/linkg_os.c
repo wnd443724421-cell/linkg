@@ -936,12 +936,22 @@ int linkg_os_set_adb_autostart(bool enable)
  */
 int linkg_os_set_adb_enable(bool enable)
 {
-    int ret;
+    bool running;
+    int  ret;
 
     if (enable)
     {
-        LINKG_LOG_INFO("OS: starting ADB service (adbd)");
-        ret = linkg_os_run("/etc/init.d/adbd", "start", NULL);
+        ret = linkg_os_get_adb_running(&running);
+        if (ret == 0)
+        {
+            if (running)
+            {
+                return 0;
+            }
+
+            LINKG_LOG_INFO("OS: starting ADB service (adbd)");
+            ret = linkg_os_run("/etc/init.d/adbd", "start", NULL);
+        }
     }
     else
     {

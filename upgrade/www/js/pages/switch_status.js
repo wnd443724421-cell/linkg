@@ -66,7 +66,7 @@
         content.append(summaryRow, qualityRow, probeRow);
 
         ACCESS.forEach(function (access) {
-            const name = access === "wifi" ? "Wi-Fi" : "5G";
+            const name = access === "wifi" ? "直连链路" : "蜂窝链路";
             const summary = element("section", "switch-status-link-card");
             const head = element("div", "switch-status-link-header");
             const badge = element("span", "switch-status-badge", "待观测");
@@ -82,10 +82,10 @@
             const probeValues = {};
             const labels = [access === "wifi" ? "信号强度" : "对端信号", "发送速率", "接收速率", "上行丢包率", "下行丢包率"];
 
-            head.append(element("h3", "", name + " 链路"), badge);
+            head.append(element("h3", "", name), badge);
             summary.append(head, services);
-            quality.append(element("h3", "page-card-title", name + " 质量"), metrics);
-            const metricHints = [access === "wifi" ? "本机接收此节点的 Wi-Fi 信号强度" : "此节点自身蜂窝模组的信号强度", "本机通过此链路发往该节点的速率", "本机通过此链路收到该节点数据的速率", "STA 发往 AP，由 AP 接收端统计", "AP 发往 STA，由 STA 接收端统计"];
+            quality.append(element("h3", "page-card-title", name + "质量"), metrics);
+            const metricHints = [access === "wifi" ? "本机接收该节点的直连链路信号强度" : "该节点自身蜂窝模块的信号强度", "本机通过此链路发往该节点的速率", "本机通过此链路收到该节点数据的速率", "STA 发往 AP，由 AP 接收端统计", "AP 发往 STA，由 STA 接收端统计"];
             labels.forEach(function (label, index) {
                 const row = element("div");
                 const value = element("dd", "", "--");
@@ -111,9 +111,9 @@
                 tbody.appendChild(row);
                 probeValues[traffic.key] = {state: state, rtt: rtt};
             });
-            table.setAttribute("aria-label", "节点 " + id + " " + name + " 业务探测");
+            table.setAttribute("aria-label", "节点 " + id + " " + name + "业务探测");
             table.append(thead, tbody);
-            probes.append(element("h3", "page-card-title", name + " 业务探测"), table);
+            probes.append(element("h3", "page-card-title", name + "业务探测"), table);
             summaryRow.appendChild(summary);
             qualityRow.appendChild(quality);
             probeRow.appendChild(probes);
@@ -149,7 +149,7 @@
     }
 
     /**
-     * 5G只认peer_modem来源，缺失时不使用本机信号补位。
+     * 蜂窝链路只认peer_modem来源，缺失时不使用本机信号补位。
      */
     function renderLink(refs, data, access, plan, extra)
     {

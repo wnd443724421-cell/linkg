@@ -5,6 +5,22 @@
     const LINKG_HTTP_TIMEOUT_MS = 5000;
 
     /**
+     * 兼容旧设备的顶层提示。配置、热点名称和升级阶段等 data 字段保持原样。
+     */
+    function formatDeviceMessage(message)
+    {
+        return message
+            .replace(/wi[\s\-‐‑‒–—−﹣－]*fi\s*(模块|路径|链路|(?=配置|正在|重启|通信|尚未|服务|信息|状态|恢复|扫描))/gi, function (match, kind) {
+                if (kind === "模块") { return "无线模块"; }
+                return kind ? "直连链路" : "无线直连";
+            })
+            .replace("中断无线直连通信", "中断本机无线直连通信")
+            .replace("请求无线直连重启失败", "请求重启无线直连失败")
+            .replace("蜂窝路径", "蜂窝链路")
+            .replace(/^更新Network\s*(无线直连|蜂窝网络)配置失败$/, "更新网络服务的$1配置失败");
+    }
+
+    /**
      * 向LinkG后台发送JSON请求。
      *
      * @param {number} cmd 命令编号。
@@ -106,6 +122,11 @@
         if (responseJson.code !== "ok" && responseJson.code !== "error")
         {
             throw new Error("设备响应缺少有效code");
+        }
+
+        if (typeof responseJson.msg === "string")
+        {
+            responseJson.msg = formatDeviceMessage(responseJson.msg);
         }
 
         if (responseJson.code === "error")
