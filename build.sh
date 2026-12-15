@@ -167,7 +167,7 @@ build_project()
     local build_directory="${BUILD_ROOT}/${ARCHITECTURE}"
     local cpu_count
 
-    cpu_count="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
+    cpu_count="$(command -p getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
 
     print_info "开始编译 ${ARCHITECTURE}..."
 

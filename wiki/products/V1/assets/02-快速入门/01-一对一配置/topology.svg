@@ -1,38 +1,80 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="272" viewBox="0 0 1120 272" role="img" aria-labelledby="title desc">
-<title id="title">LinkG 一对一通信拓扑</title>
-<desc id="desc">配置完成后，电脑通过网线连接 AP 节点 1，AP 与 STA 节点 2 通过 无线直连和可选的 4G/5G 蜂窝网络通信。</desc>
-<rect width="1120" height="272" rx="14" fill="#f8fafc"/>
-<g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
-  <text x="560" y="33" font-size="22" font-weight="700" fill="#0f172a">LinkG 一对一通信拓扑</text>
-  <g stroke-linecap="round" fill="none">
-    <path d="M230 145H340" stroke="#64748b" stroke-width="3"/>
-    <path d="M590 112H870" stroke="#2563eb" stroke-width="3"/>
-    <path d="M590 181H870" stroke="#0f766e" stroke-width="3" stroke-dasharray="8 6"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="344" viewBox="0 0 1340 344" role="img" aria-labelledby="title desc">
+  <title id="title">LinkG 一对一组网（NAT 模式）</title>
+  <desc id="desc">电脑的 IP 示例为 192.168.166.2，网线接 LinkG A（AP，节点 1）的物理网口 192.168.166.1。A 和 LinkG B（STA，节点 2）的虚拟组网接口分别为 172.28.1.1 和 172.28.2.1，支持无线直连和可选的 4G/5G。B 的物理网口为 192.168.166.1。电脑访问 B 时，LinkG A 将源地址 192.168.166.2 映射为 172.28.1.2。</desc>
+  <style>
+    text { text-anchor:middle; font-family:"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif; fill:#192f4b }
+    .name { font-size:27px; font-weight:700 }
+    .role { font-size:21px; font-weight:600; fill:#435977 }
+    .label { font-size:19px; fill:#405671 }
+    .ip { font-weight:700; font-size:23px; font-family:Consolas,"Liberation Mono","DejaVu Sans Mono",monospace }
+    .address { font-size:30px; font-weight:700; font-family:Consolas,"Liberation Mono","DejaVu Sans Mono",monospace }
+    .host { fill:#b54708 }
+    .link { font-size:19px; font-weight:600 }
+    .virtual { fill:#155cc0 }
+    .cell { fill:#087366 }
+    .box { fill:#fff; stroke:#a9bad0; stroke-width:2 }
+  </style>
+  <rect width="1340" height="344" rx="16" fill="#f6f9fd"/>
+  <g id="pc">
+    <rect class="box" x="18" y="22" width="218" height="178" rx="14"/>
+    <text class="name" x="127" y="66">电脑（PC）</text>
+    <rect x="30" y="87" width="194" height="99" rx="8" fill="#edf2f8"/>
+    <text class="label" x="127" y="123">网口（DHCP）</text>
+    <text class="ip" x="127" y="161">192.168.166.2</text>
   </g>
-  <text x="285" y="129" font-size="16" fill="#475569">网线</text>
-  <text x="730" y="97" font-size="18" fill="#1d4ed8" font-weight="600">无线直连</text>
-  <text x="730" y="164" font-size="17" fill="#115e59" font-weight="600">4G/5G 蜂窝通信（可选）</text>
-  <text x="730" y="202" font-size="14" fill="#115e59">经运营商网络</text>
-  <rect x="30" y="84" width="200" height="124" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
-  <rect x="340" y="66" width="250" height="158" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="2"/>
-  <rect x="870" y="66" width="220" height="158" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="2"/>
-  <g font-size="22" font-weight="700" fill="#0f172a">
-    <text x="130" y="121">电脑</text>
-    <text x="465" y="101">设备 A · AP</text>
-    <text x="980" y="101">设备 B · STA</text>
+  <g id="linkg-a">
+    <rect class="box" x="309" y="22" width="421" height="178" rx="14"/>
+    <text class="name" x="453" y="66">LinkG A</text>
+    <text class="role" x="581" y="65">节点 1 · AP</text>
+    <g id="a-lan">
+      <rect x="321" y="87" width="200" height="99" rx="8" fill="#edf2f8"/>
+      <text class="label" x="421" y="123">物理网口</text>
+      <text class="ip" x="421" y="161">192.168.166.1</text>
+    </g>
+    <g id="a-virtual">
+      <rect x="531" y="87" width="187" height="99" rx="8" fill="#e6f0ff"/>
+      <text class="label virtual" x="624.5" y="123">虚拟组网接口</text>
+      <text class="ip virtual" x="624.5" y="161">172.28.1.1</text>
+    </g>
   </g>
-  <g font-size="16" fill="#475569">
-    <text x="130" y="151">网口接入</text>
-    <text x="130" y="178">DHCP / 静态 IP</text>
-    <text x="465" y="129">节点编号：1</text>
-    <text x="980" y="129">节点编号：2</text>
-    <text x="465" y="155">本机组网地址</text>
-    <text x="980" y="155">本机组网地址</text>
+  <g id="linkg-b">
+    <rect class="box" x="901" y="22" width="421" height="178" rx="14"/>
+    <text class="name" x="1041" y="66">LinkG B</text>
+    <text class="role" x="1175" y="65">节点 2 · STA</text>
+    <g id="b-virtual">
+      <rect x="913" y="87" width="187" height="99" rx="8" fill="#e6f0ff"/>
+      <text class="label virtual" x="1006.5" y="123">虚拟组网接口</text>
+      <text class="ip virtual" x="1006.5" y="161">172.28.2.1</text>
+    </g>
+    <g id="b-lan">
+      <rect x="1110" y="87" width="200" height="99" rx="8" fill="#edf2f8"/>
+      <text class="label" x="1210" y="123">物理网口</text>
+      <text class="ip" x="1210" y="161">192.168.166.1</text>
+    </g>
   </g>
-  <g font-family="Consolas, monospace" font-size="23" font-weight="700" fill="#1d4ed8">
-    <text x="465" y="185">172.28.1.1</text>
-    <text x="980" y="185">172.28.2.1</text>
+  <g id="ethernet" fill="#425875">
+    <path d="M224 137H321" stroke="#425875" stroke-width="4"/>
+    <circle cx="224" cy="137" r="5.5"/><circle cx="321" cy="137" r="5.5"/>
+    <text class="link" x="272.5" y="119">网线</text>
   </g>
-  <text x="560" y="253" font-size="15" fill="#64748b">两台设备分别供电，设备之间无需网线互连。</text>
-</g>
+  <g id="wireless" fill="#226cda">
+    <path d="M718 111H913" stroke="#226cda" stroke-width="4"/>
+    <circle cx="718" cy="111" r="5.5"/><circle cx="913" cy="111" r="5.5"/>
+    <text class="link virtual" x="815.5" y="94">无线直连</text>
+  </g>
+  <g id="cellular" fill="#098373">
+    <path d="M718 161H913" stroke="#098373" stroke-width="3.5" stroke-dasharray="10 7"/>
+    <circle cx="718" cy="161" r="5.5"/><circle cx="913" cy="161" r="5.5"/>
+    <text class="link cell" x="815.5" y="191">4G/5G（可选）</text>
+  </g>
+  <g id="nat-example">
+    <rect x="18" y="218" width="1304" height="108" rx="14" fill="#fff" stroke="#cfdaea" stroke-width="1.6"/>
+    <text x="282" y="255" class="label">电脑的本地 IP</text>
+    <text x="282" y="300" class="address">192.168.166.<tspan class="host">2</tspan></text>
+    <text x="670" y="267" class="link virtual">LinkG A · NAT 地址转换</text>
+    <path d="M466 288H861" fill="none" stroke="#226cda" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M872 288 853 279V297Z" fill="#226cda"/>
+    <text x="1058" y="255" class="label">B 看到的电脑 IP</text>
+    <text x="1058" y="300" class="address virtual">172.28.1.<tspan class="host">2</tspan></text>
+  </g>
 </svg>
