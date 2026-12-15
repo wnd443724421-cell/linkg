@@ -378,15 +378,11 @@ foreach(target test_ethernet_phy test_ethernet_phy_disabled)
     )
     target_include_directories(${target} PRIVATE
         "${LINKG_ROOT}/include/linkg/modules/ethernet"
-        "${LINKG_ROOT}/include/linkg/platform/gpio"
     )
     target_link_options(${target} PRIVATE
         -Wl,--wrap=socket -Wl,--wrap=ioctl -Wl,--wrap=readlink -Wl,--wrap=poll
     )
 endforeach()
-# 现有应用层交换机复位入口已停用，保留原有静态函数。
-set_source_files_properties("${LINKG_ROOT}/modules/ethernet/linkg_ethernet.c"
-    PROPERTIES COMPILE_OPTIONS "-Wno-error=unused-function")
 target_compile_definitions(test_ethernet_phy_disabled PRIVATE LINKG_ETHERNET_PHY_RECOVERY=0)
 if(LINKG_PHY_FIXTURES)
     add_test(NAME test_ethernet_phy_replay COMMAND test_ethernet_phy "${LINKG_PHY_FIXTURES}")

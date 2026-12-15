@@ -13,7 +13,6 @@
 
 #include "linkg_ethernet.h"
 #include "linkg_file.h"
-#include "linkg_gpio.h"
 #include "linkg_network_ops.h"
 #include "test_assert.h"
 
@@ -680,37 +679,6 @@ int linkg_file_write_all(const char *path, const void *data, size_t size)
     require(strcmp(path, "/proc/irq/23/smp_affinity_list") == 0 && size == 2U && !memcmp(data, "0\n", size));
     dev.irq++;
     return 0;
-}
-
-/**
- * @brief 禁止访问GPIO或阻塞式复位。
- */
-int linux_gpio_open(const char *pin, linux_gpio_direction_t direction, bool value, linux_gpio_t **gpio)
-{
-    (void)pin;
-    (void)direction;
-    (void)value;
-    (void)gpio;
-    abort();
-}
-
-/**
- * @brief 禁止操作GPIO。
- */
-int linux_gpio_write(linux_gpio_t *gpio, bool value)
-{
-    (void)gpio;
-    (void)value;
-    abort();
-}
-
-/**
- * @brief 不应持有GPIO。
- */
-void linux_gpio_close(linux_gpio_t *gpio)
-{
-    (void)gpio;
-    abort();
 }
 
 /**
