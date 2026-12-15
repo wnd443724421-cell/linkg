@@ -7,6 +7,7 @@
  */
 
 #include "linkg_ethernet.h"
+#include "linkg_ethernet_phy.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -503,6 +504,8 @@ static int _linkg_ethernet_run(linkg_thread_t *owner_thread)
     announcements_left   = 0U;
     previously_ready     = false;
 
+    linkg_ethernet_phy_init();
+    ret = 0;
     while (linkg_thread_is_running(owner_thread))
     {
         struct in_addr address = {0};
@@ -510,6 +513,8 @@ static int _linkg_ethernet_run(linkg_thread_t *owner_thread)
         uint64_t       now_us;
         bool           ready;
 
+        // 板内链路独立取样，IPv4、MAC和ARP就绪状态不参与PHY恢复判定。
+        linkg_ethernet_phy_tick(owner_thread, &g_ethernet.control_lock);
         ret = _linkg_ethernet_read_state(&ready, &address, mac);
         ready = ret == 0 && ready;
 
@@ -562,11 +567,12 @@ static int _linkg_ethernet_run(linkg_thread_t *owner_thread)
         ret = _linkg_ethernet_wait_monitor(owner_thread, &descriptor);
         if (ret != 0)
         {
-            return ret;
+            break;
         }
     }
 
-    return 0;
+    linkg_ethernet_phy_release();
+    return ret;
 }
 
 /**
