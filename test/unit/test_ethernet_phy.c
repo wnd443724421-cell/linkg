@@ -211,6 +211,25 @@ int __wrap_ioctl(int fd, unsigned long cmd, ...)
         value->data = dev.carrier;
         dev.us     += dev.delay;
         dev.delay   = 0U;
+        if (dev.reads == 2U && dev.race == 12U)
+        {
+            // carrier仍为0，查询期间PHY已上线，尚未完成速率解析。
+            dev.us += 100000U;
+            dev.reg[17] = 0x0400U;
+        }
+        if (dev.reads == 2U && dev.race == 13U)
+        {
+            dev.fail_ioctl = SIOCGMIIREG;
+        }
+        if (dev.reads == 2U && dev.race == 14U)
+        {
+            dev.reg[17] = 0xffffU;
+        }
+        if (dev.reads == 2U && dev.race == 15U)
+        {
+            dev.us += 100000U;
+            dev.delay = 400001U;
+        }
         return 0;
     }
 
@@ -223,6 +242,11 @@ int __wrap_ioctl(int fd, unsigned long cmd, ...)
     require(data.reg_num == 0U || data.reg_num == 2U || data.reg_num == 3U ||
             data.reg_num == 4U || data.reg_num == 9U || data.reg_num == 16U || data.reg_num == 17U);
     require(data.phy_id == 0U);
+    if (dev.race == 15U && data.reg_num == 17U)
+    {
+        dev.us   += dev.delay;
+        dev.delay = 0U;
+    }
     data.phy_id  = dev.address;
     data.val_out = dev.reg[data.reg_num];
     if (dev.race == 11U && cmd == SIOCGMIIREG && data.reg_num == 0U)
@@ -348,6 +372,35 @@ static void threshold(void)
 }
 
 /**
+ * @brief 复查carrier后刚好建链、末次读取失败或整次复查超时，均须取消并重新计时。
+ */
+static void last_link_check(void)
+{
+    for (unsigned race = 12U; race <= 15U; race++)
+    {
+        fresh();
+        dev.reg[0]  = 0x1000U;
+        dev.reg[16] = 0x0062U;
+        run(0, 5500);
+        dev.race = race;
+        at(6000);
+        TEST_CHECK_EQ(dev.writes, 0);
+        TEST_CHECK(!g_phy.pending && !g_phy.watch.valid && !g_phy.read_only);
+        TEST_CHECK_EQ(g_phy.tried, 0);
+        dev.race       = 0U;
+        dev.fail_ioctl = 0U;
+        link_state(0, 0);
+        run(7000, 12500);
+        at(12999);
+        TEST_CHECK_EQ(dev.writes, 0);
+        at(13000);
+        TEST_CHECK_EQ(dev.writes, 2);
+        TEST_CHECK_EQ(dev.values[0], 0x0022);
+        TEST_CHECK_EQ(dev.values[1], 0x9000);
+    }
+}
+
+/**
  * @brief 超长读数、样本间隙、回退、停用和读取错误均打断持续证据。
  */
 static void continuity(void)
@@ -443,6 +496,52 @@ static void full_round(void)
     link_state(0, 0);
     run(25500, 31500);
     TEST_CHECK_EQ(dev.writes, 8);
+}
+
+/**
+ * @brief 冷却中设备暂时不可用、重启协商、已有复位或基线改变均不得缩短停写期限。
+ */
+static void cooldown_interruptions(void)
+{
+    for (unsigned fault = 0; fault < 4U; fault++)
+    {
+        fresh();
+        run(0, 19500);
+        TEST_CHECK_EQ(dev.writes, 6);
+        TEST_CHECK_EQ(g_phy.cooldown_us, 79500000);
+        switch (fault)
+        {
+            case 0:
+                dev.index = 0;
+                break;
+            case 1:
+                dev.reg[0] |= BMCR_ANRESTART;
+                break;
+            case 2:
+                dev.reg[0] |= BMCR_RESET;
+                break;
+            case 3:
+                dev.reg[4] ^= 0x20U;
+                break;
+        }
+        at(20000);
+        TEST_CHECK_EQ(g_phy.cooldown_us, 79500000);
+        dev.index  = 3;
+        dev.reg[0] = 0x1140U;
+        dev.reg[4] = 0x11e1U;
+        run(20500, 26500);
+        TEST_CHECK_EQ(dev.writes, 6);
+        restart();
+        run(27000, 79000);
+        at(79499);
+        TEST_CHECK_EQ(dev.writes, 6);
+        run(79500, 85000);
+        at(85499);
+        TEST_CHECK_EQ(dev.writes, 6);
+        at(85500);
+        TEST_CHECK_EQ(dev.writes, 8);
+        TEST_CHECK_EQ(dev.values[6], 0x8022);
+    }
 }
 
 /**
@@ -1068,8 +1167,10 @@ int main(int argc, char **argv)
     {
         TEST_RUN(online);
         TEST_RUN(threshold);
+        TEST_RUN(last_link_check);
         TEST_RUN(continuity);
         TEST_RUN(full_round);
+        TEST_RUN(cooldown_interruptions);
         TEST_RUN(controlled);
         TEST_RUN(ownership);
         TEST_RUN(rejected);

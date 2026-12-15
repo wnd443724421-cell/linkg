@@ -219,12 +219,17 @@ static int _phy_read(phy_sample_t *sample)
 /**
  * @brief 限制整次观察的耗时，拒绝时钟回退和不允许接管的控制状态。
  */
-static int _phy_sample(phy_sample_t *sample)
+static int _phy_sample(phy_sample_t *sample, bool verify_down)
 {
     const uint16_t forbidden = BMCR_LOOPBACK | BMCR_PDOWN | BMCR_ISOLATE | BMCR_ANRESTART | BMCR_CTST;
     uint64_t       start_us  = linkg_time_monotonic_us();
     int            ret       = _phy_read(sample);
 
+    // 查询carrier期间PHY可能已上线。仅在写前双侧仍离线时补读实时状态，计入同一次采样耗时。
+    if (ret == 0 && verify_down && !sample->carrier && (sample->status & PHY_LIVE) == 0U)
+    {
+        ret = _phy_mii(SIOCGMIIREG, PHY_STATUS, &sample->status);
+    }
     sample->time_us = linkg_time_monotonic_us();
     if (sample->time_us < start_us || sample->time_us - start_us > PHY_SAMPLE_US ||
         (g_phy.watch.valid && start_us < g_phy.watch.last_us))
@@ -282,10 +287,10 @@ static void _phy_interrupt(int error, uint64_t now_us)
     g_phy.watch.valid = false;
     if (error == -ENODEV || error == -EPROTO || error == -EINPROGRESS || error == -ESTALE)
     {
-        g_phy.known       = false;
-        g_phy.owned       = false;
-        g_phy.tried       = 0U;
-        g_phy.cooldown_us = 0U;
+        // 归属失效不解除冷却。冷却仅在期限届满或连续稳定上线后结束。
+        g_phy.known = false;
+        g_phy.owned = false;
+        g_phy.tried = 0U;
     }
 
     if (now_us >= g_phy.next_warn_us)
@@ -396,7 +401,7 @@ static void _phy_switch(const linkg_thread_t *owner, pthread_mutex_t *control_lo
         return;
     }
 
-    ret = _phy_sample(&check);
+    ret = _phy_sample(&check, true);
     if (ret != 0 || !_phy_matches(&check.config))
     {
         _phy_interrupt(ret != 0 ? ret : -ESTALE, check.time_us);
@@ -526,7 +531,7 @@ void linkg_ethernet_phy_tick(const linkg_thread_t *owner, pthread_mutex_t *contr
         return;
     }
 
-    ret = _phy_sample(&sample);
+    ret = _phy_sample(&sample, false);
     if (g_phy.pending)
     {
         if (!_phy_confirm(&sample, ret))
