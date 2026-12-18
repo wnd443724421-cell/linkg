@@ -1,23 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="326" viewBox="0 0 1120 326" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="344" viewBox="0 0 1440 344" role="img" aria-labelledby="title desc">
 <title id="title">串口转发方向与收发统计</title>
-<desc id="desc">TX 转发方向对应 UART RX 和网络 TX，RX 转发方向对应网络 RX 和 UART TX，双向同时允许两条路径。</desc>
-<defs>
-<marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10z" fill="#2563eb"/></marker>
-<marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10z" fill="#0d9488"/></marker>
-</defs>
-<rect width="1120" height="326" rx="14" fill="#f8fafc"/>
-<rect x="24" y="58" width="1072" height="244" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
-<g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
-<text x="560" y="38" font-size="23" font-weight="700" fill="#0f172a">串口转发方向与收发统计</text>
-<text x="560" y="88" font-size="18" font-weight="700" fill="#1d4ed8">TX：串口 → 网络</text>
-<rect x="54" y="109" width="240" height="127" rx="9" fill="#fff" stroke="#b8c5d4" stroke-width="1.8"/>
-<rect x="440" y="109" width="240" height="127" rx="9" fill="#dbeafe" stroke="#60a5fa" stroke-width="1.8"/>
-<rect x="826" y="109" width="240" height="127" rx="9" fill="#fff" stroke="#b8c5d4" stroke-width="1.8"/>
-<g font-size="21" font-weight="700" fill="#0f172a"><text x="174" y="178">串口设备</text><text x="560" y="165" fill="#1d4ed8">LinkG</text><text x="946" y="178">网络设备</text></g>
-<text x="560" y="191" font-size="16" fill="#475569">串口转发</text>
-<g fill="none" stroke-width="2.6"><g stroke="#2563eb" marker-end="url(#blue)"><path d="M304 145H430"/><path d="M690 145H816"/></g><g stroke="#0d9488" marker-end="url(#green)"><path d="M430 209H304"/><path d="M816 209H690"/></g></g>
-<text x="367" y="134" font-size="16" fill="#1d4ed8">UART RX</text><text x="753" y="134" font-size="16" fill="#1d4ed8">网络 TX</text>
-<text x="367" y="230" font-size="16" fill="#0f766e">UART TX</text><text x="753" y="230" font-size="16" fill="#0f766e">网络 RX</text>
-<text x="560" y="263" font-size="18" font-weight="700" fill="#0f766e">RX：网络 → 串口</text>
-<text x="560" y="286" font-size="16" fill="#475569">双向：同时允许以上两个方向的数据转发</text>
-</g></svg>
+<desc id="desc">以 LinkG 为准。TX 从 UART0 接收并向网络发送，RX 从网络接收并从 UART0 发出。双向同时允许两条路径。</desc>
+<rect width="1440" height="344" fill="#fff"/>
+<g font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" text-anchor="middle">
+<rect x="24" y="21" width="6" height="28" rx="3" fill="#195AC4" stroke="none" stroke-width="1.8"/>
+<text x="51" y="44" text-anchor="start" font-size="28" font-weight="700" fill="#112D47">串口转发方向与收发统计</text>
+<rect x="24" y="80" width="250" height="238" rx="14" fill="white" stroke="#B7C9D9" stroke-width="1.8"/>
+<text x="149" y="132" font-size="27" font-weight="700" fill="#112D47">串口设备</text>
+<rect x="30" y="159" width="238" height="153" rx="12" fill="#F5F8FB" stroke="none" stroke-width="1.8"/>
+<text x="149" y="243" font-size="25" font-weight="600" fill="#46637B">串口</text>
+<rect x="1166" y="80" width="250" height="238" rx="14" fill="white" stroke="#B7C9D9" stroke-width="1.8"/>
+<text x="1291" y="132" font-size="27" font-weight="700" fill="#112D47">网络设备</text>
+<rect x="1172" y="159" width="238" height="153" rx="12" fill="#F5F8FB" stroke="none" stroke-width="1.8"/>
+<text x="1291" y="243" font-size="25" font-weight="600" fill="#46637B">TCP / UDP</text>
+<rect x="496" y="80" width="448" height="238" rx="14" fill="white" stroke="#B7C9D9" stroke-width="1.8"/>
+<text x="720" y="121" font-size="28" font-weight="700" fill="#112D47">LinkG</text>
+<path d="M497 140H943" stroke="#CCD9E3" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="502" y="146" width="436" height="78" rx="12" fill="#EFF5FF" stroke="none" stroke-width="1.8"/>
+<rect x="502" y="233" width="436" height="79" rx="12" fill="#EAF8F4" stroke="none" stroke-width="1.8"/>
+<text x="720" y="194" font-size="26" font-weight="700" fill="#195AC4">TX   串口 → 网络</text>
+<text x="720" y="282" font-size="26" font-weight="700" fill="#006C5B">RX   网络 → 串口</text>
+<text x="606" y="121" font-size="21" font-weight="600" fill="#46637B" font-family="Consolas,DejaVu Sans Mono,monospace">UART0</text>
+<text x="839" y="121" font-size="21" font-weight="600" fill="#46637B">网络</text>
+<text x="385" y="168" font-size="23" font-weight="700" fill="#195AC4">UART RX</text>
+<path d="M284 188H486" stroke="#195AC4" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M473 180L486 188L473 196" stroke="#195AC4" stroke-width="3.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="385" y="254" font-size="23" font-weight="700" fill="#006C5B">UART TX</text>
+<path d="M486 274H284" stroke="#008174" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M297 266L284 274L297 282" stroke="#008174" stroke-width="3.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1055" y="168" font-size="23" font-weight="700" fill="#195AC4">网络 TX</text>
+<path d="M954 188H1156" stroke="#195AC4" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1143 180L1156 188L1143 196" stroke="#195AC4" stroke-width="3.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1055" y="254" font-size="23" font-weight="700" fill="#006C5B">网络 RX</text>
+<path d="M1156 274H954" stroke="#008174" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M967 266L954 274L967 282" stroke="#008174" stroke-width="3.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1195" y="43" font-size="24" font-weight="600" fill="#46637B">双向 = TX + RX</text>
+</g>
+</svg>

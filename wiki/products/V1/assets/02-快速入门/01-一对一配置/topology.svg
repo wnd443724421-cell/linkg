@@ -1,80 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="344" viewBox="0 0 1340 344" role="img" aria-labelledby="title desc">
-  <title id="title">LinkG 一对一组网（NAT 模式）</title>
-  <desc id="desc">电脑的 IP 示例为 192.168.166.2，网线接 LinkG A（AP，节点 1）的物理网口 192.168.166.1。A 和 LinkG B（STA，节点 2）的虚拟组网接口分别为 172.28.1.1 和 172.28.2.1，支持无线直连和可选的 4G/5G。B 的物理网口为 192.168.166.1。电脑访问 B 时，LinkG A 将源地址 192.168.166.2 映射为 172.28.1.2。</desc>
-  <style>
-    text { text-anchor:middle; font-family:"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif; fill:#192f4b }
-    .name { font-size:27px; font-weight:700 }
-    .role { font-size:21px; font-weight:600; fill:#435977 }
-    .label { font-size:19px; fill:#405671 }
-    .ip { font-weight:700; font-size:23px; font-family:Consolas,"Liberation Mono","DejaVu Sans Mono",monospace }
-    .address { font-size:30px; font-weight:700; font-family:Consolas,"Liberation Mono","DejaVu Sans Mono",monospace }
-    .host { fill:#b54708 }
-    .link { font-size:19px; font-weight:600 }
-    .virtual { fill:#155cc0 }
-    .cell { fill:#087366 }
-    .box { fill:#fff; stroke:#a9bad0; stroke-width:2 }
-  </style>
-  <rect width="1340" height="344" rx="16" fill="#f6f9fd"/>
-  <g id="pc">
-    <rect class="box" x="18" y="22" width="218" height="178" rx="14"/>
-    <text class="name" x="127" y="66">电脑（PC）</text>
-    <rect x="30" y="87" width="194" height="99" rx="8" fill="#edf2f8"/>
-    <text class="label" x="127" y="123">网口（DHCP）</text>
-    <text class="ip" x="127" y="161">192.168.166.2</text>
-  </g>
-  <g id="linkg-a">
-    <rect class="box" x="309" y="22" width="421" height="178" rx="14"/>
-    <text class="name" x="453" y="66">LinkG A</text>
-    <text class="role" x="581" y="65">节点 1 · AP</text>
-    <g id="a-lan">
-      <rect x="321" y="87" width="200" height="99" rx="8" fill="#edf2f8"/>
-      <text class="label" x="421" y="123">物理网口</text>
-      <text class="ip" x="421" y="161">192.168.166.1</text>
-    </g>
-    <g id="a-virtual">
-      <rect x="531" y="87" width="187" height="99" rx="8" fill="#e6f0ff"/>
-      <text class="label virtual" x="624.5" y="123">虚拟组网接口</text>
-      <text class="ip virtual" x="624.5" y="161">172.28.1.1</text>
-    </g>
-  </g>
-  <g id="linkg-b">
-    <rect class="box" x="901" y="22" width="421" height="178" rx="14"/>
-    <text class="name" x="1041" y="66">LinkG B</text>
-    <text class="role" x="1175" y="65">节点 2 · STA</text>
-    <g id="b-virtual">
-      <rect x="913" y="87" width="187" height="99" rx="8" fill="#e6f0ff"/>
-      <text class="label virtual" x="1006.5" y="123">虚拟组网接口</text>
-      <text class="ip virtual" x="1006.5" y="161">172.28.2.1</text>
-    </g>
-    <g id="b-lan">
-      <rect x="1110" y="87" width="200" height="99" rx="8" fill="#edf2f8"/>
-      <text class="label" x="1210" y="123">物理网口</text>
-      <text class="ip" x="1210" y="161">192.168.166.1</text>
-    </g>
-  </g>
-  <g id="ethernet" fill="#425875">
-    <path d="M224 137H321" stroke="#425875" stroke-width="4"/>
-    <circle cx="224" cy="137" r="5.5"/><circle cx="321" cy="137" r="5.5"/>
-    <text class="link" x="272.5" y="119">网线</text>
-  </g>
-  <g id="wireless" fill="#226cda">
-    <path d="M718 111H913" stroke="#226cda" stroke-width="4"/>
-    <circle cx="718" cy="111" r="5.5"/><circle cx="913" cy="111" r="5.5"/>
-    <text class="link virtual" x="815.5" y="94">无线直连</text>
-  </g>
-  <g id="cellular" fill="#098373">
-    <path d="M718 161H913" stroke="#098373" stroke-width="3.5" stroke-dasharray="10 7"/>
-    <circle cx="718" cy="161" r="5.5"/><circle cx="913" cy="161" r="5.5"/>
-    <text class="link cell" x="815.5" y="191">4G/5G（可选）</text>
-  </g>
-  <g id="nat-example">
-    <rect x="18" y="218" width="1304" height="108" rx="14" fill="#fff" stroke="#cfdaea" stroke-width="1.6"/>
-    <text x="282" y="255" class="label">电脑的本地 IP</text>
-    <text x="282" y="300" class="address">192.168.166.<tspan class="host">2</tspan></text>
-    <text x="670" y="267" class="link virtual">LinkG A · NAT 地址转换</text>
-    <path d="M466 288H861" fill="none" stroke="#226cda" stroke-width="3.5" stroke-linecap="round"/>
-    <path d="M872 288 853 279V297Z" fill="#226cda"/>
-    <text x="1058" y="255" class="label">B 看到的电脑 IP</text>
-    <text x="1058" y="300" class="address virtual">172.28.1.<tspan class="host">2</tspan></text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="358" viewBox="0 0 1520 358" role="img" aria-label="电脑通过 LinkG A 访问 LinkG B">
+<title>电脑通过 LinkG A 访问 LinkG B</title>
+<desc>电脑 192.168.166.2 通过网线接入设备 A。到 172.28.2.1 的下一跳是 192.168.166.1。设备 A 将电脑的源地址映射为 172.28.1.2。</desc>
+<rect x="0" y="0" width="1520" height="358" rx="0" fill="#ffffff" stroke="none" stroke-width="1.6"/>
+<g id="devices">
+<rect x="25" y="151" width="234" height="182" rx="14" fill="#ffffff" stroke="#B7C9D9" stroke-width="1.8"/>
+<path d="M26 213L258 213" stroke="#CCD9E3" stroke-width="1.5" fill="none" />
+<text x="142" y="192" text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" fill="#112D47" font-weight="700">电脑</text>
+<rect x="31" y="220" width="222" height="107" rx="9" fill="#F6F8FA" stroke="none" stroke-width="1.2"/>
+<text x="142" y="258" text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" fill="#112D47" font-weight="500">网口 IP</text>
+<text x="142" y="300" text-anchor="middle" font-family="Consolas, DejaVu Sans Mono, monospace" font-size="25" fill="#112D47" font-weight="700">192.168.166.2</text>
+<rect x="392" y="151" width="436" height="182" rx="14" fill="#ffffff" stroke="#B7C9D9" stroke-width="1.8"/>
+<path d="M393 213L827 213" stroke="#CCD9E3" stroke-width="1.5" fill="none" />
+<text x="412" y="192" text-anchor="start" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" fill="#112D47" font-weight="700">LinkG A</text>
+<text x="808" y="191" text-anchor="end" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="21" fill="#46637B" font-weight="500">AP · 节点 1</text>
+<path d="M610 214L610 332" stroke="#CCD9E3" stroke-width="1.5" fill="none" />
+<rect x="398" y="220" width="206" height="107" rx="9" fill="#F6F8FA" stroke="none" stroke-width="1.2"/>
+<text x="501" y="258" text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" fill="#112D47" font-weight="500">接口 IP</text>
+<text x="501" y="300" text-anchor="middle" font-family="Consolas, DejaVu Sans Mono, monospace" font-size="25" fill="#112D47" font-weight="700">192.168.166.1</text>
+<rect x="616" y="220" width="206" height="107" rx="9" fill="#EFF5FF" stroke="none" stroke-width="1.2"/>
+<text x="719" y="258" text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" fill="#195AC4" font-weight="500">组网 IP</text>
+<text x="719" y="300" text-anchor="middle" font-family="Consolas, DejaVu Sans Mono, monospace" font-size="25" fill="#195AC4" font-weight="700">172.28.1.1</text>
+<rect x="1053" y="151" width="436" height="182" rx="14" fill="#ffffff" stroke="#B7C9D9" stroke-width="1.8"/>
+<path d="M1054 213L1488 213" stroke="#CCD9E3" stroke-width="1.5" fill="none" />
+<text x="1073" y="192" text-anchor="start" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" fill="#112D47" font-weight="700">LinkG B</text>
+<text x="1469" y="191" text-anchor="end" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="21" fill="#46637B" font-weight="500">STA · 节点 2</text>
+<path d="M1271 214L1271 332" stroke="#CCD9E3" stroke-width="1.5" fill="none" />
+<rect x="1059" y="220" width="206" height="107" rx="9" fill="#E0F6EE" stroke="#80CDB5" stroke-width="1.2"/>
+<text x="1162" y="258" text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" fill="#006C5B" font-weight="500">组网 IP</text>
+<text x="1162" y="300" text-anchor="middle" font-family="Consolas, DejaVu Sans Mono, monospace" font-size="25" fill="#006C5B" font-weight="700">172.28.2.1</text>
+<rect x="1277" y="220" width="206" height="107" rx="9" fill="#F6F8FA" stroke="none" stroke-width="1.2"/>
+<text x="1380" y="258" text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" fill="#697D8F" font-weight="500">接口 IP</text>
+<text x="1380" y="300" text-anchor="middle" font-family="Consolas, DejaVu Sans Mono, monospace" font-size="25" fill="#697D8F" font-weight="400">192.168.166.1</text>
+</g>
+<g id="connections">
+<path d="M259 273L392 273" stroke="#425C73" stroke-width="3.6" fill="none" />
+<text x="325" y="256" text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="21" fill="#425C73" font-weight="500">网线</text>
+<text x="316" y="306" text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" fill="#46637B" font-weight="500">下一跳</text>
+<path d="M353 299 h20 m-6 -5 l6 5 -6 5" stroke="#46637B" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.3" fill="none" />
+<rect x="253" y="266" width="12" height="14" rx="2" fill="#425C73" stroke="#ffffff" stroke-width="1.4"/>
+<rect x="386" y="266" width="12" height="14" rx="2" fill="#425C73" stroke="#ffffff" stroke-width="1.4"/>
+<text x="940" y="226" text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="21" fill="#195AC4" font-weight="700">无线直连</text>
+<path d="M828 244L1053 244" stroke="#195AC4" stroke-width="3.6" fill="none" />
+<circle cx="828" cy="244" r="6" fill="#195AC4" stroke="#ffffff" stroke-width="1.4"/>
+<circle cx="1053" cy="244" r="6" fill="#195AC4" stroke="#ffffff" stroke-width="1.4"/>
+<text x="946" y="316" text-anchor="middle" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" fill="#46637B" font-weight="500">4G/5G（可选）</text>
+<path d="M828 280L1053 280" stroke="#577691" stroke-width="3" fill="none" stroke-dasharray="8 6" />
+<circle cx="828" cy="280" r="5" fill="#577691" stroke="#ffffff" stroke-width="1.4"/>
+<circle cx="1053" cy="280" r="5" fill="#577691" stroke="#ffffff" stroke-width="1.4"/>
+</g>
+<g id="action">
+<path d="M142 147 V70 Q142 53 159 53 H1145 Q1162 53 1162 70 V142" stroke="#008174" stroke-linejoin="round" stroke-linecap="round" stroke-width="3" fill="none" />
+<circle cx="142" cy="147" r="6" fill="#008174" stroke="none" stroke-width="1"/>
+<path d="M1154 130 L1162 142 L1170 130" stroke="#008174" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.6" fill="none" />
+<text x="652" y="39" text-anchor="middle" font-family="Consolas, DejaVu Sans Mono, monospace" font-size="28" fill="#006C5B" font-weight="700">ping 172.28.2.1</text>
+<text x="381" y="103" text-anchor="end" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" fill="#46637B" font-weight="500">电脑源 IP</text>
+<text x="488" y="103" text-anchor="middle" font-family="Consolas, DejaVu Sans Mono, monospace" font-size="23" fill="#425C73" font-weight="700">192.168.166.2</text>
+<path d="M587 95L610 95" stroke="#195AC4" stroke-width="2.5" fill="none" />
+<text x="643" y="102" text-anchor="middle" font-family="Consolas, DejaVu Sans Mono, monospace" font-size="21" fill="#195AC4" font-weight="700">NAT</text>
+<path d="M674 95L706 95" stroke="#195AC4" stroke-width="2.5" fill="none" />
+<path d="M700.85 88L711 95L700.85 102Z" fill="#195AC4"/>
+<text x="798" y="103" text-anchor="middle" font-family="Consolas, DejaVu Sans Mono, monospace" font-size="23" fill="#195AC4" font-weight="700">172.28.1.2</text>
+</g>
 </svg>

@@ -377,11 +377,11 @@
         file = field("File").files[0] || null;
         uploaded = false;
         localError = "";
-        if (file && (!/\.tar\.gz$/i.test(file.name) || file.size <= 0 || file.size > MAX_PACKAGE_BYTES))
+        if (file && (!/\.lgu$/i.test(file.name) || file.size <= 0 || file.size > MAX_PACKAGE_BYTES))
         {
             file = null;
             field("File").value = "";
-            localError = "请选择大于 0 且不超过 64 MiB 的 .tar.gz 升级包。";
+            localError = "请选择大于 0 且不超过 64 MiB 的 .lgu 升级包。";
         }
         field("FileInfo").textContent = file ? file.name + " · " + formatBytes(file.size) : "请选择升级包";
         renderLocal();

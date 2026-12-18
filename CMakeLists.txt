@@ -331,6 +331,14 @@ if(ARCHITECTURE STREQUAL "arm")
     target_compile_definitions(${PROJECT_NAME} PRIVATE
         PRODUCT_RELEASE
     )
+
+    # ARM产品版本删除普通符号及调试信息
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND "${CMAKE_STRIP}" --strip-all "$<TARGET_FILE:${PROJECT_NAME}>"
+        COMMENT "Stripping LinkG executable"
+        VERBATIM
+    )
+
 elseif(ARCHITECTURE STREQUAL "x86")
     target_compile_definitions(${PROJECT_NAME} PRIVATE
         DEBUG_MODE

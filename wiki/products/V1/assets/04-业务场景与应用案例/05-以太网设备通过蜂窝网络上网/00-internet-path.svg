@@ -1,41 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
-  <title id="title">以太网设备通过 LinkG 蜂窝网络上网</title>
-  <desc id="desc">RK 开发板使用本地地址 192.168.1.2，通过以太网连接默认网关 192.168.1.1 的 LinkG，LinkG 通过 SIM 卡接入 4G 或 5G 蜂窝网络，转发到 Internet。箭头表示请求与返回数据。</desc>
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#3269bb"/>
-    </marker>
-  </defs>
-  <rect width="1200" height="360" rx="14" fill="#ffffff"/>
-  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
-    <text x="600" y="40" font-size="25" font-weight="700" fill="#172b4d">以太网设备通过蜂窝网络上网</text>
-    <rect x="16" y="72" width="590" height="226" rx="14" fill="#f3f7fd"/>
-    <text x="311" y="103" font-size="17" fill="#64748b">本地以太网 · 192.168.1.0/24</text>
-    <rect x="30" y="124" width="230" height="146" rx="10" fill="#ffffff" stroke="#b8cce7" stroke-width="1.5"/>
-    <text x="145" y="164" font-size="24" font-weight="700" fill="#172b4d">RK 开发板</text>
-    <text x="145" y="202" font-size="21" fill="#285fae">192.168.1.2</text>
-    <text x="145" y="241" font-size="17" fill="#64748b">以太网接入设备</text>
-    <rect x="360" y="124" width="230" height="146" rx="10" fill="#eaf2ff" stroke="#6594d7" stroke-width="1.5"/>
-    <text x="475" y="164" font-size="26" font-weight="700" fill="#172b4d">LinkG</text>
-    <text x="475" y="202" font-size="21" fill="#285fae">192.168.1.1</text>
-    <text x="475" y="241" font-size="17" fill="#64748b">默认网关 · 公网转发</text>
-    <rect x="690" y="124" width="210" height="146" rx="10" fill="#f0f8f5" stroke="#9dcbbb" stroke-width="1.5"/>
-    <text x="795" y="169" font-size="25" font-weight="700" fill="#16674d">4G / 5G</text>
-    <text x="795" y="205" font-size="22" fill="#172b4d">蜂窝网络</text>
-    <text x="795" y="241" font-size="17" fill="#64748b">运营商数据业务</text>
-    <rect x="1000" y="124" width="176" height="146" rx="10" fill="#ffffff" stroke="#b8cce7" stroke-width="1.5"/>
-    <text x="1088" y="175" font-size="25" font-weight="700" fill="#172b4d">Internet</text>
-    <text x="1088" y="215" font-size="18" fill="#64748b">网站 / 云平台</text>
-    <g stroke="#3269bb" stroke-width="2.5" marker-start="url(#arrow)" marker-end="url(#arrow)">
-      <path d="M 270 198 H 350"/>
-      <path d="M 600 198 H 680"/>
-      <path d="M 910 198 H 990"/>
-    </g>
-    <g font-size="17" fill="#3269bb">
-      <text x="310" y="178">以太网</text>
-      <text x="640" y="178">SIM 接入</text>
-      <text x="950" y="178">公网</text>
-    </g>
-    <text x="600" y="333" font-size="18" fill="#64748b">接入设备的默认网关指向本地 LinkG；双向箭头表示请求与返回数据。</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 232" width="1280" height="232" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif"><title>以太网设备通过蜂窝网络上网</title><rect width="1280" height="232" rx="18" fill="white"/>
+<rect x="22" y="80" width="210" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="127.0" y="110" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">Windows 电脑</text>
+<rect x="25.0" y="124" width="204.0" height="79" rx="8" fill="#f5f8fb"/>
+<text x="127.0" y="153" text-anchor="middle" fill="#506782" font-size="15" font-weight="500">自动获取 IP（示例）</text>
+<text x="127.0" y="182" text-anchor="middle" fill="#102f50" font-size="18" font-weight="700" font-family="Consolas,monospace">192.168.166.2</text>
+<rect x="378" y="80" width="236" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="496.0" y="110" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">LinkG</text>
+<rect x="381.0" y="124" width="230.0" height="79" rx="8" fill="#edf4ff"/>
+<text x="496.0" y="153" text-anchor="middle" fill="#145be1" font-size="15" font-weight="500">网口 · 默认网关</text>
+<text x="496.0" y="182" text-anchor="middle" fill="#145be1" font-size="18" font-weight="700" font-family="Consolas,monospace">192.168.166.1</text>
+<rect x="760" y="80" width="190" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="855.0" y="110" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">运营商网络</text>
+<rect x="763.0" y="124" width="184.0" height="79" rx="8" fill="#edf4ff"/>
+<text x="855.0" y="153" text-anchor="middle" fill="#145be1" font-size="15" font-weight="500">蜂窝网络</text>
+<text x="855.0" y="182" text-anchor="middle" fill="#145be1" font-size="18" font-weight="700">4G / 5G</text>
+<rect x="1090" y="80" width="168" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="1174.0" y="110" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">互联网</text>
+<rect x="1093.0" y="124" width="162.0" height="79" rx="8" fill="#e3f7f1"/>
+<text x="1174.0" y="153" text-anchor="middle" fill="#007c70" font-size="15" font-weight="500">百度</text>
+<text x="1174.0" y="182" text-anchor="middle" fill="#007c70" font-size="18" font-weight="700">www.baidu.com</text>
+<path d="M232 145 L378 145" stroke="#506782" stroke-width="2.6"/>
+<path fill="#506782" d="M378 145 l-10 -5 v10 Z"/>
+<path fill="#506782" d="M232 145 l10 -5 v10 Z"/>
+<text x="305.0" y="132" text-anchor="middle" fill="#506782" font-size="16" font-weight="600">网线</text>
+<path d="M614 145 L760 145" stroke="#145be1" stroke-width="2.6"/>
+<path fill="#145be1" d="M760 145 l-10 -5 v10 Z"/>
+<path fill="#145be1" d="M614 145 l10 -5 v10 Z"/>
+<text x="687.0" y="132" text-anchor="middle" fill="#145be1" font-size="16" font-weight="600">蜂窝通信</text>
+<path d="M950 145 L1090 145" stroke="#145be1" stroke-width="2.6"/>
+<path fill="#145be1" d="M1090 145 l-10 -5 v10 Z"/>
+<path fill="#145be1" d="M950 145 l10 -5 v10 Z"/>
+<text x="1020.0" y="132" text-anchor="middle" fill="#145be1" font-size="16" font-weight="600">公网</text>
+<path d="M127 80 v-31 q0 -9 9 -9 H1165 q9 0 9 9 v29" stroke="#007c70" stroke-width="2.3" fill="none"/>
+<path d="M1174 80 l-5 -10 h10 Z" fill="#007c70"/>
+<text x="650.5" y="29" text-anchor="middle" fill="#007c70" font-size="19" font-weight="700">ping www.baidu.com</text>
 </svg>

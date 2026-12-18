@@ -1,40 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="510" viewBox="0 0 1200 510" role="img" aria-labelledby="title desc">
-  <title id="title">飞控 MAVLink 经 LinkG 串口与组网链路连接 QGC</title>
-  <desc id="desc">飞控 TELEM1 双向连接 STA 节点 2 的 UART1。STA 使用 UDP Remote 双向路由，将数据发往 AP 节点 1 后电脑的组网地址 172.28.1.2、端口 14550。电脑用以太网接 AP，QGC 监听 UDP 14550 并向实际来源回传。飞控 USB 接外部 USB 电源，仅供电，不连接电脑。</desc>
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#3269bb"/></marker>
-    <marker id="power" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#278568"/></marker>
-  </defs>
-  <rect width="1200" height="510" rx="14" fill="#fff"/>
-  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
-    <text x="600" y="40" font-size="25" font-weight="700" fill="#172b4d">飞控数传 · MAVLink 双向通信</text>
-    <rect x="16" y="70" width="548" height="240" rx="14" fill="#f0f8f5"/>
-    <rect x="636" y="70" width="548" height="240" rx="14" fill="#f3f7fd"/>
-    <text x="290" y="102" font-size="18" fill="#64748b">远端 · STA 节点 2</text>
-    <text x="910" y="102" font-size="18" fill="#64748b">地面端 · AP 节点 1</text>
-    <g stroke-width="1.5">
-      <rect x="32" y="126" width="210" height="155" rx="10" fill="#fff" stroke="#9dcbbb"/>
-      <rect x="330" y="126" width="215" height="155" rx="10" fill="#eaf2ff" stroke="#6594d7"/>
-      <rect x="655" y="126" width="215" height="155" rx="10" fill="#eaf2ff" stroke="#6594d7"/>
-      <rect x="960" y="126" width="210" height="155" rx="10" fill="#fff" stroke="#b8cce7"/>
-    </g>
-    <g font-size="24" font-weight="700" fill="#172b4d"><text x="137" y="167">飞控</text><text x="437" y="167">LinkG STA</text><text x="762" y="167">LinkG AP</text><text x="1065" y="167">电脑 · QGC</text></g>
-    <g font-size="18" fill="#64748b">
-      <text x="137" y="206">TELEM1 数传口</text><text x="137" y="245">输出 MAVLink</text>
-      <text x="437" y="206">UART1 · Normal</text><text x="437" y="245">172.28.2.1</text>
-      <text x="762" y="206">组网与以太网转发</text><text x="762" y="245">172.28.1.1</text>
-      <text x="1065" y="206">监听 UDP 14550</text><text x="1065" y="245">172.28.1.2</text>
-    </g>
-    <g stroke="#3269bb" stroke-width="2.5" fill="none" marker-start="url(#arrow)" marker-end="url(#arrow)"><path d="M253 204H318"/><path d="M557 204H643"/><path d="M882 204H948"/></g>
-    <g font-size="16" fill="#3269bb"><text x="285" y="184">串口</text><text x="600" y="170">组网</text><text x="600" y="190">链路</text><text x="915" y="184">以太网</text></g>
-    <rect x="32" y="357" width="250" height="80" rx="10" fill="#f0f8f5" stroke="#9dcbbb" stroke-width="1.5"/>
-    <text x="157" y="390" font-size="22" font-weight="700" fill="#27664f">外部 USB 电源</text>
-    <text x="157" y="420" font-size="17" fill="#64748b">飞控 USB 仅接电源</text>
-    <path d="M137 346V293" fill="none" stroke="#278568" stroke-width="2.5" marker-end="url(#power)"/>
-    <text x="193" y="335" font-size="16" fill="#278568">USB 供电</text>
-    <text x="760" y="355" font-size="19" fill="#285fae">STA：UDP Remote 双向 → 172.28.1.2:14550</text>
-    <text x="760" y="393" font-size="18" fill="#64748b">TELEM1 ↔ UART1 · Normal / 57600 / 8N1</text>
-    <text x="760" y="431" font-size="18" fill="#64748b">QGC：UDP 14550 · Server Addresses 留空</text>
-    <text x="600" y="484" font-size="17" fill="#64748b">蓝色为双向数传，绿色为供电；飞控 USB 不连接电脑，电脑通过以太网和 LinkG 接收数传。</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 248" width="1280" height="248" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif"><title>飞控与地面站双向数传（无线直连或 4G/5G 蜂窝链路）</title><rect width="1280" height="248" rx="18" fill="white"/>
+<rect x="18" y="97" width="158" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="97.0" y="127" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">飞控</text>
+<rect x="21.0" y="141" width="152.0" height="79" rx="8" fill="#f5f8fb"/>
+<text x="97.0" y="170" text-anchor="middle" fill="#506782" font-size="15" font-weight="500">TELEM1</text>
+<text x="97.0" y="199" text-anchor="middle" fill="#102f50" font-size="18" font-weight="700">MAVLink</text>
+<rect x="262" y="97" width="192" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="358.0" y="127" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">LinkG B · STA 2</text>
+<rect x="265.0" y="141" width="186.0" height="79" rx="8" fill="#edf4ff"/>
+<text x="358.0" y="170" text-anchor="middle" fill="#145be1" font-size="15" font-weight="500">组网 IP</text>
+<text x="358.0" y="199" text-anchor="middle" fill="#145be1" font-size="18" font-weight="700" font-family="Consolas,monospace">172.28.2.1</text>
+<rect x="608" y="97" width="310" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="763.0" y="127" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">LinkG A · AP 1</text>
+<rect x="611.0" y="141" width="149.0" height="79" rx="8" fill="#edf4ff"/>
+<text x="685.5" y="170" text-anchor="middle" fill="#145be1" font-size="15" font-weight="500">组网 IP</text>
+<text x="685.5" y="199" text-anchor="middle" fill="#145be1" font-size="18" font-weight="700" font-family="Consolas,monospace">172.28.1.1</text>
+<rect x="766.0" y="141" width="149.0" height="79" rx="8" fill="#f5f8fb"/>
+<text x="840.5" y="170" text-anchor="middle" fill="#506782" font-size="15" font-weight="500">接口 IP</text>
+<text x="840.5" y="199" text-anchor="middle" fill="#102f50" font-size="18" font-weight="700" font-family="Consolas,monospace">192.168.1.1</text>
+<rect x="1016" y="97" width="246" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="1139.0" y="127" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">电脑 · QGC</text>
+<rect x="1019.0" y="141" width="240.0" height="79" rx="8" fill="#e3f7f1"/>
+<text x="1139.0" y="170" text-anchor="middle" fill="#007c70" font-size="15" font-weight="500">本地 IP</text>
+<text x="1139.0" y="199" text-anchor="middle" fill="#007c70" font-size="18" font-weight="700" font-family="Consolas,monospace">192.168.1.2</text>
+<path d="M176 162 L262 162" stroke="#506782" stroke-width="2.6"/>
+<path fill="#506782" d="M262 162 l-10 -5 v10 Z"/>
+<path fill="#506782" d="M176 162 l10 -5 v10 Z"/>
+<text x="219.0" y="149" text-anchor="middle" fill="#506782" font-size="16" font-weight="600">UART1</text>
+<path d="M454 145H608" stroke="#145be1" stroke-width="3"/>
+<circle cx="454" cy="145" r="4" fill="#145be1"/>
+<circle cx="608" cy="145" r="4" fill="#145be1"/>
+<path d="M454 177H608" stroke="#577691" stroke-width="3" stroke-dasharray="8 6"/>
+<circle cx="454" cy="177" r="4" fill="#577691"/>
+<circle cx="608" cy="177" r="4" fill="#577691"/>
+<text x="531" y="133" text-anchor="middle" fill="#145be1" font-size="17" font-weight="600">无线直连</text>
+<text x="531" y="202" text-anchor="middle" fill="#46637b" font-size="16" font-weight="500">4G/5G 蜂窝链路</text>
+<path d="M918 162 L1016 162" stroke="#506782" stroke-width="2.6"/>
+<path fill="#506782" d="M1016 162 l-10 -5 v10 Z"/>
+<path fill="#506782" d="M918 162 l10 -5 v10 Z"/>
+<text x="967.0" y="149" text-anchor="middle" fill="#506782" font-size="16" font-weight="600">网线</text>
+<path d="M358 97 v-31 q0 -9 9 -9 H1130 q9 0 9 9 v29" stroke="#007c70" stroke-width="2.3" fill="none"/>
+<path d="M1139 97 l-5 -10 h10 Z" fill="#007c70"/>
+<text x="748.5" y="46" text-anchor="middle" fill="#007c70" font-size="19" font-weight="700" font-family="Consolas,monospace">UDP   172.28.1.2:14550</text>
+<text x="763" y="87" text-anchor="middle" fill="#145be1" font-size="16" font-weight="600" font-family="Consolas,monospace">172.28.1.2 → NAT → 192.168.1.2</text>
+<text x="96" y="80" text-anchor="middle" fill="#506782" font-size="15" font-weight="500">USB 外接电源</text>
 </svg>

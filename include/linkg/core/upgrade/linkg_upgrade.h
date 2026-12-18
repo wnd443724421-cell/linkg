@@ -33,21 +33,24 @@ typedef enum
 
 /****************************** 升级处理阶段 ******************************/
 
+/****************************** 升级处理阶段 ******************************/
+
 typedef enum
 {
-    LINKG_UPGRADE_STAGE_NONE               = 0, // 尚未进入处理阶段
-    LINKG_UPGRADE_STAGE_ARCHIVE_VERIFY,         // 校验归档结构及文件类型
-    LINKG_UPGRADE_STAGE_MANIFEST_VERIFY,        // 校验FILES.txt与归档文件全集
-    LINKG_UPGRADE_STAGE_TARGET_PREPARE,         // 确定并准备非稳定Release
-    LINKG_UPGRADE_STAGE_APP_INSTALL,            // 安装App文件
-    LINKG_UPGRADE_STAGE_WEB_INSTALL,            // 安装Web文件
-    LINKG_UPGRADE_STAGE_KERNEL_COMPARE,         // 比较Kernel镜像
-    LINKG_UPGRADE_STAGE_KERNEL_WRITE,           // 写入非稳定Kernel槽位
-    LINKG_UPGRADE_STAGE_KERNEL_VERIFY,          // 读回校验Kernel镜像
-    LINKG_UPGRADE_STAGE_SYSTEM_INSTALL,         // 根据可选声明替换系统文件
-    LINKG_UPGRADE_STAGE_SUPERVISOR_PREPARE,     // 提交候选JSON与ENV
-    LINKG_UPGRADE_STAGE_CELLULAR_CHECK,         // 校验可选5G固件包
-    LINKG_UPGRADE_STAGE_CELLULAR_INSTALL        // 检查实际版本并按需升级5G
+    LINKG_UPGRADE_STAGE_NONE                = 0, // 尚未进入处理阶段
+    LINKG_UPGRADE_STAGE_DECRYPT,                 // 升级包认证及解密
+    LINKG_UPGRADE_STAGE_ARCHIVE_VERIFY,          // 校验归档结构及文件类型
+    LINKG_UPGRADE_STAGE_MANIFEST_VERIFY,         // 校验FILES.txt与归档文件全集
+    LINKG_UPGRADE_STAGE_CELLULAR_CHECK,          // 校验可选5G固件包
+    LINKG_UPGRADE_STAGE_CELLULAR_INSTALL,        // 检查实际版本并按需升级5G
+    LINKG_UPGRADE_STAGE_TARGET_PREPARE,          // 确定并准备非稳定Release
+    LINKG_UPGRADE_STAGE_APP_INSTALL,             // 安装App文件
+    LINKG_UPGRADE_STAGE_WEB_INSTALL,             // 安装Web文件
+    LINKG_UPGRADE_STAGE_KERNEL_COMPARE,          // 比较Kernel镜像
+    LINKG_UPGRADE_STAGE_KERNEL_WRITE,            // 写入非稳定Kernel槽位
+    LINKG_UPGRADE_STAGE_KERNEL_VERIFY,           // 读回校验Kernel镜像
+    LINKG_UPGRADE_STAGE_SYSTEM_INSTALL,          // 根据可选声明替换系统文件
+    LINKG_UPGRADE_STAGE_SUPERVISOR_PREPARE       // 提交候选JSON与ENV
 } linkg_upgrade_stage_t;
 
 /****************************** 状态快照 ******************************/

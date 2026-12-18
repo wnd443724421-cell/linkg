@@ -1,33 +1,49 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 213" role="img" aria-labelledby="title desc">
-  <title id="title">雄迈摄像头与两台 LinkG 的接线</title>
-  <desc id="desc">地面电脑以太网连接节点 1，雄迈摄像头以太网连接节点 2。地面端从 172.28.2.10 访问摄像头。</desc>
-  <style>
-    text { fill: #172742; font: 17px 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; }
-    .title { font-size: 22px; font-weight: 700; }
-    .name { font-size: 19px; font-weight: 700; }
-    .label { fill: #3d64a0; font-size: 16px; }
-    .card { fill: #fff; stroke: #9eb5d2; }
-    .wire { stroke: #3d64a0; stroke-width: 2; }
-  </style>
-  <rect x="10" y="8" width="1100" height="196" rx="14" fill="#f1f5fb" stroke="#c7d6e9"/>
-  <text class="title" x="30" y="44">摄像头图传接线</text>
-  <rect class="card" x="30" y="67" width="182" height="83" rx="8"/>
-  <text class="name" x="44" y="99">地面电脑</text>
-  <text x="44" y="128">192.168.1.2</text>
-  <rect class="card" x="275" y="67" width="190" height="83" rx="8"/>
-  <text class="name" x="289" y="99">LinkG A · 节点 1</text>
-  <text x="289" y="128">组网 172.28.1.1</text>
-  <rect class="card" x="654" y="67" width="190" height="83" rx="8"/>
-  <text class="name" x="668" y="99">LinkG B · 节点 2</text>
-  <text x="668" y="128">组网 172.28.2.1</text>
-  <rect class="card" x="907" y="67" width="183" height="83" rx="8"/>
-  <text class="name" x="921" y="99">雄迈摄像头</text>
-  <text x="921" y="128">接网线并供电</text>
-  <path class="wire" d="M212 111 H275 M844 111 H907"/>
-  <path class="wire" d="M465 111 H654" stroke-dasharray="7 4"/>
-  <text class="label" x="243" y="95" text-anchor="middle">网线</text>
-  <text class="label" x="559" y="95" text-anchor="middle">LinkG 组网</text>
-  <text class="label" x="559" y="135" text-anchor="middle">172.28.0.0/16</text>
-  <text class="label" x="875" y="95" text-anchor="middle">网线</text>
-  <text class="label" x="30" y="183">地面电脑访问 172.28.2.10。在 NAT 模式下这是映射地址，在路由模式下这是摄像头实际地址。</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 248" width="1280" height="248" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif"><title>LinkG B 使用NAT模式，电脑通过无线直连或蜂窝链路访问摄像头</title><rect width="1280" height="248" rx="18" fill="white"/>
+<text x="112" y="27" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">B · NAT 模式</text>
+<rect x="18" y="102" width="160" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="98.0" y="132" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">地面电脑</text>
+<rect x="21.0" y="146" width="154.0" height="79" rx="8" fill="#f5f8fb"/>
+<text x="98.0" y="175" text-anchor="middle" fill="#506782" font-size="15" font-weight="500">本地 IP</text>
+<text x="98.0" y="204" text-anchor="middle" fill="#102f50" font-size="18" font-weight="700" font-family="Consolas,monospace">192.168.1.2</text>
+<rect x="250" y="102" width="308" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="404.0" y="132" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">LinkG A  ·  AP 1</text>
+<rect x="253.0" y="146" width="148.0" height="79" rx="8" fill="#f5f8fb"/>
+<text x="327.0" y="175" text-anchor="middle" fill="#506782" font-size="15" font-weight="500">接口 IP</text>
+<text x="327.0" y="204" text-anchor="middle" fill="#102f50" font-size="18" font-weight="700" font-family="Consolas,monospace">192.168.1.1</text>
+<rect x="407.0" y="146" width="148.0" height="79" rx="8" fill="#edf4ff"/>
+<text x="481.0" y="175" text-anchor="middle" fill="#145be1" font-size="15" font-weight="500">组网 IP</text>
+<text x="481.0" y="204" text-anchor="middle" fill="#145be1" font-size="18" font-weight="700" font-family="Consolas,monospace">172.28.1.1</text>
+<rect x="722" y="102" width="308" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="876.0" y="132" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">LinkG B  ·  STA 2</text>
+<rect x="725.0" y="146" width="148.0" height="79" rx="8" fill="#edf4ff"/>
+<text x="799.0" y="175" text-anchor="middle" fill="#145be1" font-size="15" font-weight="500">组网 IP</text>
+<text x="799.0" y="204" text-anchor="middle" fill="#145be1" font-size="18" font-weight="700" font-family="Consolas,monospace">172.28.2.1</text>
+<rect x="879.0" y="146" width="148.0" height="79" rx="8" fill="#f5f8fb"/>
+<text x="953.0" y="175" text-anchor="middle" fill="#506782" font-size="15" font-weight="500">接口 IP</text>
+<text x="953.0" y="204" text-anchor="middle" fill="#102f50" font-size="18" font-weight="700" font-family="Consolas,monospace">192.168.1.1</text>
+<rect x="1102" y="102" width="160" height="126" rx="11" fill="#fff" stroke="#b2c7df" stroke-width="1.6"/>
+<text x="1182.0" y="132" text-anchor="middle" fill="#102f50" font-size="19" font-weight="700">网络摄像头</text>
+<rect x="1105.0" y="146" width="154.0" height="79" rx="8" fill="#e3f7f1"/>
+<text x="1182.0" y="175" text-anchor="middle" fill="#007c70" font-size="15" font-weight="500">实际 IP</text>
+<text x="1182.0" y="204" text-anchor="middle" fill="#007c70" font-size="18" font-weight="700" font-family="Consolas,monospace">192.168.1.10</text>
+<path d="M178 170 L250 170" stroke="#506782" stroke-width="2.6"/>
+<path fill="#506782" d="M250 170 l-10 -5 v10 Z"/>
+<text x="214.0" y="157" text-anchor="middle" fill="#506782" font-size="16" font-weight="600">网线</text>
+
+<path d="M1030 170 L1102 170" stroke="#506782" stroke-width="2.6"/>
+<path fill="#506782" d="M1102 170 l-10 -5 v10 Z"/>
+<text x="1066.0" y="157" text-anchor="middle" fill="#506782" font-size="16" font-weight="600">网线</text>
+<text x="404" y="92" text-anchor="middle" fill="#145be1" font-size="15" font-weight="600" font-family="Consolas,monospace">192.168.1.2 → NAT → 172.28.1.2</text>
+<text x="876" y="92" text-anchor="middle" fill="#145be1" font-size="15" font-weight="600" font-family="Consolas,monospace">172.28.2.10 → NAT → 192.168.1.10</text>
+<path d="M98 102 v-31 q0 -9 9 -9 H1173 q9 0 9 9 v29" stroke="#007c70" stroke-width="2.3" fill="none"/>
+<path d="M1182 102 l-5 -10 h10 Z" fill="#007c70"/>
+<text x="640.0" y="51" text-anchor="middle" fill="#007c70" font-size="19" font-weight="700" font-family="Consolas,monospace">访问摄像头   172.28.2.10</text>
+<path d="M558 150H722" stroke="#145be1" stroke-width="3"/>
+<circle cx="558" cy="150" r="4" fill="#145be1"/>
+<circle cx="722" cy="150" r="4" fill="#145be1"/>
+<path d="M558 182H722" stroke="#577691" stroke-width="3" stroke-dasharray="8 6"/>
+<circle cx="558" cy="182" r="4" fill="#577691"/>
+<circle cx="722" cy="182" r="4" fill="#577691"/>
+<text x="640" y="138" text-anchor="middle" fill="#145be1" font-size="17" font-weight="600">无线直连</text>
+<text x="640" y="207" text-anchor="middle" fill="#46637b" font-size="16" font-weight="500">4G/5G 蜂窝链路</text>
 </svg>

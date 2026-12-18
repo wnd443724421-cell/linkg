@@ -22,3 +22,4 @@ output/bin/
 **/__pycache__/
 /output/bin/arm/linkg
 /output/
+/upgrade/upgrade.key

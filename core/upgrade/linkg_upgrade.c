@@ -32,6 +32,7 @@
 #include "linkg_thread.h"
 #include "linkg_time.h"
 
+#include "upgrade_crypto.h"
 #include "upgrade_archive.h"
 #include "upgrade_manifest.h"
 #include "upgrade_cellular.h"
@@ -42,13 +43,14 @@
 
 /****************************** 模块常量 ******************************/
 
-#define LINKG_UPGRADE_THREAD_NAME       "linkg_upgrade"                                                                       // 升级工作线程名称
-#define LINKG_UPGRADE_UPLOAD_PATH       linkg_release_path("LINKG_OTA_TEST_UPLOAD", "/tmp/upgrade.tar.gz")                    // CGI已上传完整的压缩包
-#define LINKG_UPGRADE_UPLOAD_LOCK_PATH  linkg_release_path("LINKG_OTA_TEST_UPLOAD_LOCK", "/tmp/.linkg-upload.lock")           // CGI上传和接管共用的文件锁
-#define LINKG_UPGRADE_TASK_TEMPLATE     linkg_release_path("LINKG_OTA_TEST_TASK_TEMPLATE", "/tmp/.linkg-upgrade-task.XXXXXX") // 升级任务独占的压缩包路径
-#define LINKG_UPGRADE_EXTRACT_ROOT      linkg_release_path("LINKG_OTA_TEST_EXTRACT_ROOT", "/tmp")                             // 归档解压目标的父目录
-#define LINKG_UPGRADE_EXTRACT_PATH      linkg_release_path("LINKG_OTA_TEST_EXTRACT_PATH", "/tmp/upgrade")                     // 本次升级包解压目录
-#define LINKG_UPGRADE_MAX_PACKAGE_BYTES (64U * 1024U * 1024U)                                                                 // 压缩包最大大小，单位字节
+#define LINKG_UPGRADE_THREAD_NAME       "linkg_upgrade"                                                                              // 升级工作线程名称
+#define LINKG_UPGRADE_UPLOAD_PATH        linkg_release_path("LINKG_OTA_TEST_UPLOAD", "/tmp/upgrade.lgu")                             // CGI已上传完整的加密升级包
+#define LINKG_UPGRADE_UPLOAD_LOCK_PATH   linkg_release_path("LINKG_OTA_TEST_UPLOAD_LOCK", "/tmp/.linkg-upload.lock")                 // CGI上传和接管共用的文件锁
+#define LINKG_UPGRADE_TASK_TEMPLATE      linkg_release_path("LINKG_OTA_TEST_TASK_TEMPLATE", "/tmp/.linkg-upgrade-task.XXXXXX")       // 升级任务独占的加密包路径
+#define LINKG_UPGRADE_ARCHIVE_TEMPLATE   linkg_release_path("LINKG_OTA_TEST_ARCHIVE_TEMPLATE", "/tmp/.linkg-upgrade-archive.XXXXXX") // 升级任务独占的明文压缩包路径
+#define LINKG_UPGRADE_EXTRACT_ROOT       linkg_release_path("LINKG_OTA_TEST_EXTRACT_ROOT", "/tmp")                                   // 归档解压目标的父目录
+#define LINKG_UPGRADE_EXTRACT_PATH       linkg_release_path("LINKG_OTA_TEST_EXTRACT_PATH", "/tmp/upgrade")                           // 本次升级包解压目录
+#define LINKG_UPGRADE_MAX_PACKAGE_BYTES  (64U * 1024U * 1024U)                                                                       // 加密升级包最大大小，单位字节
 
 /****************************** 内部类型 ******************************/
 
@@ -332,9 +334,22 @@ failed:
  */
 static void _linkg_upgrade_record_failure(linkg_upgrade_stage_t stage, int error_code)
 {
-    const char *const stages[] = {"none", "archive_verify", "manifest_verify", "target_prepare", "app_install",
-                                  "web_install", "kernel_compare", "kernel_write", "kernel_verify", "system_install",
-                                  "supervisor_prepare", "cellular_check", "cellular_install"};
+    const char *const stages[] = {
+        "none",
+        "decrypt",
+        "archive_verify",
+        "manifest_verify",
+        "cellular_check",
+        "cellular_install",
+        "target_prepare",
+        "app_install",
+        "web_install",
+        "kernel_compare",
+        "kernel_write",
+        "kernel_verify",
+        "system_install",
+        "supervisor_prepare"
+    };
     linkg_release_failure_t failure;
     int                     ret;
 
@@ -346,7 +361,14 @@ static void _linkg_upgrade_record_failure(linkg_upgrade_stage_t stage, int error
     (void)snprintf(failure.failed_check, sizeof(failure.failed_check), "%s",
                    stage >= LINKG_UPGRADE_STAGE_NONE && (size_t)stage < sizeof(stages) / sizeof(stages[0]) ?
                    stages[stage] : "unknown");
-    (void)snprintf(failure.failure_reason, sizeof(failure.failure_reason), "升级包安装或提交失败，error=%d", error_code);
+    if (stage == LINKG_UPGRADE_STAGE_DECRYPT)
+    {
+        (void)snprintf(failure.failure_reason, sizeof(failure.failure_reason), "升级包认证解密失败，error=%d", error_code);
+    }
+    else
+    {
+        (void)snprintf(failure.failure_reason, sizeof(failure.failure_reason), "升级包安装或提交失败，error=%d", error_code);
+    }
     ret = linkg_release_failure_save(upgrade_commit_state_path(), &failure);
     if (ret != 0)
     {
@@ -363,21 +385,29 @@ static void _linkg_upgrade_record_failure(linkg_upgrade_stage_t stage, int error
 static void _linkg_upgrade_process_package(const char *task_path)
 {
     upgrade_cellular_package_t cellular_package;
-    char                  expected_release[3];
-    char                  installed_release[3];
-    const char           *stable_kernel;
-    char                  target_kernel[7];
-    struct stat           information;
-    linkg_upgrade_stage_t failure_stage;
-    bool                  workspace_owned;
-    int                   cleanup_error;
-    int                   result;
-    bool                  committed;
-    int                   ret;
+    char                       expected_release[3];
+    char                       installed_release[3];
+    const char                *stable_kernel;
+    char                       target_kernel[7];
+    char                       archive_path[PATH_MAX];
+    struct stat                information;
+    linkg_upgrade_stage_t      failure_stage;
+    bool                       workspace_owned;
+    bool                       package_owned;
+    bool                       archive_owned;
+    bool                       committed;
+    int                        archive_fd;
+    int                        length;
+    int                        cleanup_error;
+    int                        result;
+    int                        ret;
 
-    failure_stage   = LINKG_UPGRADE_STAGE_ARCHIVE_VERIFY;
+    failure_stage   = LINKG_UPGRADE_STAGE_DECRYPT;
     workspace_owned = false;
+    package_owned   = true;
+    archive_owned   = false;
     committed       = false;
+    archive_path[0] = '\0';
     ret             = 0;
 
     // 已存在的/tmp/upgrade不是本次任务所有，不能擅自清除。
@@ -392,13 +422,70 @@ static void _linkg_upgrade_process_package(const char *task_path)
         goto finish;
     }
 
-    workspace_owned = true;
-    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 0U, "正在解压升级包");
-    ret = upgrade_archive_extract(task_path, LINKG_UPGRADE_EXTRACT_ROOT);
+    /****************************** 升级包解密 ******************************/
+
+    failure_stage = LINKG_UPGRADE_STAGE_DECRYPT;
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 0U, "正在认证并解密升级包");
+
+    // 为本次升级任务创建独占的明文压缩包路径。
+    length = snprintf(archive_path, sizeof(archive_path), "%s", LINKG_UPGRADE_ARCHIVE_TEMPLATE);
+    if (length < 0 || (size_t)length >= sizeof(archive_path))
+    {
+        ret = -ENAMETOOLONG;
+        goto finish;
+    }
+
+    archive_fd = mkostemp(archive_path, O_CLOEXEC);
+    if (archive_fd < 0)
+    {
+        ret = -errno;
+        goto finish;
+    }
+
+    archive_owned = true;
+
+    if (close(archive_fd) != 0)
+    {
+        ret = -errno;
+        goto finish;
+    }
+
+    ret = upgrade_crypto_decrypt(task_path, archive_path);
     if (ret != 0)
     {
         goto finish;
     }
+
+    // 认证解密成功后释放加密包占用的空间。
+    if (unlink(task_path) != 0)
+    {
+        ret = -errno;
+        goto finish;
+    }
+
+    package_owned = false;
+
+    /****************************** 升级包解压 ******************************/
+
+    failure_stage = LINKG_UPGRADE_STAGE_ARCHIVE_VERIFY;
+    workspace_owned = true;
+
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 0U, "正在解压升级包");
+
+    ret = upgrade_archive_extract(archive_path, LINKG_UPGRADE_EXTRACT_ROOT);
+    if (ret != 0)
+    {
+        goto finish;
+    }
+
+    // 解压成功后不再保留明文压缩包。
+    if (unlink(archive_path) != 0)
+    {
+        ret = -errno;
+        goto finish;
+    }
+
+    archive_owned = false;
 
     failure_stage = LINKG_UPGRADE_STAGE_MANIFEST_VERIFY;
     _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 5U, "正在校验升级包");
@@ -476,14 +563,35 @@ static void _linkg_upgrade_process_package(const char *task_path)
 
 finish:
     cleanup_error = _linkg_upgrade_cleanup_workspace(workspace_owned);
-    result = unlink(task_path) == 0 ? 0 : -errno;
-    if (cleanup_error == 0)
+
+    // 清理尚未释放的明文压缩包。
+    if (archive_owned)
     {
-        cleanup_error = result;
+        result = unlink(archive_path) == 0 ? 0 : -errno;
+        if (cleanup_error == 0)
+        {
+            cleanup_error = result;
+        }
     }
-    if (cleanup_error != 0 && ret == 0)
+
+    // 清理尚未释放的加密升级包。
+    if (package_owned)
     {
-        ret = cleanup_error;
+        result = unlink(task_path) == 0 ? 0 : -errno;
+        if (cleanup_error == 0)
+        {
+            cleanup_error = result;
+        }
+    }
+
+    if (cleanup_error != 0)
+    {
+        fprintf(stderr, "UPGRADE: workspace cleanup error=%d\n", cleanup_error);
+
+        if (ret == 0)
+        {
+            ret = cleanup_error;
+        }
     }
 
     if (ret == 0 && committed)
@@ -504,11 +612,21 @@ finish:
     upgrade_commit_end(&g_upgrade.transaction);
 
     pthread_mutex_lock(&g_upgrade.lock);
-    if (ret != 0)
+if (ret != 0)
+{
+    if (failure_stage == LINKG_UPGRADE_STAGE_DECRYPT)
     {
-        _linkg_upgrade_set_failed_locked(failure_stage, ret,
-            failure_stage == LINKG_UPGRADE_STAGE_CELLULAR_INSTALL ? "5G固件处理失败，烧录中断后请断电重启再上传升级包" : "升级安装或事务提交失败");
+        _linkg_upgrade_set_failed_locked(failure_stage, ret, "升级包认证解密失败，请检查升级包及设备密钥");
     }
+    else if (failure_stage == LINKG_UPGRADE_STAGE_CELLULAR_INSTALL)
+    {
+        _linkg_upgrade_set_failed_locked(failure_stage, ret, "5G固件处理失败，烧录中断后请断电重启再上传升级包");
+    }
+    else
+    {
+        _linkg_upgrade_set_failed_locked(failure_stage, ret, "升级安装或事务提交失败");
+    }
+}
 
     g_upgrade.package_path[0] = '\0';
     g_upgrade.task_active     = false;
@@ -542,10 +660,10 @@ static void _linkg_upgrade_worker(linkg_thread_t *thread, void *user_data)
         {
             memcpy(task_path, g_upgrade.package_path, sizeof(task_path));
             g_upgrade.status.state = LINKG_UPGRADE_STATE_VERIFYING;
-            g_upgrade.status.stage = LINKG_UPGRADE_STAGE_ARCHIVE_VERIFY;
+            g_upgrade.status.stage = LINKG_UPGRADE_STAGE_DECRYPT;
             (void)snprintf(g_upgrade.status.message, sizeof(g_upgrade.status.message), "%s", "开始处理升级包");
         }
-
+        
         pthread_mutex_unlock(&g_upgrade.lock);
 
         if (pending)

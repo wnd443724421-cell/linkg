@@ -81,7 +81,7 @@
             try
             {
                 xhr.open("POST", "/cgi-bin/upgrade", true);
-                xhr.setRequestHeader("Content-Type", "application/gzip");
+                xhr.setRequestHeader("Content-Type", "application/octet-stream");
                 xhr.setRequestHeader("X-Upload-Type", "upgrade");
 
                 if (signal)
@@ -125,7 +125,7 @@
             const parsed = new URL(data.download_url);
             if (parsed.origin !== new URL(RELEASE_URL).origin ||
                 parsed.username || parsed.password ||
-                !parsed.pathname.startsWith("/LinkG/") || !/\.tar\.gz$/i.test(parsed.pathname))
+                !parsed.pathname.startsWith("/LinkG/") || !/\.lgu$/i.test(parsed.pathname))
             {
                 throw new Error("固件下载地址无效");
             }

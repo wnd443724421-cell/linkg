@@ -10,22 +10,58 @@ import os
 import re
 import shutil
 import stat
+import struct
 import sys
 import tarfile
 import tempfile
 from pathlib import Path
 
+try:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+except ImportError as exc:
+    raise SystemExit("缺少 Python cryptography 库，请安装 python3-cryptography") from exc
+
+UPGRADE_MAGIC = b"LINKGUPG"
+UPGRADE_FORMAT_VERSION = 1
+UPGRADE_HEADER = struct.Struct("<8sI12sQ")
+UPGRADE_TAG_SIZE = 16
+UPLOAD_MAX_SIZE = 64 * 1024 * 1024
+
+
+def encrypt_archive(source_path, output_stream):
+    key = UPGRADE_KEY_PATH.read_bytes()
+    if len(key) != 32:
+        raise ValueError("升级密钥长度必须为32字节")
+    if source_path.stat().st_size > UPLOAD_MAX_SIZE - UPGRADE_HEADER.size - UPGRADE_TAG_SIZE:
+        raise ValueError("加密升级包超过现有 CGI 64 MiB 上限")
+    plaintext = source_path.read_bytes()
+    nonce = os.urandom(12)
+    header = UPGRADE_HEADER.pack(
+        UPGRADE_MAGIC, UPGRADE_FORMAT_VERSION, nonce, len(plaintext))
+    ciphertext = AESGCM(key).encrypt(nonce, plaintext, header)
+    output_stream.write(header)
+    output_stream.write(ciphertext)
+
+
 root = Path(sys.argv[1]).resolve()
+
+# 产品升级加密密钥，与打包脚本位于同一目录
+UPGRADE_KEY_PATH = root / "upgrade.key"
+
+if not UPGRADE_KEY_PATH.is_file():
+    raise SystemExit("缺少升级加密密钥: " + str(UPGRADE_KEY_PATH))
+
 version_path = root.parent / "VERSION"
 if not version_path.is_file():
     raise SystemExit("缺少仓库根目录 VERSION: " + str(version_path))
+    
 raw_version = version_path.read_text(encoding="utf-8").strip()
 match = re.fullmatch(r"[Vv]([0-9]+\.[0-9]+\.[0-9]+)", raw_version)
 if match is None:
     raise SystemExit("VERSION 格式错误，预期 V1.0.0，实际: " + repr(raw_version))
 package_version = "v" + match.group(1)
 outdir = root / "output"
-archive_path = outdir / ("linkg-upgrade-" + package_version + ".tar.gz")
+archive_path = outdir / ("linkg-upgrade-" + package_version + ".lgu")
 required = (
     "app/bin/linkg",
     "app/bin/qdloader",
@@ -268,7 +304,8 @@ with tempfile.TemporaryDirectory(prefix="linkg-upgrade-build-") as temp_dir:
     manifest.write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
 
     outdir.mkdir(parents=True, exist_ok=True)
-    temporary_archive = outdir / (".linkg-upgrade-{}.tmp".format(os.getpid()))
+    temporary_archive = Path(temp_dir) / "archive.tar.gz"
+    encrypted_archive = None
     try:
         with temporary_archive.open("wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as compressed:
             with tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as tar:
@@ -291,11 +328,17 @@ with tempfile.TemporaryDirectory(prefix="linkg-upgrade-build-") as temp_dir:
                     else:
                         tar.addfile(info)
                 # FILES.txt is already part of walk(staging); do not add it twice.
-        if temporary_archive.stat().st_size > 64 * 1024 * 1024:
-            raise ValueError("压缩包超过现有 CGI 64 MiB 上限")
-        os.replace(temporary_archive, archive_path)
+        with tempfile.NamedTemporaryFile(mode="wb", dir=outdir,
+                                         prefix=".linkg-encrypted-", delete=False) as encrypted:
+            encrypted_archive = Path(encrypted.name)
+            encrypt_archive(temporary_archive, encrypted)
+        if encrypted_archive.stat().st_size > UPLOAD_MAX_SIZE:
+            raise ValueError("加密升级包超过现有 CGI 64 MiB 上限")
+        os.replace(encrypted_archive, archive_path)
     finally:
         temporary_archive.unlink(missing_ok=True)
+        if encrypted_archive is not None:
+            encrypted_archive.unlink(missing_ok=True)
 
     def human_size(size):
         if size >= 1024 * 1024:
@@ -308,10 +351,12 @@ with tempfile.TemporaryDirectory(prefix="linkg-upgrade-build-") as temp_dir:
     print("升级包生成成功:", archive_path)
     print("普通文件/符号链接记录:", len(manifest_lines))
     print("未压缩文件总大小:", human_size(total_bytes))
-    print("压缩包大小:", human_size(archive_path.stat().st_size))
-    print("压缩包顶层目录: upgrade/")
+    print("加密升级包大小:", human_size(archive_path.stat().st_size))
+    print("加密算法: AES-256-GCM")
+    print("加密格式版本:", UPGRADE_FORMAT_VERSION)
+    print("内部压缩包顶层目录: upgrade/")
     print("Kernel:", "included" if kernel_image.exists() else "not included (app-only)")
     print("Cellular:", "included (" + cellular_version + ")" if cellular_version else "not included")
     print("系统文件替换声明:", "included" if system_install_included else "not included")
-    print("提示: 安装后端应严格验证 FILES.txt 每一行及归档文件全集")
+    print("提示: 安装后端须先认证解密，再严格验证 FILES.txt 每一行及归档文件全集")
 PY

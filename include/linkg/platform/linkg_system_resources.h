@@ -17,8 +17,8 @@ extern "C" {
 #define LINKG_RESOURCE_NODE_ID_MAX           254U // 最大有效节点编号
 #define LINKG_RESOURCE_NODE_ID_BROADCAST     255U // 广播节点编号，普通节点禁止使用
 
-#define LINKG_RESOURCE_NETWORK_NODE_MAX      17U  // 单个组网最大节点数量，1个AP加16个STA
-#define LINKG_RESOURCE_NETWORK_STA_MAX       16U  // 单个组网最大STA数量
+#define LINKG_RESOURCE_NETWORK_STA_MAX       10U  									// 单个组网最大STA数量
+#define LINKG_RESOURCE_NETWORK_NODE_MAX      (LINKG_RESOURCE_NETWORK_STA_MAX + 1U)  // 单个组网最大节点数量，1个AP加10个STA
 
 /****************************** 组网地址 ******************************/
 

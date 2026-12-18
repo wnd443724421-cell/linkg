@@ -3,6 +3,7 @@
   "env": {
     "KERNEL_SOURCE": "/home/dawn/t113_tina5.0_v1.2/kernel/linux-5.4",
     "KERNEL_BUILD": "/home/dawn/t113_tina5.0_v1.2/out/t113_i/kernel/build",
+    "SDK_STAGING": "/home/dawn/t113_tina5.0_v1.2/out/t113_i/evb1_auto_nor/openwrt/staging_dir/target",
     "MCU_GCC": "/home/dawn/project/.codex-mcu-backups/20261014-v2/toolchain/gcc-arm-none-eabi-8-2019-q3-update/bin/arm-none-eabi-gcc"
   },
   "configurations": [
@@ -17,7 +18,8 @@
         "${workspaceFolder}/platform/**",
         "${workspaceFolder}/service/**",
         "${workspaceFolder}/third_party/cjson/**",
-        "${workspaceFolder}/kernel/linkg_fast_nat/**"
+        "${workspaceFolder}/kernel/linkg_fast_nat/**",
+        "${SDK_STAGING}/usr/include"
       ],
       "defines": [
         "PRODUCT_RELEASE"
@@ -44,7 +46,7 @@
           "${workspaceFolder}/third_party/cjson",
           "${workspaceFolder}/kernel/linkg_fast_nat"
         ],
-        "limitSymbolsToIncludedHeaders": false,
+        "limitSymbolsToIncludedHeaders": true,
         "databaseFilename": "${workspaceFolder}/build/.vscode-cache/linkg-app.vc.db"
       }
     },
