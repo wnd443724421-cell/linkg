@@ -1,14 +1,24 @@
 # OTA 后端与 Web 快速参考
 
-入口：`#/system/upgrade`。上传接口为 `POST /cgi-bin/upgrade` 原始文件字节流，Content-Length 最大 64 MiB，不能使用 multipart/form-data。CGI 成功只表示上传到 `/tmp/upgrade.tar.gz`。
+入口：`#/system/upgrade`。上传接口为 `POST /cgi-bin/upgrade` 原始文件字节流，Content-Length 最大 64 MiB，不能使用 multipart/form-data。Web 选择 `.lgu` 文件，CGI 通过临时文件和 rename 将上传内容保存到 `/tmp/upgrade.lgu`。上传完成后，用户勾选确认并点击开始升级，后台执行认证和安装。
 
 WebCmd 1021 需参数 `{"confirm":true}`，返回 accepted 只表示任务已接收。1022 每次读取 `/app/version/version_state.json` 的 upgrade_state；文件损坏或不可读返回明确错误，不使用内存 idle 冒充结果。
+
+## 加密包格式与密钥
+
+`upgrade/build.sh` 使用 Python cryptography 生成 `upgrade/output/linkg-upgrade-v<版本>.lgu`。格式版本 1 的 32 字节包头按小端 `<8sI12sQ` 编码，依次为 `LINKGUPG`、格式版本、每次独立生成的 12 字节随机 nonce 和 64 位密文长度。完整包头用作 AES-256-GCM 的附加认证数据，随后是加密的 tar.gz 和 16 字节认证标签。总长度等于密文长度加 48 字节。
+
+打包机从 `upgrade/upgrade.key` 读取 32 字节二进制密钥。设备使用配套的 `/etc/linkg/upgrade.key`，要求 root 所有的普通文件，组和其他用户权限均为零，部署示例为目录 0700、文件 0400。密钥应独立配置并排除在发布归档和版本库之外。发布前确认目标版本支持该格式且已配置对应密钥。
+
+`upgrade_crypto_decrypt()` 使用 OpenSSL EVP 分块处理，每块 64 KiB。认证期间明文写入独占临时文件，最终认证通过后以 rename 发布给解压阶段。失败时清理本次临时文件。设备拒绝旧明文包、长度错误、未知版本及认证失败的输入。
 
 ## 后台顺序
 
 ```text
 CGI锁下接管文件 → 持久化verifying → eventfd唤醒linkg_thread_t
-  → archive_extract → manifest_verify
+  → decrypt 认证解密 → 删除任务密文
+  → archive_extract → 删除明文压缩包 → manifest_verify
+  → 解析可选 cellular → FBF 预检 → 按模组状态及版本决定是否烧录
   → 持久化installing → 备用App/Web安装并同步
   → 比较kernel/boot.img的SHA-256
   → 确有差异时持久化flashing → 写备用分区 → 重新打开读回校验
@@ -52,13 +62,22 @@ CGI锁下接管文件 → 持久化verifying → eventfd唤醒linkg_thread_t
 
 ## 隔离测试
 
-```bash
-python3 test/upgrade/build_tests.py
-python3 test/upgrade/test_ota.py
-python3 test/upgrade/test_system_install.py
-```
+现有主机测试位于 `test/upgrade/`。旧版 `test_cellular_package.py` 使用明文归档，验证加密包时需配置独立测试密钥，并在认证解密后执行原有归档断言。
 
-测试目标固定放在 build-native/ota。使用普通文件模拟 Flash，链接包装限制系统安装根目录，原有 ENV 替身及重启标记模拟持久化与复位；不触及真实开发板。
+## 升级 RAM 与 tmpfs 预算
+
+单次任务中，上传文件经 rename 交给升级线程。设 E 为加密包占用，A 为解密后的压缩包占用，U 为解压目录实际分配的空间。按文件系统分配单元向上取整，升级工作文件峰值约为 `max(E + A, A + U)`。另计 /tmp 原有数据、其他上传和进程工作内存。未启用 swap 时，tmpfs 数据占用 RAM，计算系统开销时避免与 MemAvailable 的下降量重复相加。
+
+| 阶段 | 共存的工作文件 | RG255 样包新增空间 |
+|---|---|---:|
+| 上传完成 | 加密包 E | 12.82 MiB |
+| 认证解密完成，删除任务包前 | E + A | 25.65 MiB |
+| 解压完成，删除压缩包前 | A + U | 29.53 MiB |
+| 清单验证与 FBF 预检 | 解压目录 U | 16.70 MiB |
+
+样本包含 App、Web、Kernel 和 7,076,036 字节的 RG255AA-CN FBF，密文包共 13,446,551 字节。T113 512 MiB 板上在独立 tmpfs 目录调用 ARM 解密、解压、清单验证、蜂窝元数据解析及包内 `qdloader -c`，三轮通过。系统 MemAvailable 在各阶段采样中下降约 30 MiB。真实写入模组、应用安装、Kernel 写入和重启需另行验收。
+
+若从 512 MiB 板的最低阶段读数 416,032 KiB 直接扣除 384 MiB，128 MiB 机型预计还剩约 22 MiB 可用内存。这一估算假设系统预留、CMA 和业务负载相同，实际余量以目标板为准。128 MiB 机型应在实际业务负载下记录升级前和升级中的 `df -k /tmp`、`/proc/meminfo` 中的 MemAvailable、Shmem 和 OOM 日志。该样包按约 30 MiB 工作峰值评估，并为业务波动和后续写入留出余量。64 MiB 是上传格式限制，设备容量需要依据实际包和目标硬件单独验证。
 
 ## 5G 固件接入
 
