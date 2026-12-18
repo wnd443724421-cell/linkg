@@ -40,6 +40,21 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/output/lib/${ARCHITECTUR
 
 find_package(Threads REQUIRED)
 
+# /****************************** Tina SDK配置 ******************************/
+
+if(ARCHITECTURE STREQUAL "arm")
+    if(DEFINED ENV{LICHEE_TOP_DIR} AND NOT "$ENV{LICHEE_TOP_DIR}" STREQUAL "")
+        set(LINKG_TINA_ROOT "$ENV{LICHEE_TOP_DIR}")
+    else()
+        set(LINKG_TINA_ROOT "/home/dawn/t113_tina5.0_v1.2")
+    endif()
+
+    set(LINKG_SDK_STAGING
+        "${LINKG_TINA_ROOT}/out/t113_i/evb1_auto_nor/openwrt/staging_dir/target"
+        CACHE PATH
+        "TinaLinux target staging directory"
+    )
+endif()
 # Supervisor保持独立目标；产品构建不包含缩短超时的测试版本。
 add_subdirectory(supervisor)
 
@@ -145,6 +160,51 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     crypt
 )
 
+# /****************************** OpenSSL依赖 ******************************/
+
+if(ARCHITECTURE STREQUAL "arm")
+    set(LINKG_OPENSSL_INCLUDE_DIR
+        "${LINKG_SDK_STAGING}/usr/include"
+    )
+
+    set(LINKG_OPENSSL_CRYPTO_LIBRARY
+        "${LINKG_SDK_STAGING}/usr/lib/libcrypto.so"
+    )
+
+    if(NOT EXISTS "${LINKG_OPENSSL_INCLUDE_DIR}/openssl/crypto.h")
+        message(FATAL_ERROR
+            "OpenSSL crypto.h missing: ${LINKG_OPENSSL_INCLUDE_DIR}/openssl/crypto.h"
+        )
+    endif()
+
+    if(NOT EXISTS "${LINKG_OPENSSL_INCLUDE_DIR}/openssl/evp.h")
+        message(FATAL_ERROR
+            "OpenSSL evp.h missing: ${LINKG_OPENSSL_INCLUDE_DIR}/openssl/evp.h"
+        )
+    endif()
+
+    if(NOT EXISTS "${LINKG_OPENSSL_CRYPTO_LIBRARY}")
+        message(FATAL_ERROR
+            "OpenSSL libcrypto missing: ${LINKG_OPENSSL_CRYPTO_LIBRARY}"
+        )
+    endif()
+
+    target_include_directories(${PROJECT_NAME} PRIVATE
+        "${LINKG_OPENSSL_INCLUDE_DIR}"
+    )
+
+    target_link_libraries(${PROJECT_NAME} PRIVATE
+        "${LINKG_OPENSSL_CRYPTO_LIBRARY}"
+    )
+
+elseif(ARCHITECTURE STREQUAL "x86")
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+
+    target_link_libraries(${PROJECT_NAME} PRIVATE
+        OpenSSL::Crypto
+    )
+endif()
+
 # /****************************** 编译选项 ******************************/
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -198,12 +258,6 @@ if(ARCHITECTURE STREQUAL "arm")
         endif()
         list(APPEND LINKG_FAST_NAT_SOURCES "${source}")
     endforeach()
-
-    if(DEFINED ENV{LICHEE_TOP_DIR} AND NOT "$ENV{LICHEE_TOP_DIR}" STREQUAL "")
-        set(LINKG_TINA_ROOT "$ENV{LICHEE_TOP_DIR}")
-    else()
-        set(LINKG_TINA_ROOT "/home/dawn/t113_tina5.0_v1.2")
-    endif()
 
     set(LINKG_KERNEL_SOURCE_DIR
         "${LINKG_TINA_ROOT}/kernel/linux-5.4"
@@ -355,6 +409,9 @@ message(STATUS "Compiler:     ${CMAKE_C_COMPILER}")
 message(STATUS "Output:       ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
 
 if(ARCHITECTURE STREQUAL "arm")
+    message(STATUS "SDK staging:  ${LINKG_SDK_STAGING}")
+    message(STATUS "Crypto inc:   ${LINKG_OPENSSL_INCLUDE_DIR}")
+    message(STATUS "Crypto lib:   ${LINKG_OPENSSL_CRYPTO_LIBRARY}")
     message(STATUS "Kernel src:   ${LINKG_KERNEL_SOURCE_DIR}")
     message(STATUS "Kernel build: ${LINKG_KERNEL_BUILD_DIR}")
     message(STATUS "Kernel cross: ${LINKG_KERNEL_CROSS_COMPILE}")

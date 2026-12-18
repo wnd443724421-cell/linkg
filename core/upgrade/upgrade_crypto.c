@@ -468,11 +468,12 @@ int upgrade_crypto_decrypt(const char *package_path, const char *archive_path)
         return -EINVAL;
     }
 
-    context      = NULL;
-    source_fd    = -1;
-    target_fd    = -1;
-    temporary[0] = '\0';
-
+    context        = NULL;
+    payload_length = 0U;
+    source_fd      = -1;
+    target_fd      = -1;
+    temporary[0]   = '\0';
+    
     source_fd = open(package_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (source_fd < 0)
     {
