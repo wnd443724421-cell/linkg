@@ -98,6 +98,7 @@ static unsigned int _linkg_fast_nat_prerouting(void *priv, struct sk_buff *skb, 
 {
     struct iphdr *iph;
     unsigned int  transport_offset;
+    int           uplink_ifindex;
     int           ret;
 
     (void)priv;
@@ -112,10 +113,11 @@ static unsigned int _linkg_fast_nat_prerouting(void *priv, struct sk_buff *skb, 
         return NF_ACCEPT;
     }
 
+    uplink_ifindex = linkg_fast_nat_uplink_get_ifindex();
     if (state->in->ifindex != g_fast_nat.config.ethernet_ifindex &&
         state->in->ifindex != g_fast_nat.config.tun_ifindex &&
-        (g_fast_nat.config.uplink_ifindex <= 0 ||
-         state->in->ifindex != g_fast_nat.config.uplink_ifindex))
+        (uplink_ifindex <= 0 ||
+         state->in->ifindex != uplink_ifindex))
     {
         return NF_ACCEPT;
     }
@@ -136,7 +138,7 @@ static unsigned int _linkg_fast_nat_prerouting(void *priv, struct sk_buff *skb, 
         return _linkg_fast_nat_run_rules(LINKG_FAST_NAT_PATH_TUN_RX, skb, state, iph);
     }
 
-    if (g_fast_nat.config.uplink_ifindex > 0 && state->in->ifindex == g_fast_nat.config.uplink_ifindex)
+    if (uplink_ifindex > 0 && state->in->ifindex == uplink_ifindex)
     {
         return _linkg_fast_nat_run_rules(LINKG_FAST_NAT_PATH_UPLINK_RX, skb, state, iph);
     }
@@ -181,6 +183,7 @@ static unsigned int _linkg_fast_nat_postrouting(void *priv, struct sk_buff *skb,
 {
     struct iphdr *iph;
     unsigned int  transport_offset;
+    int           uplink_ifindex;
     int           ret;
 
     (void)priv;
@@ -195,10 +198,11 @@ static unsigned int _linkg_fast_nat_postrouting(void *priv, struct sk_buff *skb,
         return NF_ACCEPT;
     }
 
+    uplink_ifindex = linkg_fast_nat_uplink_get_ifindex();
     if (state->out->ifindex != g_fast_nat.config.ethernet_ifindex &&
         state->out->ifindex != g_fast_nat.config.tun_ifindex &&
-        (g_fast_nat.config.uplink_ifindex <= 0 ||
-         state->out->ifindex != g_fast_nat.config.uplink_ifindex))
+        (uplink_ifindex <= 0 ||
+         state->out->ifindex != uplink_ifindex))
     {
         return NF_ACCEPT;
     }
@@ -206,8 +210,8 @@ static unsigned int _linkg_fast_nat_postrouting(void *priv, struct sk_buff *skb,
     ret = linkg_fast_nat_get_ipv4(skb, &iph, &transport_offset);
     if (ret != 0)
     {
-        if (g_fast_nat.config.uplink_ifindex > 0 &&
-            state->out->ifindex == g_fast_nat.config.uplink_ifindex &&
+        if (uplink_ifindex > 0 &&
+            state->out->ifindex == uplink_ifindex &&
             ret == -EOPNOTSUPP &&
             linkg_fast_nat_uplink_fragment_requires_snat(skb))
         {
@@ -227,8 +231,8 @@ static unsigned int _linkg_fast_nat_postrouting(void *priv, struct sk_buff *skb,
         return _linkg_fast_nat_run_rules(LINKG_FAST_NAT_PATH_TUN_TX, skb, state, iph);
     }
 
-    if (g_fast_nat.config.uplink_ifindex > 0 &&
-        state->out->ifindex == g_fast_nat.config.uplink_ifindex)
+    if (uplink_ifindex > 0 &&
+        state->out->ifindex == uplink_ifindex)
     {
         return _linkg_fast_nat_run_rules(LINKG_FAST_NAT_PATH_UPLINK_TX, skb, state, iph);
     }
@@ -280,11 +284,18 @@ static int _linkg_fast_nat_start(void)
     linkg_fast_nat_mapping_reset();
     linkg_fast_nat_flow_reset();
 
+    ret = linkg_fast_nat_uplink_start();
+    if (ret != 0)
+    {
+        return ret;
+    }
+
     ret = nf_register_net_hooks(&init_net, g_fast_nat_hooks, ARRAY_SIZE(g_fast_nat_hooks));
     if (ret != 0)
     {
         // 注册失败时内核可能已回滚部分Hook，等待已进入的回调退出。
         synchronize_net();
+        linkg_fast_nat_uplink_stop();
         return ret;
     }
 
@@ -313,6 +324,7 @@ static int _linkg_fast_nat_stop(void)
     nf_unregister_net_hooks(&init_net, g_fast_nat_hooks, ARRAY_SIZE(g_fast_nat_hooks));
     synchronize_net();
 
+    linkg_fast_nat_uplink_stop();
     linkg_fast_nat_flow_gc_stop();
     linkg_fast_nat_mapping_gc_stop();
     linkg_fast_nat_related_stop();
@@ -460,4 +472,4 @@ module_exit(_linkg_fast_nat_module_exit);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Dawn");
 MODULE_DESCRIPTION("LinkG lightweight high-performance IPv4 NAT");
-MODULE_VERSION("1.0.0");
+MODULE_VERSION("2.0.0");

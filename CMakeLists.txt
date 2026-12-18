@@ -235,6 +235,7 @@ if(ARCHITECTURE STREQUAL "arm")
 
     set(LINKG_FAST_NAT_FILES
         "linkg_fast_nat_main.c"
+        "linkg_fast_nat_uplink.c"
         "linkg_fast_nat_config.c"
         "linkg_fast_nat_mapping.c"
         "linkg_fast_nat_flow.c"

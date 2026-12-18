@@ -96,7 +96,11 @@ typedef struct
 /****************************** 配置及运行状态 ******************************/
 
 int                            linkg_fast_nat_config_validate(const linkg_fast_nat_config_t *config, linkg_fast_nat_mode_t *mode);
-const linkg_fast_nat_config_t *linkg_fast_nat_get_config(void); // 仅供已进入RUNNING的数据路径使用，等待在途Hook退出后才能重配。
+const linkg_fast_nat_config_t *linkg_fast_nat_get_config(void); // 监听器和Hook存续期间配置只读。
+
+int  linkg_fast_nat_uplink_start(void);
+void linkg_fast_nat_uplink_stop(void);
+int  linkg_fast_nat_uplink_get_ifindex(void);
 bool                           linkg_fast_nat_local_virtual_endpoint(const linkg_fast_nat_config_t *config, __be32 address);
 
 /****************************** Mapping接口 ******************************/

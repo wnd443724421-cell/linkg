@@ -225,6 +225,7 @@
         else
         {
             const messages = [
+                "正在认证并解密升级包",
                 "正在解压升级包", "正在校验升级包", "正在检查5G固件", "正在准备5G固件烧录",
                 "正在烧录5G固件（预计进度）", "正在等待5G模组恢复", "正在恢复5G服务",
                 "正在准备安装", "正在检查安装文件", "正在准备安装空间", "正在安装软件",
@@ -377,11 +378,11 @@
         file = field("File").files[0] || null;
         uploaded = false;
         localError = "";
-        if (file && (!/\.tar\.gz$/i.test(file.name) || file.size <= 0 || file.size > MAX_PACKAGE_BYTES))
+        if (file && (!/\.lgu$/i.test(file.name) || file.size <= 0 || file.size > MAX_PACKAGE_BYTES))
         {
             file = null;
             field("File").value = "";
-            localError = "请选择大于 0 且不超过 64 MiB 的 .tar.gz 升级包。";
+            localError = "请选择大于 0 且不超过 64 MiB 的 .lgu 升级包。";
         }
         field("FileInfo").textContent = file ? file.name + " · " + formatBytes(file.size) : "请选择升级包";
         renderLocal();

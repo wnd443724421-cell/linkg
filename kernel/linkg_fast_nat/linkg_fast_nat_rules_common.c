@@ -294,12 +294,7 @@ linkg_fast_nat_rule_result_t linkg_fast_nat_rule_uplink_rx_reverse_snat(struct s
     __u8                           snat_type;
     int                            ret;
 
-    if (config->uplink_ifindex <= 0 || state->in == NULL ||
-        state->in->ifindex != config->uplink_ifindex)
-    {
-        return LINKG_FAST_NAT_RULE_NEXT;
-    }
-
+    // Hook已按本报文的接口绑定快照分发到Uplink链。
     ret = _linkg_fast_nat_interface_ipv4_get(state->in, &uplink_ip);
     if (ret != 0)
     {
@@ -427,12 +422,7 @@ linkg_fast_nat_rule_result_t linkg_fast_nat_rule_uplink_tx_source_snat(struct sk
     __be16                         destination_id;
     int                            ret;
 
-    if (config->uplink_ifindex <= 0 || state->out == NULL ||
-        state->out->ifindex != config->uplink_ifindex)
-    {
-        return LINKG_FAST_NAT_RULE_NEXT;
-    }
-
+    // Hook已按本报文的接口绑定快照分发到Uplink链。
     if (!linkg_fast_nat_ipv4_host_usable(iph->saddr, &config->ethernet_network) || iph->saddr == config->ethernet_ip)
     {
         return LINKG_FAST_NAT_RULE_NEXT;

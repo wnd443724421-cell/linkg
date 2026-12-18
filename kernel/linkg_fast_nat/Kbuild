@@ -1,6 +1,7 @@
 obj-m += linkg_fast_nat.o
 
 linkg_fast_nat-y := linkg_fast_nat_main.o \
+                   linkg_fast_nat_uplink.o \
                    linkg_fast_nat_config.o \
                    linkg_fast_nat_mapping.o \
                    linkg_fast_nat_flow.o \

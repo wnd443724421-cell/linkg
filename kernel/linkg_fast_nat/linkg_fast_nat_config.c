@@ -10,6 +10,7 @@
 
 #include <linux/errno.h>
 #include <linux/in.h>
+#include <linux/netdevice.h>
 #include <linux/types.h>
 
 #include "linkg_fast_nat_utils.h"
@@ -112,7 +113,7 @@ int linkg_fast_nat_config_validate(const linkg_fast_nat_config_t *config, linkg_
         return -EINVAL;
     }
 
-    if (config->ethernet_ifindex <= 0 || config->tun_ifindex <= 0 || config->uplink_ifindex < 0)
+    if (config->ethernet_ifindex <= 0 || config->tun_ifindex <= 0)
     {
         return -EINVAL;
     }
@@ -122,9 +123,9 @@ int linkg_fast_nat_config_validate(const linkg_fast_nat_config_t *config, linkg_
         return -EINVAL;
     }
 
-    if (config->uplink_ifindex > 0 &&
-        (config->uplink_ifindex == config->ethernet_ifindex ||
-         config->uplink_ifindex == config->tun_ifindex))
+    BUILD_BUG_ON(LINKG_FAST_NAT_IFNAME_SIZE != IFNAMSIZ);
+    if (!memchr(config->uplink_ifname, '\0', sizeof(config->uplink_ifname)) ||
+        !dev_valid_name(config->uplink_ifname))
     {
         return -EINVAL;
     }

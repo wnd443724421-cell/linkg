@@ -14,7 +14,9 @@
 
 /****************************** UAPI版本 ******************************/
 
-#define LINKG_FAST_NAT_UAPI_VERSION 1U // Fast NAT用户态接口版本
+#define LINKG_FAST_NAT_UAPI_VERSION 2U // Fast NAT用户态接口版本
+
+#define LINKG_FAST_NAT_IFNAME_SIZE 16U // 含结尾NUL，与内核IFNAMSIZ一致
 
 /****************************** 设备定义 ******************************/
 
@@ -62,9 +64,9 @@ typedef struct
     __u16  snat_port_start;  // Fast SNAT动态端口池起始端口
     __u16  direct_snat_disabled; // 0=启用Direct SNAT，1=关闭Direct SNAT
 
-    __s32  uplink_ifindex;   // 外部网络上行接口ifindex
+    char uplink_ifname[LINKG_FAST_NAT_IFNAME_SIZE]; // 公网出口名称，设备可暂时不存在
 
-    __u32  reserved[7];      // 后续UAPI扩展预留
+    __u32  reserved[4];      // 后续UAPI扩展预留
 } linkg_fast_nat_config_t;
 
 /****************************** IOCTL定义 ******************************/

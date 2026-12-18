@@ -32,7 +32,6 @@
 #define LINKG_NAT_DRIVER_MODULE_LINE_MAX           256U                                                               // proc/modules单行缓冲区长度
 #define LINKG_NAT_DRIVER_OPEN_RETRY_COUNT          100U                                                               // 字符设备节点等待重试次数
 #define LINKG_NAT_DRIVER_OPEN_RETRY_US             10000U                                                             // 字符设备节点等待间隔
-#define LINKG_NAT_ALLOW_MISSING_CELLULAR_INTERFACE 1                                                                  // 无蜂窝接口平台兼容开关：0=usb0必须存在，1=允许缺少usb0并禁用Uplink NAT
 
 /****************************** 内部类型 ******************************/
 
@@ -196,25 +195,9 @@ static int _linkg_nat_build_driver_config(linkg_fast_nat_config_t *config)
         return ret;
     }
 
-    config->uplink_ifindex = 0;
-
-    ret = _linkg_nat_get_ifindex(LINKG_RESOURCE_INTERFACE_CELLULAR, &config->uplink_ifindex);
-
-    if (ret != 0)
-    {
-#if LINKG_NAT_ALLOW_MISSING_CELLULAR_INTERFACE
-        if (ret == -ENODEV || ret == -ENXIO)
-        {
-            config->uplink_ifindex = 0;
-        }
-        else
-        {
-            return ret;
-        }
-#else
-        return ret;
-#endif
-    }
+    _Static_assert(sizeof(LINKG_RESOURCE_INTERFACE_CELLULAR) <= sizeof(config->uplink_ifname),
+                   "Cellular interface name too long");
+    memcpy(config->uplink_ifname, LINKG_RESOURCE_INTERFACE_CELLULAR, sizeof(LINKG_RESOURCE_INTERFACE_CELLULAR));
 
     config->snat_port_start      = LINKG_RESOURCE_NAT_SNAT_PORT_START;
     config->direct_snat_disabled = g_nat.direct_snat_enabled ? 0U : 1U;
@@ -481,8 +464,7 @@ int linkg_nat_init(const linkg_network_config_t *network_config)
  * @brief 启动Fast NAT。
  *
  * linkg0已经由TUN模块创建后解析Ethernet和TUN接口ifindex；
- * usb0存在时解析并下发其ifindex，接口不存在且兼容模式开启时
- * 下发0表示禁用Uplink NAT。
+ * 公网出口只下发接口名，由驱动跟踪设备注册、注销和重命名。
  */
 int linkg_nat_start(void)
 {
