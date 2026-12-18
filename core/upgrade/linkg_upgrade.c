@@ -470,7 +470,7 @@ static void _linkg_upgrade_process_package(const char *task_path)
     failure_stage = LINKG_UPGRADE_STAGE_ARCHIVE_VERIFY;
     workspace_owned = true;
 
-    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 0U, "正在解压升级包");
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 3U, "正在解压升级包");
 
     ret = upgrade_archive_extract(archive_path, LINKG_UPGRADE_EXTRACT_ROOT);
     if (ret != 0)
@@ -488,7 +488,7 @@ static void _linkg_upgrade_process_package(const char *task_path)
     archive_owned = false;
 
     failure_stage = LINKG_UPGRADE_STAGE_MANIFEST_VERIFY;
-    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 5U, "正在校验升级包");
+    _linkg_upgrade_set_progress(LINKG_UPGRADE_STATE_VERIFYING, failure_stage, 8U, "正在校验升级包");
     ret = upgrade_manifest_verify(LINKG_UPGRADE_EXTRACT_PATH);
     if (ret != 0)
     {
@@ -663,7 +663,7 @@ static void _linkg_upgrade_worker(linkg_thread_t *thread, void *user_data)
             g_upgrade.status.stage = LINKG_UPGRADE_STAGE_DECRYPT;
             (void)snprintf(g_upgrade.status.message, sizeof(g_upgrade.status.message), "%s", "开始处理升级包");
         }
-        
+
         pthread_mutex_unlock(&g_upgrade.lock);
 
         if (pending)
